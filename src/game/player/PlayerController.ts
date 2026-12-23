@@ -1,0 +1,161 @@
+/**
+ * All movement logic. Runs once per fixed physics step, so it behaves the same at any frame rate.
+ * Positions are given as centre x and feet y.
+ */
+import Phaser from 'phaser';
+import { CONFIG } from '../../config';
+import type { LadderData } from '../../levels/types';
+import type { InputState } from '../input/InputState';
+
+/** Changes how the ground feels (an ice world lowers both). */
+export interface Surface {
+  accelMultiplier: number;
+  decelMultiplier: number;
+}
+
+export const NORMAL_SURFACE: Surface = { accelMultiplier: 1, decelMultiplier: 1 };
+
+export interface StepResult {
+  jumped: boolean;
+  landedSpeed: number; // fall speed at the moment of landing, 0 otherwise
+}
+
+const approach = (value: number, target: number, amount: number): number =>
+  value < target ? Math.min(value + amount, target) : Math.max(value - amount, target);
+
+export class PlayerController {
+  onGround = false;
+  onLadder: LadderData | null = null;
+  facing: 1 | -1 = 1;
+  private coyoteMs = 0;
+  private bufferMs = 0;
+  private jumping = false;
+  private fallSpeed = 0;
+
+  constructor(
+    private body: Phaser.Physics.Arcade.Body,
+    private ladders: LadderData[],
+  ) {}
+
+  get x(): number {
+    return this.body.center.x;
+  }
+
+  get feetY(): number {
+    return this.body.bottom;
+  }
+
+  /** Move instantly and forget any movement in progress. */
+  place(x: number, feetY: number): void {
+    const gameObject = this.body.gameObject as Phaser.GameObjects.Zone;
+    this.body.reset(x, feetY - gameObject.height / 2);
+    this.onGround = false;
+    this.onLadder = null;
+    this.coyoteMs = 0;
+    this.bufferMs = 0;
+    this.jumping = false;
+    this.fallSpeed = 0;
+  }
+
+  nearestLadder(distance: number): LadderData | null {
+    return (
+      this.ladders.find(
+        (l) => Math.abs(this.x - l.x) <= distance && this.feetY >= l.topY - 2 && this.feetY <= l.bottomY + 2,
+      ) ?? null
+    );
+  }
+
+  step(dt: number, input: InputState, surface: Surface = NORMAL_SURFACE): StepResult {
+    const P = CONFIG.player;
+    const body = this.body;
+    const dtMs = dt * 1000;
+    const result: StepResult = { jumped: false, landedSpeed: 0 };
+
+    const grounded = !this.onLadder && body.blocked.down && body.velocity.y >= 0;
+    if (grounded && !this.onGround) result.landedSpeed = this.fallSpeed;
+    this.onGround = grounded;
+    if (grounded) this.jumping = false;
+    this.coyoteMs = grounded ? P.coyoteMs : Math.max(0, this.coyoteMs - dtMs);
+
+    const jumpPressed = input.jumpPressed();
+    this.bufferMs = jumpPressed ? P.jumpBufferMs : Math.max(0, this.bufferMs - dtMs);
+
+    const moveX = input.moveX;
+    const climbY = input.climbY;
+    if (moveX !== 0) this.facing = moveX;
+
+    if (!this.onLadder && climbY !== 0) this.tryAttach(climbY);
+
+    if (this.onLadder) {
+      const ladder = this.onLadder;
+      if (jumpPressed) {
+        this.onLadder = null;
+        this.jump(result);
+      } else if (moveX !== 0 && climbY === 0) {
+        this.onLadder = null; // stepping off sideways
+      } else {
+        body.setVelocity(0, climbY * P.climbSpeed);
+        const nextFeet = this.feetY + climbY * P.climbSpeed * dt;
+        if (climbY < 0 && nextFeet <= ladder.topY) this.leaveLadder(ladder.topY);
+        else if (climbY > 0 && nextFeet >= ladder.bottomY) this.leaveLadder(ladder.bottomY);
+      }
+      body.resetFlags();
+      return result;
+    }
+
+    // Run: speed up towards the held direction, slow down when nothing is held or when turning.
+    const speeding = moveX !== 0 && (body.velocity.x === 0 || Math.sign(body.velocity.x) === moveX);
+    let rate: number;
+    if (grounded) {
+      rate = speeding ? P.groundAccel * surface.accelMultiplier : P.groundDecel * surface.decelMultiplier;
+    } else {
+      rate = speeding || moveX !== 0 ? P.airAccel : P.airDecel;
+    }
+    body.velocity.x = approach(body.velocity.x, moveX * P.runSpeed, rate * dt);
+
+    if (this.bufferMs > 0 && this.coyoteMs > 0) this.jump(result);
+
+    // Letting go early shortens the jump.
+    if (this.jumping && body.velocity.y < 0 && !input.jumpHeld) {
+      body.velocity.y *= P.jumpCutMultiplier;
+      this.jumping = false;
+    }
+
+    body.velocity.y = Math.min(body.velocity.y + P.gravity * dt, P.maxFallSpeed);
+    this.fallSpeed = body.velocity.y;
+    // Extra physics steps in one frame do not clear contact flags by themselves.
+    body.resetFlags();
+    return result;
+  }
+
+  private tryAttach(climbY: -1 | 1): void {
+    const ladder = this.nearestLadder(CONFIG.player.ladderGrabDistance);
+    if (!ladder) return;
+    if (climbY < 0 && this.feetY <= ladder.topY + 1) return;
+    if (climbY > 0 && this.feetY >= ladder.bottomY - 1) return;
+    this.onLadder = ladder;
+    this.onGround = false;
+    this.jumping = false;
+    this.coyoteMs = 0;
+    this.body.position.x = ladder.x - this.body.halfWidth;
+    this.body.updateCenter();
+  }
+
+  private leaveLadder(feetY: number): void {
+    this.onLadder = null;
+    this.body.position.y = feetY - this.body.height;
+    this.body.updateCenter();
+    this.body.setVelocity(0, 0);
+    this.onGround = true;
+    this.coyoteMs = CONFIG.player.coyoteMs;
+  }
+
+  private jump(result: StepResult): void {
+    this.body.velocity.y = -CONFIG.player.jumpSpeed;
+    this.jumping = true;
+    this.coyoteMs = 0;
+    this.bufferMs = 0;
+    this.onGround = false;
+    result.jumped = true;
+  }
+}

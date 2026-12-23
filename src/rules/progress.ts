@@ -1,0 +1,12 @@
+import type { WorldProgress } from './types';
+
+export function freshProgress(): WorldProgress {
+  return {
+    entered: false,
+    collectedCoinIds: [],
+    stashTaken: false,
+    raceActive: false,
+    safeGround: null,
+    portal: { spot: null, used: false, swap: null },
+  };
+}

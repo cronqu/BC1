@@ -1,0 +1,226 @@
+import { CONFIG } from '../config';
+import type { GameState, HeroLook, WorldId } from './types';
+import { currentWorld } from './worldOrder';
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export type LoadFailure = 'missing' | 'damaged' | 'version';
+
+export type LoadResult =
+  | {
+      ok: true;
+      state: GameState;
+      savedAt: number;
+      /** The save was made mid race: start again at the countdown, at no cost. */
+      restartRace: boolean;
+    }
+  | { ok: false; reason: LoadFailure };
+
+export type WriteResult = { ok: true } | { ok: false; reason: 'unavailable' | 'badSlot' };
+
+export interface SlotSummary {
+  hero: HeroLook;
+  /** Null once every world is finished. */
+  world: WorldId | null;
+  score: number;
+  lives: number;
+  date: string;
+}
+
+export function serialize(state: GameState, savedAt: number = Date.now()): string {
+  return JSON.stringify({ version: state.version, savedAt, state });
+}
+
+// Each check returns the value with its type, or throws. deserialize catches it.
+type Check<T> = (value: unknown) => T;
+
+function fail(): never {
+  throw new Error('damaged save');
+}
+
+const bool: Check<boolean> = (v) => (typeof v === 'boolean' ? v : fail());
+const text: Check<string> = (v) => (typeof v === 'string' ? v : fail());
+const num: Check<number> = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : fail());
+const amount: Check<number> = (v) => (num(v) >= 0 ? (v as number) : fail());
+
+const whole =
+  (min: number, max: number = Number.MAX_SAFE_INTEGER): Check<number> =>
+  (v) =>
+    Number.isInteger(v) && num(v) >= min && (v as number) <= max ? (v as number) : fail();
+
+const oneOf =
+  <T>(options: readonly T[]): Check<T> =>
+  (v) =>
+    options.includes(v as T) ? (v as T) : fail();
+
+const nullable =
+  <T>(check: Check<T>): Check<T | null> =>
+  (v) =>
+    v === null ? null : check(v);
+
+const list =
+  <T>(check: Check<T>): Check<T[]> =>
+  (v) =>
+    Array.isArray(v) ? v.map(check) : fail();
+
+/** A list holding each of the given options exactly once, in any order. */
+const permutation =
+  <T>(options: readonly T[]): Check<T[]> =>
+  (v) => {
+    const items = list(oneOf(options))(v);
+    const complete = items.length === options.length && new Set(items).size === options.length;
+    return complete ? items : fail();
+  };
+
+const shape =
+  <T>(checks: { [K in keyof T]: Check<T[K]> }): Check<T> =>
+  (v) => {
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) fail();
+    const source = v as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const [key, check] of Object.entries(checks as Record<string, Check<unknown>>)) {
+      out[key] = check(source[key]);
+    }
+    return out as T;
+  };
+
+const world = oneOf<WorldId>(CONFIG.worlds.defaultOrder);
+const style = oneOf(CONFIG.mansion.floorStyles);
+const floor = whole(CONFIG.mansion.minFloor, CONFIG.mansion.maxFloor);
+const maxLives = Math.max(CONFIG.lives.start, CONFIG.lives.easyStart);
+
+const gameState = shape<GameState>({
+  version: whole(0),
+  score: amount,
+  scoreAtWorldEntry: amount,
+  lives: whole(0, maxLives),
+  worldOrder: permutation<WorldId>(CONFIG.worlds.defaultOrder),
+  worldIndex: whole(0, CONFIG.worlds.defaultOrder.length),
+  easyMode: bool,
+  easyBonusUsed: bool,
+  hero: shape({
+    name: text,
+    skinTone: text,
+    hairStyle: text,
+    hairColour: text,
+    outfitColour: text,
+    accessory: text,
+  }),
+  openingRaceDone: bool,
+  slides: permutation<number>(CONFIG.points.slideValues),
+  slidePicked: nullable(whole(0, CONFIG.points.slideValues.length - 1)),
+  progress: shape({
+    entered: bool,
+    collectedCoinIds: list(text),
+    stashTaken: bool,
+    raceActive: bool,
+    safeGround: nullable(shape({ x: num, y: num })),
+    portal: shape({
+      spot: nullable(whole(0, CONFIG.worlds.portalSpotsPerWorld - 1)),
+      used: bool,
+      swap: nullable(shape({ chosen: world, due: world })),
+    }),
+  }),
+  mansion: shape({
+    styleOrder: permutation(CONFIG.mansion.floorStyles),
+    visits: list(shape({ floor, style, chased: bool })),
+    currentFloor: nullable(floor),
+    currentStyle: nullable(style),
+  }),
+  stats: shape({ playTimeMs: amount, coinsCollected: amount, livesLost: whole(0) }),
+});
+
+export function deserialize(saved: string | null | undefined): LoadResult {
+  if (saved === null || saved === undefined || saved === '') return { ok: false, reason: 'missing' };
+  try {
+    const data = JSON.parse(saved) as Record<string, unknown>;
+    if (typeof data?.version !== 'number') return { ok: false, reason: 'damaged' };
+    if (data.version !== CONFIG.saveVersion) return { ok: false, reason: 'version' };
+    const savedAt = amount(data.savedAt);
+    const state = gameState(data.state);
+    if (state.version !== CONFIG.saveVersion) fail();
+    // The Mansion must stay last.
+    if (state.worldOrder[state.worldOrder.length - 1] !== 'mansion') fail();
+    return { ok: true, state, savedAt, restartRace: state.progress.raceActive };
+  } catch {
+    return { ok: false, reason: 'damaged' };
+  }
+}
+
+export interface SaveStore {
+  isAvailable(): boolean;
+  /** Slots are numbered from 0. */
+  saveSlot(slot: number, state: GameState): WriteResult;
+  loadSlot(slot: number): LoadResult | { ok: false; reason: 'unavailable' };
+  slotSummary(slot: number): SlotSummary | null;
+  /** Only for use after the player has confirmed. */
+  eraseSlot(slot: number): WriteResult;
+}
+
+/**
+ * Takes a function that returns the storage as well as the storage itself, because
+ * some browsers throw just for reading window.localStorage.
+ */
+export function createSaveStore(
+  storage: StorageLike | null | undefined | (() => StorageLike | null | undefined),
+  now: () => number = Date.now,
+): SaveStore {
+  const get = (): StorageLike => {
+    const found = typeof storage === 'function' ? storage() : storage;
+    return found ?? fail();
+  };
+  const validSlot = (slot: number) => Number.isInteger(slot) && slot >= 0 && slot < CONFIG.save.slots;
+  const keyFor = (slot: number) => `${CONFIG.save.storageKeyPrefix}${slot}`;
+
+  const write = (slot: number, action: () => void): WriteResult => {
+    if (!validSlot(slot)) return { ok: false, reason: 'badSlot' };
+    try {
+      action();
+      return { ok: true };
+    } catch {
+      return { ok: false, reason: 'unavailable' };
+    }
+  };
+
+  const loadSlot: SaveStore['loadSlot'] = (slot) => {
+    if (!validSlot(slot)) return { ok: false, reason: 'missing' };
+    try {
+      return deserialize(get().getItem(keyFor(slot)));
+    } catch {
+      return { ok: false, reason: 'unavailable' };
+    }
+  };
+
+  return {
+    isAvailable() {
+      try {
+        const probe = `${CONFIG.save.storageKeyPrefix}probe`;
+        get().setItem(probe, '1');
+        get().removeItem(probe);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    saveSlot: (slot, state) => write(slot, () => get().setItem(keyFor(slot), serialize(state, now()))),
+    loadSlot,
+    slotSummary(slot) {
+      const loaded = loadSlot(slot);
+      if (!loaded.ok) return null;
+      const { state, savedAt } = loaded;
+      const date = new Date(savedAt);
+      return {
+        hero: state.hero,
+        world: currentWorld(state),
+        score: state.score,
+        lives: state.lives,
+        date: Number.isNaN(date.getTime()) ? '' : date.toISOString(),
+      };
+    },
+    eraseSlot: (slot) => write(slot, () => get().removeItem(keyFor(slot))),
+  };
+}
