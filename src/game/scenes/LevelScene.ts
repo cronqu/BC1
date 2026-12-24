@@ -23,6 +23,8 @@ import { surfaceAt, surfaceFeel } from '../level/surfaces';
 import { Traps } from '../level/traps';
 import { HeroView } from '../player/HeroView';
 import { PlayerController } from '../player/PlayerController';
+import { buildRaceScenery } from '../art/raceArt';
+import { RaceController } from '../level/race/RaceController';
 import { session } from '../session';
 import { EVENTS, ui } from '../shared';
 
@@ -43,6 +45,9 @@ export class LevelScene extends Phaser.Scene {
   crumbling!: Crumbling;
   traps!: Traps;
   helpers!: Helpers;
+
+  /** Set in race levels only. */
+  race: RaceController | null = null;
 
   private background!: Background;
   private stepHooks: ((dt: number) => void)[] = [];
@@ -111,6 +116,8 @@ export class LevelScene extends Phaser.Scene {
     ui.paused = false;
     ui.nearLadder = false;
     ui.canInteract = false;
+    ui.race = null;
+    this.race = null;
 
     ensureLevelTextures(this, level.theme);
     this.background = new Background(this, level);
@@ -121,6 +128,7 @@ export class LevelScene extends Phaser.Scene {
       solids: this.physics.add.staticGroup(),
       oneWays: this.physics.add.staticGroup(),
     };
+    if (level.race) buildRaceScenery(this, level);
     buildScenery(ctx);
     buildDecor(ctx);
     buildHouses(ctx);
@@ -160,8 +168,10 @@ export class LevelScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.setBounds(0, 0, level.width, level.height);
     cam.scrollX = this.cameraTarget();
+    cam.scrollY = this.cameraTargetY();
     this.coins = new Coins(ctx);
     this.coins.checkSupply();
+    if (level.race) this.race = new RaceController(this);
 
     const step = (dt: number): void => this.fixedUpdate(dt);
     this.physics.world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, step);
@@ -192,12 +202,13 @@ export class LevelScene extends Phaser.Scene {
       vx: this.playerBody.velocity.x,
       vy: this.playerBody.velocity.y,
       facing: c.facing,
-      onGround: c.onGround,
+      onGround: c.onGround || !this.controlEnabled, // standing still while held
       onLadder: c.onLadder !== null,
     });
     const blinkOff = this.invulnerableMs > 0 && Math.floor(this.invulnerableMs / CONFIG.player.blinkMs) % 2 === 0;
     this.hero.setAlpha(blinkOff ? 0.25 : 1);
-    ui.player = { x: c.x - this.cameras.main.scrollX, top: this.playerBody.top, bottom: c.feetY };
+    const cam = this.cameras.main;
+    ui.player = { x: c.x - cam.scrollX, top: this.playerBody.top - cam.scrollY, bottom: c.feetY - cam.scrollY };
   }
 
   private get player(): PlayerRef {
@@ -370,13 +381,35 @@ export class LevelScene extends Phaser.Scene {
     ui.nearLadder = false;
     ui.canInteract = false;
     if (session.isGameOver()) {
-      ui.outOfLives = true;
-      this.overMs = CONFIG.hud.outOfLivesMs;
-      this.game.events.emit(EVENTS.outOfLives);
+      this.beginGameOver();
     } else {
       this.hurtMs = CONFIG.player.hurtPauseMs;
       this.coins.checkSupply();
     }
+  }
+
+  /** No lives left: show the message, then start the world again. */
+  beginGameOver(): void {
+    ui.outOfLives = true;
+    this.overMs = CONFIG.hud.outOfLivesMs;
+    this.game.events.emit(EVENTS.outOfLives);
+  }
+
+  /** A fall that costs only time: a short tumble, then back to the last safe ledge. */
+  stumble(): void {
+    this.hurtMs = CONFIG.race.tumbleMs;
+    this.cameras.main.flash(200, 255, 255, 255);
+    this.hero.setTint(0xffd27a);
+    this.movers.release();
+    this.playerBody.setVelocity(0, 0);
+    this.playerBody.moves = false;
+    ui.nearLadder = false;
+    this.game.events.emit(EVENTS.toast, 'Oof! Back to your last ledge.');
+  }
+
+  /** Stops this level's logic just before another scene (or a fresh copy) starts. */
+  leaveLevel(): void {
+    this.leaving = true;
   }
 
   private respawn(): void {
@@ -411,9 +444,21 @@ export class LevelScene extends Phaser.Scene {
     );
   }
 
+  /** Levels taller than the screen follow the player up and down too. */
+  private cameraTargetY(): number {
+    const cam = this.cameras.main;
+    return Phaser.Math.Clamp(
+      this.controller.feetY - cam.height * CONFIG.camera.feetAt,
+      0,
+      Math.max(0, this.level.height - cam.height),
+    );
+  }
+
   private updateCamera(dt: number): void {
     const cam = this.cameras.main;
-    cam.scrollX += (this.cameraTarget() - cam.scrollX) * (1 - Math.exp((-CONFIG.camera.followPerSecond * dt) / 1000));
+    const follow = 1 - Math.exp((-CONFIG.camera.followPerSecond * dt) / 1000);
+    cam.scrollX += (this.cameraTarget() - cam.scrollX) * follow;
+    cam.scrollY += (this.cameraTargetY() - cam.scrollY) * follow;
     this.background.update(dt);
   }
 }

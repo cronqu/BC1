@@ -1,22 +1,30 @@
 /** Test hooks for the development server only. main.ts guards the call so builds drop this file. */
 import type Phaser from 'phaser';
 import { getLevel } from '../levels';
+import { raceTuning } from './level/race/RaceController';
 import type { HudScene } from './scenes/HudScene';
 import type { LevelScene } from './scenes/LevelScene';
 import { session } from './session';
-import { ui } from './shared';
+import { EVENTS, ui } from './shared';
 
 export function installDevHooks(game: Phaser.Game): void {
   const level = (): LevelScene => game.scene.getScene('Level') as LevelScene;
   const hud = (): HudScene => game.scene.getScene('Hud') as HudScene;
 
+  const counts = (): Record<string, number> => ({
+    notices: document.querySelectorAll('#rotate-notice').length,
+    ...Object.fromEntries(Object.values(EVENTS).map((e) => [e, game.events.listenerCount(e)])),
+  });
+
   /** Starts any level by id, setting up a game for it first if needed. */
   function startLevel(id: string): void {
     if (!session.hasGame) session.startNewGame(null);
-    if (getLevel(id)?.kind === 'world') {
+    const kind = getLevel(id)?.kind;
+    if (kind === 'world' || kind === 'thiefRace') {
       if (!session.state.openingRaceDone) session.finishOpeningRace(false);
       if (session.state.slidePicked === null) session.pickSlide(0);
       session.enterWorld();
+      if (kind === 'thiefRace') session.startRace();
     }
     for (const scene of game.scene.getScenes(false)) {
       const { key } = scene.scene;
@@ -55,6 +63,16 @@ export function installDevHooks(game: Phaser.Game): void {
       };
     },
     startLevel,
+    /** Race levels: state, and controls for the tests. */
+    race: {
+      state: () => level().race?.state ?? null,
+      setSpeedMultiplier: (m: number) => {
+        raceTuning.speedMultiplier = m;
+      },
+      skipCountdown: () => level().race?.skipCountdown(),
+      hud: () => hud().raceBoxes,
+    },
+    listenerCounts: counts,
     /** Throws the current game away and starts a level in a new one. */
     newGame(id: string) {
       session.startNewGame(null);

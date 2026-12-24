@@ -1,0 +1,694 @@
+/* Browser playtest of World 1, the Ice world. Usage: node scripts/playtest-ice.cjs [base URL] */
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const BASE = process.argv[2] || 'http://localhost:5174';
+const SHOTS = path.join(__dirname, '..', 'playtest-shots');
+const G = 420;
+const results = [];
+const errors = [];
+
+const check = (name, ok, detail = '') => {
+  results.push(ok);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+};
+
+async function open(browser, label, options) {
+  const context = await browser.newContext({ deviceScaleFactor: 1, ...options });
+  const page = await context.newPage();
+  page.on('console', (m) => m.type() === 'error' && errors.push(`${label}: ${m.text()}`));
+  page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
+  // No live reload, so an edit elsewhere cannot restart the page in the middle of a run.
+  await page.routeWebSocket(/.*/, () => {});
+  await page.goto(`${BASE}/?level=world:ice`);
+  await page.waitForFunction(() => window.__coinChase && window.__coinChase.getState());
+  await page.waitForTimeout(600);
+  return { context, page };
+}
+
+/** Real input (keys, or touches on the on-screen buttons) plus the development hooks for reading state. */
+async function driver(page, context, touch) {
+  const state = () => page.evaluate(() => window.__coinChase.getState());
+  const info = () => page.evaluate(() => window.__coinChase.levelInfo());
+  const elements = () => page.evaluate(() => window.__coinChase.elements());
+  const wait = (ms) => page.waitForTimeout(ms);
+  const shot = (name) => page.screenshot({ path: path.join(SHOTS, `ice-${name}.png`) });
+  const keys = { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', jump: 'Space', action: 'KeyE' };
+  const held = new Set();
+  const points = new Map();
+  const cdp = touch ? await context.newCDPSession(page) : null;
+
+  // The movement buttons are always there, so their places are looked up once.
+  const places = new Map();
+  const buttonPoint = async (name) => {
+    if (places.has(name)) return places.get(name);
+    for (let i = 0; i < 40; i++) {
+      const data = await info();
+      const box = await page.locator('canvas').boundingBox();
+      const k = box.width / data.view.width;
+      const b = data.buttons.find((q) => q.name === name);
+      if (b && b.visible) {
+        const at = { x: box.x + b.x * k, y: box.y + b.y * k };
+        if (['left', 'right', 'jump'].includes(name)) places.set(name, at);
+        return at;
+      }
+      await wait(50);
+    }
+    throw new Error(`touch button "${name}" never showed`);
+  };
+  const press = async (name) => {
+    if (held.has(name)) return;
+    const p = touch ? await buttonPoint(name) : null;
+    held.add(name);
+    if (!touch) return page.keyboard.down(keys[name]);
+    const id = { left: 1, right: 2, up: 3, down: 4, jump: 5, action: 6 }[name];
+    points.set(name, { ...p, id });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [...points.values()] });
+  };
+  const release = async (name) => {
+    if (!held.has(name)) return;
+    held.delete(name);
+    if (!touch) return page.keyboard.up(keys[name]);
+    points.delete(name);
+    // Lifting one finger of several is a move that no longer lists it.
+    await cdp.send('Input.dispatchTouchEvent', { type: points.size ? 'touchMove' : 'touchEnd', touchPoints: [...points.values()] });
+  };
+  const releaseAll = async () => {
+    for (const name of [...held]) await release(name);
+  };
+  const tap = async (name) => {
+    await press(name);
+    await wait(80);
+    await release(name);
+  };
+  const steer = async (dir) => {
+    if (dir !== 1) await release('right');
+    if (dir !== -1) await release('left');
+    if (dir === 1) await press('right');
+    if (dir === -1) await press('left');
+  };
+
+  const until = async (test, ms = 4000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (test(await state())) return true;
+      await wait(16);
+    }
+    return false;
+  };
+  const teleport = async (x, y = G, settle = 350) => {
+    await releaseAll();
+    await page.evaluate(([a, b]) => window.__coinChase.teleport(a, b), [x, y]);
+    await wait(settle);
+  };
+  const fresh = async () => {
+    await releaseAll();
+    await page.evaluate(() => window.__coinChase.newGame('world:ice'));
+    await page.waitForFunction(() => window.__coinChase.getState()?.levelId === 'world:ice');
+    await wait(500);
+  };
+  const calm = () =>
+    page.evaluate(() => {
+      window.__coinChase.setScore(0);
+      window.__coinChase.setLives(8);
+    });
+
+  /** State and level elements in one round trip, to keep the reaction time short. */
+  const look = () => page.evaluate(() => ({ s: window.__coinChase.getState(), e: window.__coinChase.elements() }));
+  // Time between reading the game and a key or touch taking effect, in seconds.
+  const LAG = 0.1;
+
+  /**
+   * Walks to x with real input, like a careful player: waits for traps, jumps over helpers,
+   * jumps at the listed places, and brakes in time to stop.
+   */
+  const walk = async (target, { jumps = [], ms = 30000, stop = true, tolerance = 22 } = {}) => {
+    const first = await state();
+    const dir = Math.sign(target - first.x) || 1;
+    const todo = [...jumps];
+    let jumpUntil = 0;
+    const end = Date.now() + ms;
+    let ok = false;
+    while (Date.now() < end) {
+      const { s, e } = await look();
+      if (s.lives < first.lives || s.alerting) break;
+      const gap = (target - s.x) * dir;
+      if (!stop && gap <= 0) {
+        ok = true;
+        break;
+      }
+      const d = target - s.x;
+      if (stop && Math.abs(d) < tolerance && Math.abs(s.vx) < 40 && s.onGround) {
+        ok = true;
+        break;
+      }
+      const trapAhead = e.traps.some((t) => {
+        const a = (t.x - s.x) * dir;
+        return t.phase !== 'idle' && a > 40 && a < (s.surface === 'ice' ? 170 : 120) && Math.abs(t.y - s.y) < 260;
+      });
+      const helperAhead = e.helpers.some((h) => {
+        const a = (h.x - s.x) * dir;
+        return a > 30 && a < 120 && Math.abs(h.y - s.y) < 10;
+      });
+      const listed = todo.length && (s.x - todo[0]) * dir >= -20;
+      if (s.onGround && (listed || helperAhead) && Date.now() > jumpUntil) {
+        if (listed) todo.shift();
+        await release('jump');
+        await press('jump');
+        await steer(dir);
+        jumpUntil = Date.now() + 450;
+        continue;
+      }
+      if (Date.now() > jumpUntil) await release('jump');
+      if (trapAhead && s.onGround) await steer(0);
+      else if (stop && s.onGround) {
+        const coast = (s.vx * Math.abs(s.vx)) / (2 * (s.surface === 'ice' ? 330 : 2200)) + s.vx * LAG;
+        if (Math.abs(d) < 70 && Math.abs(s.vx) < 50) {
+          // Nearly there: nudge with a short tap.
+          await steer(Math.sign(d));
+          await steer(0);
+          await wait(120);
+        } else if (Math.sign(d - coast) === Math.sign(d) && Math.abs(d - coast) > 20) await steer(Math.sign(d));
+        else await steer(0);
+      } else await steer(stop && gap < 0 ? -dir : dir);
+    }
+    await releaseAll();
+    await wait(250);
+    if (process.env.DEBUG) {
+      const s = await state();
+      console.log(`        walk ${first.x.toFixed(0)}>${target} ok=${ok} at ${s.x.toFixed(0)},${s.y.toFixed(0)} lives ${s.lives}`);
+    }
+    return ok;
+  };
+
+  /** A full jump steered to land at targetX. */
+  const hop = async (targetX, targetY) => {
+    await releaseAll();
+    await wait(150);
+    const from = await state();
+    await steer(Math.sign(targetX - from.x));
+    await press('jump');
+    let left = false;
+    const end = Date.now() + 3000;
+    while (Date.now() < end) {
+      const s = await state();
+      if (!s.onGround) left = true;
+      else if (left) break;
+      const ahead = targetX - (s.x + s.vx * LAG + (s.vx * Math.abs(s.vx)) / 2400);
+      await steer(Math.abs(ahead) < 12 ? 0 : Math.sign(ahead));
+    }
+    await releaseAll();
+    await wait(600);
+    const s = await state();
+    if (process.env.DEBUG) console.log(`        hop ${from.x.toFixed(0)},${from.y.toFixed(0)}>${targetX},${targetY} at ${s.x.toFixed(0)},${s.y.toFixed(0)}`);
+    return Math.abs(s.y - targetY) < 3;
+  };
+
+  return { state, info, elements, wait, shot, press, release, releaseAll, tap, steer, until, teleport, fresh, calm, walk, hop };
+}
+
+/** Where a life lost is allowed to bring the player back. */
+function safeProblem(level, s) {
+  const near = (l, r, y, m) => s.x > l - m && s.x < r + m && Math.abs(y - s.y) < 80;
+  if (level.helpers.some((h) => near(h.x1, h.x2, h.y, 80))) return 'beside a helper';
+  if ((level.traps ?? []).some((t) => near(t.x - 20, t.x + 20, t.floorY ?? t.y, 70))) return 'beside a trap';
+  if (![...level.platforms, ...level.oneWay].some((p) => Math.abs(p.y - s.y) < 2 && s.x >= p.x && s.x <= p.x + p.w)) {
+    return 'not on still ground';
+  }
+  return '';
+}
+
+async function dataChecks(d, page) {
+  const level = await d.info();
+  const problems = await page.evaluate(async () => {
+    const v = await import('/src/levels/validate.ts');
+    const ice = await import('/src/levels/ice.ts');
+    return v.validateLevel(ice.iceWorld);
+  });
+  check('the level passes validate', problems.length === 0, problems.join('; '));
+  const main = level.coins.filter((c) => c.id.startsWith('m')).length;
+  const total = level.coins.length;
+  const early = level.coins.filter((c) => c.x < 6500).length;
+  console.log(`      coins: main ${main}, optional ${total - main}, total ${total}; before the forest ${early}; width ${level.width}`);
+  check('at least 170 coins', total >= 170, `${total}`);
+  check('coins and stash are worth at least 220', total + 50 >= 220, `${total + 50}`);
+  check('more than 100 coin points lie before the forest', early > 100, `${early}`);
+
+  const h = level.houses[0];
+  const solids = [
+    ...level.platforms,
+    ...level.oneWay,
+    { x: h.x - 18, y: h.y - h.h - 26, w: h.w + 36, h: 26 },
+    { x: h.x, y: h.y - h.h, w: 16, h: h.h - 70 },
+    { x: h.x + h.w - 16, y: h.y - h.h, w: 16, h: h.h - 70 },
+  ];
+  const buried = level.coins.filter((c) =>
+    solids.some((p) => c.x + 9 > p.x && c.x - 9 < p.x + p.w && c.y + 9 > p.y && c.y - 9 < p.y + p.h),
+  );
+  check('no coin is inside a wall, roof or platform', buried.length === 0, buried.map((c) => c.id).join(' '));
+
+  // Every coin has something to stand on close enough below it.
+  const floors = [
+    ...level.platforms,
+    ...level.oneWay,
+    ...level.crumbling.map((c) => ({ ...c })),
+    ...level.movers.map((m) => ({ x: m.x, y: m.y, w: m.toX - m.x + m.w })),
+    ...level.swings.map((s) => ({ x: s.pivotX - 170, y: s.pivotY + s.length, w: 340 })),
+    { x: h.x - 18, y: h.y - h.h - 26, w: h.w + 36 },
+  ];
+  const far = level.coins.filter(
+    (c) => !floors.some((p) => c.x > p.x - 110 && c.x < p.x + p.w + 110 && p.y - c.y >= -40 && p.y - c.y <= 170),
+  );
+  check('every coin is within a jump of somewhere to stand', far.length === 0, far.map((c) => c.id).join(' '));
+  return level;
+}
+
+/** Slide on ice, the first bridge, falling into the dip, and passing a helper. Used at both sizes. */
+async function basics(d, tag) {
+  await d.fresh();
+  const slide = async (x) => {
+    await d.teleport(x);
+    await d.press('right');
+    await d.wait(700);
+    await d.release('right');
+    const from = (await d.state()).x;
+    await d.until((s) => Math.abs(s.vx) < 1, 3000);
+    return (await d.state()).x - from;
+  };
+  const normal = await slide(1720);
+  const ice = await slide(1000);
+  check(`${tag}: ice is slippery and slow to stop`, ice > 40 && ice > normal * 2.5, `ice ${ice.toFixed(0)} px, snow ${normal.toFixed(0)} px`);
+  await d.shot(`${tag}-ice`);
+
+  // Stop on ice before the drop by the swinging platform.
+  await d.calm();
+  await d.teleport(9520);
+  await d.press('left');
+  await d.until((s) => s.x < 9400, 3000);
+  await d.release('left');
+  await d.until((s) => Math.abs(s.vx) < 1, 3000);
+  const stopped = await d.state();
+  check(`${tag}: letting go early stops before an ice edge`, stopped.x > 9250 && stopped.lives === 8, `x ${stopped.x.toFixed(0)}`);
+
+  await d.calm();
+  await d.teleport(2060);
+  await d.press('right');
+  let low = 0;
+  await d.until((s) => {
+    low = Math.max(low, s.y);
+    return s.x > 2340;
+  }, 4000);
+  await d.release('right');
+  await d.shot(`${tag}-bridge`);
+  check(`${tag}: the first ice bridge can be crossed without falling`, low <= G + 2, `lowest ${low.toFixed(0)}`);
+
+  await d.wait(3200);
+  await d.teleport(2150, G, 100);
+  const broke = await d.until((s) => s.y > 470 && s.onGround, 3000);
+  await d.shot(`${tag}-bridge-broken`);
+  check(`${tag}: standing still breaks the bridge and lands safely in the dip`, broke && (await d.state()).lives === 8);
+  await d.wait(400);
+  // A jump taken too early can drop back in: like a player, walk up to the side and jump again.
+  await d.press('right');
+  let out = false;
+  for (let tries = 0; tries < 3 && !out; tries++) {
+    await d.press('jump');
+    out = await d.until((s) => s.onGround && s.y === G && s.x > 2310, 1500);
+    await d.release('jump');
+  }
+  await d.releaseAll();
+  check(`${tag}: the dip is easy to jump out of`, out);
+
+  await d.calm();
+  await d.teleport(4380);
+  const passed = await d.walk(4940, { stop: false });
+  const after = await d.state();
+  check(`${tag}: the first helper can be jumped over`, passed && after.lives === 8, `x ${after.x.toFixed(0)}, lives ${after.lives}`);
+  await d.teleport(4560);
+  await d.shot(`${tag}-helper`);
+  await d.calm();
+}
+
+/** Walk in, take the stash, walk out the far side. */
+async function forest(d, tag) {
+  await d.fresh();
+  await d.teleport(6480);
+  await d.shot(`${tag}-forest-entrance`);
+  const sneaked = await d.walk(7480);
+  const inside = await d.state();
+  check(`${tag}: the forest can be crossed into the house`, sneaked && inside.lives === 8, `x ${inside.x.toFixed(0)}, lives ${inside.lives}`);
+  await d.calm();
+  await d.wait(100);
+  const before = (await d.state()).score;
+  await d.tap('action');
+  await d.wait(500);
+  await d.shot(`${tag}-stash`);
+  const took = await d.state();
+  check(`${tag}: the stash pays exactly 50`, took.stashTaken && took.score === before + 50, `${before} to ${took.score}`);
+  if (tag === 'desktop') {
+    await d.tap('action');
+    await d.wait(300);
+    check(`${tag}: the stash pays only once`, (await d.state()).score === took.score);
+  }
+  await d.calm();
+  const left = await d.walk(8120);
+  const after = await d.state();
+  check(`${tag}: the player can leave the house and carry on`, left && after.lives === 8 && after.x > 8100, `x ${after.x.toFixed(0)}`);
+  await d.calm();
+  const back = await d.walk(7090, { ms: 30000 });
+  check(`${tag}: the player can also walk back out the way they came`, back && (await d.state()).lives === 8, `x ${(await d.state()).x.toFixed(0)}`);
+}
+
+async function mover(d) {
+  await d.fresh();
+  await d.teleport(3350);
+  const ferry = async () => (await d.elements()).movers[0].x;
+  const waitFerry = async (test) => {
+    for (let i = 0; i < 600; i++) {
+      if (test(await ferry())) return true;
+      await d.wait(16);
+    }
+    return false;
+  };
+  await waitFerry((x) => x > 3480);
+  await waitFerry((x) => x < 3402);
+  const on = await d.walk(3455);
+  const riding = (await d.state()).riding;
+  await d.shot('desktop-mover');
+  await waitFerry((x) => x > 3586);
+  await d.wait(100);
+  const off = await d.walk(3800, { stop: false });
+  const s = await d.state();
+  check('the moving platform carries the player across', on && riding === 'ferry' && off && s.lives === 8 && s.y === G, `x ${s.x.toFixed(0)}`);
+}
+
+async function icicle(d) {
+  await d.fresh();
+  await d.teleport(5540);
+  const phase = async () => (await d.elements()).traps.find((t) => t.id === 'icicle1').phase;
+  for (let i = 0; i < 600 && (await phase()) !== 'warn'; i++) await d.wait(16);
+  await d.shot('desktop-icicle-warning');
+  for (let i = 0; i < 600 && (await phase()) !== 'idle'; i++) await d.wait(16);
+  await d.wait(350);
+  const through = await d.walk(5750, { stop: false });
+  check('an icicle can be waited out and passed', through && (await d.state()).lives === 8);
+  await d.calm();
+  await d.teleport(5640, G, 0);
+  const hit = await d.until((s) => s.lives === 7, 7000);
+  await d.wait(900);
+  check('standing under an icicle costs one life, then returns safely', hit && (await d.state()).lives === 7);
+}
+
+/** The last stretch: the chain of bridges, the swinging platform, then icicles and a helper. */
+async function combinations(d) {
+  await d.fresh();
+  await d.teleport(8390);
+  const chain = await d.walk(8850);
+  let s = await d.state();
+  check('the chain of ice bridges can be crossed', chain && s.lives === 8 && s.y === G, `x ${s.x.toFixed(0)}`);
+
+  const swing = async () => (await d.elements()).movers.find((m) => m.id === 'swing1').x;
+  const waitSwing = async (test) => {
+    for (let i = 0; i < 700; i++) {
+      if (test(await swing())) return true;
+      await d.wait(16);
+    }
+    return false;
+  };
+  await d.walk(8900);
+  // Hop on as it comes near, and step off once it has swung across.
+  await waitSwing((x) => x > 9050);
+  await waitSwing((x) => x < 8950);
+  await d.press('right');
+  await d.press('jump');
+  await d.until((q) => q.x > 8940, 2000);
+  await d.release('right');
+  const on = await d.until((q) => q.riding === 'swing1', 2000);
+  await d.release('jump');
+  const riding = (await d.state()).riding;
+  await d.shot('desktop-swing');
+  await waitSwing((x) => x > 9130);
+  await d.press('right');
+  await d.press('jump');
+  const off = await d.until((q) => q.onGround && q.y === G && q.x > 9250, 3000);
+  await d.releaseAll();
+  s = await d.state();
+  check('the swinging platform carries the player onto the ice', riding === 'swing1' && off && s.lives === 8, `boarded ${on}, x ${s.x.toFixed(0)}`);
+
+  const end = await d.walk(10400, { stop: false });
+  s = await d.state();
+  check('the icicles and helper on the last ice can be passed', end && s.lives === 8, `x ${s.x.toFixed(0)}, lives ${s.lives}`);
+}
+
+/** The optional places, climbed with real jumps. */
+async function highPlaces(d) {
+  await d.fresh();
+  const collected = async () => (await d.state()).collected;
+
+  await d.teleport(2900);
+  await d.walk(2938);
+  let ok = await d.hop(3010, 338);
+  await d.walk(3055);
+  ok = ok && (await d.hop(3165, 268));
+  await d.walk(3218);
+  ok = ok && (await d.hop(3330, 208));
+  await d.walk(3405);
+  ok = ok && (await d.hop(3525, 208));
+  await d.walk(3598);
+  ok = ok && (await d.hop(3710, 228));
+  await d.shot('desktop-high-route');
+  check('the high route past the moving platform can be climbed', ok && (await d.state()).lives === 8, `coins ${await collected()}`);
+
+  await d.calm();
+  await d.teleport(7110);
+  await d.walk(7125);
+  ok = await d.hop(7200, 338);
+  await d.walk(7236);
+  ok = ok && (await d.hop(7320, 254));
+  await d.walk(7560);
+  await d.shot('desktop-roof');
+  ok = ok && (await d.hop(7690, 192));
+  await d.walk(7755);
+  check('the house roof and the lookout can be reached', ok && (await d.state()).lives === 8, `coins ${await collected()}`);
+
+  await d.calm();
+  await d.teleport(8395);
+  await d.walk(8375);
+  ok = await d.hop(8410, 342);
+  await d.walk(8436);
+  ok = ok && (await d.hop(8535, 288));
+  await d.walk(8665);
+  await d.shot('desktop-over-chain');
+  check('the ledge above the bridge chain can be reached', ok && (await d.state()).lives === 8);
+}
+
+async function portalSpots(d, level) {
+  await d.fresh();
+  const [one, two, three] = level.portalSpots;
+  let ok = await d.walk(one.x);
+  await d.shot('desktop-portal-1');
+  check('portal spot 1 (behind the grove) is reachable', ok && (await d.state()).y === one.y);
+
+  await d.calm();
+  await d.teleport(9370);
+  await d.walk(9420, { tolerance: 16 });
+  await d.press('up');
+  const up = await d.until((s) => s.onLadder && s.y <= 172, 4000);
+  await d.shot('desktop-rope');
+  await d.release('up');
+  await d.press('right');
+  const landed = await d.until((s) => s.onGround && s.y === 200, 3000);
+  await d.releaseAll();
+  ok = await d.walk(two.x);
+  await d.shot('desktop-portal-2');
+  check('portal spot 2 (rope ledge) is reachable', up && landed && ok && (await d.state()).y === 200, `coins ${(await d.state()).collected}`);
+  await d.walk(9720, { stop: false, ms: 6000 });
+  check('the rope ledge can be left again', await d.until((s) => s.onGround && s.y === G, 3000));
+
+  await d.calm();
+  await d.teleport(8140);
+  ok = await d.walk(three.x);
+  await d.shot('desktop-portal-3');
+  check('portal spot 3 (snowy hollow) is reachable', ok && (await d.state()).y === three.y);
+  await d.press('left');
+  await d.press('jump');
+  const west = await d.until((s) => s.onGround && s.y === G && s.x < 8220, 3000);
+  await d.releaseAll();
+  await d.teleport(three.x, three.y);
+  await d.press('right');
+  await d.press('jump');
+  const east = await d.until((s) => s.onGround && s.y === G && s.x > 8360, 3000);
+  await d.releaseAll();
+  check('the hollow can be left on both sides', west && east);
+}
+
+async function neverStuck(d, level) {
+  await d.fresh();
+  const drop = async (name, setup) => {
+    await d.calm();
+    await d.releaseAll();
+    await d.wait(2300); // past any protection and broken bridges
+    await setup();
+    const fell = await d.until((s) => s.lives < 8, 8000);
+    await d.releaseAll();
+    await d.wait(1200);
+    const s = await d.state();
+    const problem = safeProblem(level, s);
+    check(`${name}: one life lost, back on safe ground`, fell && s.lives === 7 && s.onGround && !problem, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)} ${problem}`);
+  };
+  // Stand on still ground first, so the return point is the one a player would have.
+  const waitOn = (safeX, x) => async () => {
+    await d.teleport(safeX);
+    await d.teleport(x, G, 50);
+  };
+  await drop('first real pit', waitOn(2640, 2745));
+  await drop('moving platform pit', async () => {
+    await d.teleport(3360);
+    for (let i = 0; i < 600 && (await d.elements()).movers[0].x < 3540; i++) await d.wait(16);
+    await d.press('right');
+  });
+  await drop('bridge chain pit', waitOn(8420, 8610));
+  await drop('swing pit', async () => {
+    await d.teleport(8900);
+    // Wait until the swing is at the far side before walking off.
+    for (let i = 0; i < 600 && (await d.elements()).movers.find((m) => m.id === 'swing1').x < 9100; i++) await d.wait(16);
+    await d.press('right');
+  });
+
+  await d.calm();
+  await d.teleport(10700);
+  await d.press('right');
+  await d.until((s) => s.x > level.width - 20, 3000);
+  await d.release('right');
+  await d.shot('desktop-far-end');
+  const end = await d.state();
+  const back = await d.walk(10200, { ms: 8000 });
+  check('the far end can be reached and walked back from', end.x > level.width - 20 && back && end.lives === 8, `end x ${end.x.toFixed(0)}`);
+}
+
+/** Real input from the start through sections 1 to 4, then 5 to 6, collecting on the way. */
+async function route(d) {
+  await d.fresh();
+  let spotted = null;
+  const step = async (name, ok) => {
+    const s = await d.state();
+    if (s.alerting || s.kind === 'thiefRace') {
+      spotted ??= `${name}, x ${s.x.toFixed(0)}, score ${s.score}`;
+      return;
+    }
+    check(`route: ${name}`, ok && s.lives === 8 && !s.alerting, `x ${s.x.toFixed(0)}, score ${s.score}, lives ${s.lives}`);
+  };
+  await d.wait(900);
+  await step('arrival', await d.walk(880, { jumps: [480], stop: false }));
+  await step('first ice and snowflake', await d.walk(1900, { jumps: [1590], stop: false }));
+  await step('two ice bridges', await d.walk(2960, { stop: false }));
+  await d.walk(3350);
+  for (let i = 0; i < 600 && (await d.elements()).movers[0].x < 3480; i++) await d.wait(16);
+  for (let i = 0; i < 600 && (await d.elements()).movers[0].x > 3402; i++) await d.wait(16);
+  await d.walk(3455);
+  for (let i = 0; i < 600 && (await d.elements()).movers[0].x < 3586; i++) await d.wait(16);
+  await step('the moving platform', await d.walk(3900, { stop: false }));
+  const four = (await d.state()).score;
+  check('route: the first four sections give a good start', four >= 45, `${four} points`);
+  await step('helpers on ice', await d.walk(5360, { jumps: [4420], stop: false }));
+  await step('icicles', await d.walk(6480, { stop: false }));
+  console.log(`      real-input score at the forest: ${(await d.state()).score}`);
+
+  if (spotted) {
+    console.log(`      100 points reached on the way: ${spotted}`);
+    return;
+  }
+
+  // The alert: take the stash with the score the run has earned.
+  const sneaked = await d.walk(7480);
+  await step('into the house', sneaked);
+  await d.tap('action');
+  const s = await d.state();
+  const alerted = await d.until((q) => q.alerting || q.kind === 'thiefRace', 3000);
+  if (s.score >= 100) check('route: reaching 100 points calls the thief', alerted, `score ${s.score}`);
+  else console.log(`      score after the stash: ${s.score} (under 100, so no alert yet)`);
+}
+
+async function restartAndAlert(d, page) {
+  await d.fresh();
+  await d.teleport(330);
+  await d.walk(440, { stop: false });
+  await d.teleport(7480);
+  await d.tap('action');
+  await d.wait(400);
+  const before = await d.state();
+  await page.evaluate(() => window.__coinChase.startLevel('world:ice'));
+  await d.wait(900);
+  const after = await d.state();
+  check(
+    'a scene restart keeps coins collected and the stash open',
+    before.collected > 0 && after.collected === before.collected && after.coinsLeft === before.coinsLeft && after.stashTaken,
+    `${after.collected} collected`,
+  );
+  await d.fresh();
+  await d.wait(900);
+  await page.evaluate(() => window.__coinChase.setScore(98));
+  await d.walk(420, { stop: false });
+  const alerted = await d.until((s) => s.alerting, 2500);
+  await d.wait(300);
+  await d.shot('desktop-alert');
+  check('at 100 points the alert fires', alerted);
+}
+
+async function strip(d, level, tag, step) {
+  await d.fresh();
+  for (let x = 450, i = 0; x < level.width + step / 2; x += step, i++) {
+    const at = Math.min(x, level.width - 60);
+    const floor = level.platforms.filter((p) => p.style === 'ground' && at >= p.x && at <= p.x + p.w)[0];
+    await d.calm();
+    // Over a gap, stand on whatever spans it so the picture shows the place.
+    await d.teleport(at, floor ? floor.y : 200, 650);
+    await d.shot(`${tag}-strip-${String(i).padStart(2, '0')}`);
+  }
+}
+
+(async () => {
+  fs.mkdirSync(SHOTS, { recursive: true });
+  const browser = await chromium.launch();
+
+  const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
+  const run = async (name, fn) => {
+    if (only && !only.includes(name)) return;
+    console.log(`--- ${name}`);
+    try {
+      await fn();
+    } catch (e) {
+      check(`${name} ran to the end`, false, e.message);
+    }
+  };
+
+  const desk = await open(browser, 'desktop', { viewport: { width: 1280, height: 720 } });
+  const d = await driver(desk.page, desk.context, false);
+  const level = await dataChecks(d, desk.page);
+  await run('basics', () => basics(d, 'desktop'));
+  await run('mover', () => mover(d));
+  await run('icicle', () => icicle(d));
+  await run('forest', () => forest(d, 'desktop'));
+  await run('combinations', () => combinations(d));
+  await run('high', () => highPlaces(d));
+  await run('portals', () => portalSpots(d, level));
+  await run('stuck', () => neverStuck(d, level));
+  await run('route', () => route(d));
+  await run('alert', () => restartAndAlert(d, desk.page));
+  await run('strip', () => strip(d, level, 'desktop', 900));
+  await desk.context.close();
+
+  const phone = await open(browser, 'phone', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+  const p = await driver(phone.page, phone.context, true);
+  await run('phone-basics', () => basics(p, 'phone'));
+  await run('phone-forest', () => forest(p, 'phone'));
+  await run('phone-strip', () => strip(p, level, 'phone', 3300));
+  await phone.context.close();
+
+  await browser.close();
+  check('no console or page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
+  const failed = results.filter((ok) => !ok).length;
+  console.log(`\n${results.length - failed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+})();

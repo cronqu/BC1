@@ -390,6 +390,60 @@ export function decorTexture(scene: Phaser.Scene, theme: ThemeId, kind: DecorKin
       g.fillStyle(p.accent).fillTriangle(34, 12, 45, 20, 34, 28).fillRect(14, 17, 22, 6);
     });
   }
+  if (kind === 'snowman') {
+    return paint(scene, key, 70, 84, (g) => {
+      // Twig arm, then body, head and face. The hat is a separate picture so it can be tipped.
+      g.lineStyle(3, p.trunk).lineBetween(18, 52, 3, 40).lineBetween(8, 45, 4, 48);
+      blob(g, [[35, 62, 20]], 0xffffff);
+      blob(g, [[35, 30, 14]], 0xffffff);
+      g.fillStyle(STYLE.ink).fillCircle(30, 27, 2.4).fillCircle(41, 27, 2.4);
+      g.fillStyle(0xff8a3d).fillTriangle(35, 31, 48, 34, 35, 36);
+      g.lineStyle(2, STYLE.ink).beginPath().arc(34, 34, 7, 0.5, Math.PI - 0.8).strokePath();
+      g.fillStyle(p.accent).fillRoundedRect(22, 41, 27, 7, 3).fillRoundedRect(40, 44, 8, 17, 3);
+      g.fillStyle(STYLE.ink).fillCircle(33, 56, 2.5).fillCircle(33, 66, 2.5);
+    });
+  }
+  if (kind === 'grove') {
+    // A wall of pale pines that darkens the forest without competing with anything in play.
+    return paint(scene, key, 260, 290, (g) => {
+      const trees: [number, number, number][] = [[40, 230, 40], [96, 286, 48], [160, 204, 38], [214, 262, 46]];
+      const back = shade(p.foliage, 0.2);
+      for (const [x, h, half] of trees) {
+        g.fillStyle(shade(p.trunk, 0.2)).fillRect(x - 5, 266, 10, 24);
+        for (let tier = 0; tier < 4; tier++) {
+          const base = 270 - (tier * h) / 5.5;
+          const top = base - h * 0.4;
+          const w = half * (1 - tier * 0.17);
+          g.fillStyle(lighten(back, 0.12)).fillTriangle(x - w, base, x, top, x + w, base);
+          g.fillStyle(back).fillTriangle(x, top, x + w, base, x + w * 0.1, base);
+          g.fillStyle(0xdcecff).fillTriangle(x - w * 0.3, top + h * 0.12, x, top, x + w * 0.3, top + h * 0.12);
+        }
+      }
+    });
+  }
+  if (kind === 'tower') {
+    // The tall building that leads on to the next world.
+    return paint(scene, key, 240, 400, (g) => {
+      box(g, 30, 66, 180, 332, p.stone, 10);
+      g.lineStyle(2, shade(p.stone, 0.14));
+      for (let y = 94; y < 390; y += 26) g.lineBetween(34, y, 206, y);
+      g.fillStyle(p.accent).fillTriangle(14, 72, 120, 12, 226, 72);
+      g.fillStyle(0xffffff).fillTriangle(78, 36, 120, 12, 162, 36);
+      ink(g).strokeTriangle(14, 72, 120, 12, 226, 72);
+      g.lineStyle(3, STYLE.ink).lineBetween(120, 12, 120, 0);
+      g.fillStyle(STYLE.heart).fillTriangle(121, 0, 146, 6, 121, 12);
+      for (const y of [96, 170, 244]) {
+        for (const x of [56, 148]) {
+          box(g, x, y, 36, 48, 0xffe9a8, 16);
+          g.lineStyle(2, STYLE.ink).lineBetween(x + 18, y, x + 18, y + 48).lineBetween(x, y + 26, x + 36, y + 26);
+          box(g, x - 6, y + 48, 48, 9, 0xffffff, 4);
+        }
+      }
+      box(g, 86, 318, 68, 80, p.wood, 30);
+      g.lineStyle(2, shade(p.wood)).lineBetween(120, 322, 120, 396);
+      g.fillStyle(STYLE.ink).fillCircle(111, 362, 3).fillCircle(129, 362, 3);
+    });
+  }
   return paint(scene, key, 44, 130, (g) => {
     g.fillStyle(0xfff1c4, 0.35).fillCircle(22, 22, 21);
     g.fillStyle(0x56627a).fillRect(19, 30, 6, 99).fillRoundedRect(13, 120, 18, 9, 3);
@@ -397,5 +451,14 @@ export function decorTexture(scene: Phaser.Scene, theme: ThemeId, kind: DecorKin
     box(g, 12, 12, 20, 22, 0xfff1c4, 6);
     g.fillStyle(snowy ? 0xffffff : p.accent).fillRoundedRect(9, 6, 26, 9, 4);
     line(g).strokeRoundedRect(9, 6, 26, 9, 4);
+  });
+}
+
+/** The snowman's hat, drawn on its own so he can tip it. */
+export function snowmanHatTexture(scene: Phaser.Scene): string {
+  return paint(scene, 'snowman-hat', 34, 26, (g) => {
+    box(g, 8, 2, 18, 18, 0x56627a, 3);
+    g.fillStyle(PALETTES.ice.accent).fillRect(9, 13, 16, 4);
+    box(g, 2, 18, 30, 6, 0x56627a, 3);
   });
 }

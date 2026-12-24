@@ -90,7 +90,7 @@ export interface TrapData {
   offsetMs?: number; // shifts the cycle so neighbours differ
 }
 
-export type DecorKind = 'pine' | 'tree' | 'birch' | 'bush' | 'snowPile' | 'sign' | 'lampPost';
+export type DecorKind = 'pine' | 'tree' | 'birch' | 'bush' | 'snowPile' | 'sign' | 'lampPost' | 'snowman' | 'grove' | 'tower';
 
 export interface DecorData {
   kind: DecorKind;
@@ -98,6 +98,7 @@ export interface DecorData {
   y: number; // ground it stands on
   scale?: number;
   flip?: boolean;
+  text?: string; // words on a board above the decor (signs)
 }
 
 /** The thief's house: walk in through either side. The front is cut away. */
@@ -122,6 +123,27 @@ export interface BridgeData extends Rect {
 export interface HintZone {
   id: 'move' | 'jump';
   x: number; // shown once the player reaches this x
+}
+
+/** A point on a racer's path (feet). `jump` draws a leap on the way to this point. */
+export interface PathPoint {
+  x: number;
+  y: number;
+  jump?: boolean;
+}
+
+export type RacerKey = 'thief' | 'rival0' | 'rival1' | 'rival2';
+
+export interface RacerData {
+  character: RacerKey;
+  path: PathPoint[];
+}
+
+/** A race up a building. Touching the finish ends it. */
+export interface RaceData {
+  finish: Rect;
+  building: Rect; // the facade behind the course; its top is the roof
+  racers: RacerData[];
 }
 
 export interface LevelData {
@@ -151,4 +173,5 @@ export interface LevelData {
   pits: { x: number; w: number }[];
   flag?: { x: number; y: number };
   hints: HintZone[];
+  race?: RaceData; // race levels only
 }

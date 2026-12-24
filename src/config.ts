@@ -72,12 +72,52 @@ export const CONFIG = {
     wobbleDegrees: 9,
   },
 
+  // The opening race and the thief race. Speeds are pixels per second along a racer's path.
+  race: {
+    countdownStepMs: 1000, // each of "3", "2", "1"
+    goShowMs: 800,
+    openingBaseSpeed: 126, // rivals finish in about 84, 88 and 109 seconds; a clean climb takes about 70
+    thiefBaseSpeed: 114, // the thief takes about 107 seconds on the Ice course; a clean climb takes about 83
+    thiefStepPerPosition: 0.03, // thief speed up per world position
+    easySpeedMultiplier: 0.85, // thief and rivals in Easy mode
+    variation: 0.08, // random speed change either way
+    variationEveryMs: [1500, 3000] as readonly [number, number],
+    // One profile per rival, in the order of NAMES.rivals.
+    // factor: of the base speed. startFactor and rampMs: speed at the start and how long it takes to reach factor.
+    rivals: [
+      // Quick but clumsy.
+      { factor: 1.22, startFactor: 1.22, rampMs: 0, mistakeEveryMs: [6000, 11000], mistakeMs: [1400, 2600] },
+      // Steady.
+      { factor: 0.98, startFactor: 0.98, rampMs: 0, mistakeEveryMs: [18000, 30000], mistakeMs: [800, 1400] },
+      // Slow starter who speeds up.
+      { factor: 0.9, startFactor: 0.5, rampMs: 45000, mistakeEveryMs: [14000, 24000], mistakeMs: [900, 1600] },
+    ],
+    thief: { factor: 1, startFactor: 1, rampMs: 0, mistakeEveryMs: [16000, 26000], mistakeMs: [600, 1100] },
+    graceMs: 20000, // time left to finish after the last rival has
+    autoContinueMs: 9000, // the result moves on by itself after this long
+    continueGuardMs: 700, // the Continue button ignores presses this soon
+    loseBeatMs: 2400, // "the thief got there first"
+    tumbleMs: 700, // a fall in the opening race, before returning to the last ledge
+    racerScale: 0.95,
+    hopPx: 5, // bob while running
+    hopStridePx: 34,
+    jumpArcPx: 70, // height of a racer's leap across a gap
+    startNearPx: 160, // a racer path must start this close to the player's start
+  },
+
   // Rules of a world level.
   world: {
     alertMs: 2500, // "the thief has spotted you" before the race
     alertGraceMs: 800, // never alert in the first moment of a level
     minCoinValue: 150, // coins plus stash a world level must hold
     respawnViewMargin: 80, // returning coins appear at least this far outside the view
+  },
+
+  // The friendly snowman.
+  snowman: {
+    greetPx: 110, // how close before he says hello
+    hatLiftPx: 16,
+    hatTipDegrees: 22,
   },
 
   house: {
@@ -174,6 +214,7 @@ export const CONFIG = {
   camera: {
     followPerSecond: 8,
     lookAhead: 70,
+    feetAt: 0.62, // in tall levels the player's feet sit this far down the screen
     hillsParallax: [0.15, 0.3],
     cloudParallax: 0.06,
   },

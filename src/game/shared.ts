@@ -15,7 +15,32 @@ export const ui = {
   levelTitle: '',
   /** The player's box on screen, so messages can fade when they would cover it. */
   player: { x: 0, top: 0, bottom: 0 },
+  /** The race in progress, for the HUD. Null in other levels. */
+  race: null as RaceHud | null,
 };
+
+export interface RaceMarker {
+  key: string;
+  texture: string | null; // null for the player
+  colour: number;
+  progress: number; // 0 at the start height, 1 at the finish
+}
+
+export interface RaceBanner {
+  title: string;
+  subtitle: string;
+  good: boolean;
+  button: string | null;
+}
+
+export interface RaceHud {
+  phase: 'countdown' | 'running' | 'beat' | 'over';
+  count: string; // "3", "2", "1", "Go!" or empty
+  markers: RaceMarker[];
+  banner: RaceBanner | null;
+  /** Presses the Continue button. Null when there is none. */
+  proceed: (() => void) | null;
+}
 
 export const EVENTS = {
   hint: 'coin:hint',

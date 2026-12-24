@@ -7,6 +7,7 @@ import { input, touchSource } from '../input';
 import type { Button } from '../input/InputState';
 import { session, type SavedInfo } from '../session';
 import { EVENTS, FONT, ui, type HintId } from '../shared';
+import { RaceOverlay } from '../level/race/RaceOverlay';
 
 const INK = 0x1d2433;
 
@@ -71,6 +72,7 @@ export class HudScene extends Phaser.Scene {
   private menuIndex = 0;
   private menuFaces: ((selected: boolean) => void)[] = [];
   private menuStatus: Phaser.GameObjects.Text | null = null;
+  private race!: RaceOverlay;
 
   constructor() {
     super('Hud');
@@ -79,6 +81,11 @@ export class HudScene extends Phaser.Scene {
   /** The pause menu, for the development test hooks. */
   get menu(): { index: number; status: string } {
     return { index: this.menuIndex, status: this.menuStatus?.text ?? '' };
+  }
+
+  /** Race HUD placement, for the development test hooks. */
+  get raceBoxes() {
+    return this.race.boxes;
   }
 
   /** Text of the small notes and banner showing now, for the development test hooks. */
@@ -121,8 +128,10 @@ export class HudScene extends Phaser.Scene {
 
     this.buildButtons();
     this.buildNotice();
+    this.race = new RaceOverlay(this);
 
     const events = this.game.events;
+    this.removeGameListeners(); // never two of each, however the scene was restarted
     events.on(EVENTS.hint, this.queueHint, this);
     events.on(EVENTS.toast, this.showToast, this);
     events.on(EVENTS.outOfLives, this.showOutOfLives, this);
@@ -146,9 +155,8 @@ export class HudScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       stop();
-      events.off(EVENTS.hint, this.queueHint, this);
-      events.off(EVENTS.toast, this.showToast, this);
-      events.off(EVENTS.outOfLives, this.showOutOfLives, this);
+      this.removeGameListeners();
+      this.race.destroy();
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
       window.removeEventListener('touchstart', onTouch);
       document.removeEventListener('visibilitychange', onHidden);
@@ -161,10 +169,18 @@ export class HudScene extends Phaser.Scene {
     this.layout();
   }
 
+  private removeGameListeners(): void {
+    const events = this.game.events;
+    events.off(EVENTS.hint, this.queueHint, this);
+    events.off(EVENTS.toast, this.showToast, this);
+    events.off(EVENTS.outOfLives, this.showOutOfLives, this);
+  }
+
   update(_time: number, delta: number): void {
-    if (input.pausePressed() && !this.portrait && !ui.outOfLives && (ui.paused || !ui.frozen)) this.setPaused(!ui.paused);
+    if (input.pausePressed() && !this.portrait && !ui.outOfLives && (ui.paused || this.canPause())) this.setPaused(!ui.paused);
     if (this.seenLevel !== ui.levelSerial) this.onLevelStart();
     this.updateButtons();
+    this.race.update();
     if (ui.paused || this.portrait) return;
 
     this.updateSaveNotes(delta);
@@ -231,12 +247,18 @@ export class HudScene extends Phaser.Scene {
     box.setAlpha(covering ? CONFIG.hud.coveringAlpha : 1);
   }
 
+  /** The player is held still during a race countdown, but the game can still be paused. */
+  private canPause(): boolean {
+    return !ui.frozen || ui.race?.phase === 'countdown';
+  }
+
   private refresh(): void {
     const s = session.state;
     this.score.setText(`${s.score} / ${CONFIG.points.worldTarget}`);
     this.lives.setText(`${s.lives}`);
     // Worlds announce the target with their own alert.
-    if (!this.targetShown && ui.levelKind !== 'world' && session.reachedTarget()) {
+    const announces = ui.levelKind === 'practice';
+    if (!this.targetShown && announces && session.reachedTarget()) {
       this.targetShown = true;
       this.showToast(`${CONFIG.points.worldTarget} points! Target reached.`);
     }
@@ -468,6 +490,7 @@ export class HudScene extends Phaser.Scene {
     }
     for (const message of [this.hint, this.toast, this.banner]) message?.box.setX(width / 2);
     this.placeNote();
+    this.race.layout();
     if (this.overlay) {
       this.overlay.destroy();
       this.overlay = ui.paused ? this.makePauseMenu() : null;
@@ -482,7 +505,8 @@ export class HudScene extends Phaser.Scene {
 
   private updateButtons(): void {
     for (const b of this.buttons) {
-      let visible = (this.isTouch || b.name === 'pause') && !ui.paused && !ui.outOfLives && !ui.frozen;
+      const held = b.name === 'pause' ? !this.canPause() : ui.frozen;
+      let visible = (this.isTouch || b.name === 'pause') && !ui.paused && !ui.outOfLives && !held;
       if (b.name === 'up' || b.name === 'down') visible &&= ui.nearLadder;
       if (b.name === 'action') visible &&= ui.canInteract;
       b.view.setVisible(visible);
@@ -508,6 +532,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   private buildNotice(): void {
+    document.getElementById('rotate-notice')?.remove(); // only ever one
     const div = document.createElement('div');
     div.id = 'rotate-notice';
     div.style.cssText =

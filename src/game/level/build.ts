@@ -3,6 +3,7 @@ import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import type { BridgeData, LevelData, Platform, Rect } from '../../levels/types';
 import { addPlatformImages, decorTexture, spikesTexture } from '../art/levelArt';
+import { addSnowman } from './snowman';
 import { lighten, PALETTES, shade, STYLE } from '../art/style';
 import type { Climbable } from '../player/PlayerController';
 import { FONT } from '../shared';
@@ -34,10 +35,10 @@ export function buildClimbables(ctx: LevelContext): void {
   const wood = PALETTES[ctx.level.theme].wood;
   for (const l of climbables(ctx.level)) {
     if (l.rope) {
-      drawRope(g, l.x, l.topY - 34, l.bottomY - 6, wood);
+      drawRope(g, l.x, l.topY - 60, l.bottomY - 6, wood);
       // A wooden beam and post knob for the rope to hang from.
-      g.fillStyle(wood).fillRoundedRect(l.x - 24, l.topY - 46, 48, 14, 6);
-      g.lineStyle(STYLE.outline, STYLE.ink).strokeRoundedRect(l.x - 24, l.topY - 46, 48, 14, 6);
+      g.fillStyle(wood).fillRoundedRect(l.x - 24, l.topY - 72, 48, 14, 6);
+      g.lineStyle(STYLE.outline, STYLE.ink).strokeRoundedRect(l.x - 24, l.topY - 72, 48, 14, 6);
     } else {
       const top = l.topY - 26; // rails stick up past the landing
       for (const dx of [-14, 14]) {
@@ -132,13 +133,38 @@ export class Levers {
 
 export function buildDecor(ctx: LevelContext): void {
   for (const d of ctx.level.decor ?? []) {
+    if (d.text) buildBoard(ctx, d.x, d.y, d.text);
+    if (d.kind === 'snowman') addSnowman(ctx, d);
     ctx.scene.add
       .image(d.x, d.y + 2, decorTexture(ctx.scene, ctx.level.theme, d.kind))
       .setOrigin(0.5, 1)
       .setScale(d.scale ?? 1)
       .setFlipX(d.flip ?? false)
-      .setDepth(-6);
+      // The forest backdrop sits behind all other decor.
+      .setDepth(d.kind === 'grove' ? -7 : -6);
   }
+}
+
+/** A readable board floating above a sign post. */
+function buildBoard(ctx: LevelContext, x: number, y: number, words: string): void {
+  const text = ctx.scene.add
+    .text(x, y - 92, words, {
+      fontFamily: FONT,
+      fontSize: '17px',
+      fontStyle: 'bold',
+      color: '#1d2433',
+      align: 'center',
+      wordWrap: { width: 190 },
+    })
+    .setOrigin(0.5)
+    .setDepth(-3);
+  const w = text.width + 24;
+  const h = text.height + 14;
+  const board = ctx.scene.add.graphics().setDepth(-4);
+  const wood = PALETTES[ctx.level.theme].wood;
+  board.fillStyle(wood).fillRect(x - 3, y - 92, 6, 40);
+  board.fillStyle(STYLE.uiPanel).fillRoundedRect(x - w / 2, y - 92 - h / 2, w, h, 8);
+  board.lineStyle(STYLE.outline, wood).strokeRoundedRect(x - w / 2, y - 92 - h / 2, w, h, 8);
 }
 
 /** A house with its front cut away, so the player stays visible inside. */
