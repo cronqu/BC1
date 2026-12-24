@@ -183,6 +183,37 @@ export const CONFIG = {
     bobMs: 1400,
   },
 
+  // Music and sound effects, all made in code. Levels are 0 to 1.
+  audio: {
+    musicVolume: 0.6,
+    effectsVolume: 0.8,
+    volumeStep: 0.2,
+    storageKey: 'coin-chase-settings', // separate from the save slots
+    fadeMs: 700, // cross-fade between tracks
+    lookAheadMs: 200, // notes are queued this far ahead on the audio clock
+    schedulerMs: 25,
+    lowPassHz: 5200, // takes the edge off every sound
+    pausedLevel: 0.3, // music while the game is paused
+    jingleDuckLevel: 0.12, // music under a win or loss jingle
+    leadLevel: 0.14,
+    bassLevel: 0.17,
+    drumLevel: 0.05,
+  },
+
+  // Short story scenes. Their beats and lengths are data in game/story/data.ts.
+  story: {
+    skipAfterMs: 1000, // any key or tap skips after this
+    // The fly-over of a level before it starts. Stops are in the level data.
+    peek: {
+      world: { minMs: 6000, maxMs: 9000, holdMs: 800 },
+      race: { minMs: 3000, maxMs: 4000, holdMs: 500 },
+      pxPerSecond: 2600, // camera speed between stops
+      minLegMs: 500,
+      maxLegMs: 1300,
+      barHeight: 44,
+    },
+  },
+
   touch: {
     buttonSize: 68, // at least 48
     margin: 18,
@@ -217,6 +248,8 @@ export const CONFIG = {
     feetAt: 0.62, // in tall levels the player's feet sit this far down the screen
     hillsParallax: [0.15, 0.3],
     cloudParallax: 0.06,
+    layerParallax: [0.07, 0.14, 0.28, 0.44], // background layers, far to near
+    fringeParallax: 1.25, // the dim tufts along the bottom edge
   },
 
   effects: {
@@ -229,6 +262,12 @@ export const CONFIG = {
     stretchAmount: 0.12,
     legSwingPixels: 6,
     stridePixels: 46,
+    sparkleCount: 4, // glints on coins, at most this many at once
+    leafCount: 8,
+    moteCount: 10,
+    birdCount: 5,
+    smokeCount: 9,
+    snowClusters: 20, // small pictures of a few flakes each
   },
 } as const;
 

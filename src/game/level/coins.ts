@@ -6,6 +6,7 @@
 import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import type { CoinData, Rect } from '../../levels/types';
+import { audio } from '../audio';
 import { session } from '../session';
 import { overlaps, type LevelContext } from './context';
 import { burst } from './effects';
@@ -63,6 +64,7 @@ export class Coins {
     const { scene } = this.ctx;
     const { x, y, id } = coin.data;
     this.present.splice(this.present.indexOf(coin), 1);
+    audio.sfx('coin');
     scene.tweens.add({
       targets: coin.image,
       y: y - 30,

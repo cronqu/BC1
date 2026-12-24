@@ -1,35 +1,57 @@
-/** Soft backgrounds for the menu and story scenes. No outlines, so the foreground stands out. */
+/** Layered backgrounds for the menu and story scenes, matching the levels. */
 import type Phaser from 'phaser';
-import { PALETTES, shade, type ThemeId } from '../art/style';
+import { ensureBackdropTextures, floorColour, LAYER_H, layerKey, layerSpan, LAYERS } from '../art/backdrop';
+import { canvasTexture } from '../art/canvas';
+import { PALETTES, type ThemeId } from '../art/style';
+import { PAD, paintTerrain } from '../art/terrain';
 
+/** Fills the stage with sky, a sun or moon and clouds. Returns the sky fill. */
 export function sky(scene: Phaser.Scene, theme: ThemeId, from = 0, to = scene.scale.width): Phaser.GameObjects.Graphics {
+  ensureBackdropTextures(scene, theme);
   const p = PALETTES[theme];
   const height = scene.scale.height;
   const g = scene.add.graphics();
-  g.fillGradientStyle(p.skyTop, p.skyTop, p.skyBottom, p.skyBottom).fillRect(from, 0, to - from, height);
-  g.fillStyle(p.cloud, 0.85);
-  for (let x = from + 70, i = 0; x < to; x += 310, i++) {
-    const y = 70 + (i % 3) * 48;
-    g.fillCircle(x, y, 20).fillCircle(x + 27, y - 10, 27).fillCircle(x + 56, y + 2, 18).fillRoundedRect(x - 16, y, 88, 22, 11);
+  const stops: [number, number][] = [[0, p.skyTop], [0.34, p.skyMid], [0.6, p.skyBottom], [0.78, p.skyHorizon], [1, p.haze]];
+  for (let i = 1; i < stops.length; i++) {
+    const [a, top] = stops[i - 1];
+    const [b, bottom] = stops[i];
+    // Each band reaches a pixel into the next, so no seam shows between them.
+    g.fillGradientStyle(top, top, bottom, bottom).fillRect(from, a * height, to - from, (b - a) * height + 1);
+  }
+  scene.add.image(from + (to - from) * 0.84, 84, `sun-${theme}`);
+  for (let x = from + 90, i = 0; x < to; x += 300, i++) {
+    scene.add
+      .image(x, 66 + (i % 3) * 46, `${i % 2 ? 'cloud2' : 'cloud'}-${theme}`)
+      .setScale(0.75 + (i % 3) * 0.18)
+      .setAlpha(0.92);
   }
   return g;
 }
 
+/** The layered scenery, with its horizon at baseY. */
 export function hills(scene: Phaser.Scene, theme: ThemeId, baseY: number, from = 0, to = scene.scale.width): void {
-  const p = PALETTES[theme];
-  const g = scene.add.graphics();
-  g.fillStyle(p.hillFar);
-  for (let x = from; x < to + 200; x += 330) g.fillEllipse(x + 60, baseY, 420, 220);
-  g.fillStyle(p.hillNear);
-  for (let x = from; x < to + 200; x += 270) g.fillEllipse(x + 190, baseY + 30, 360, 150);
+  ensureBackdropTextures(scene, theme);
+  LAYERS.forEach((layer, i) => {
+    scene.add
+      .tileSprite(from, baseY - layer.above, to - from, LAYER_H, layerKey(theme, i))
+      .setOrigin(0)
+      .setTilePosition(i * 211, 0);
+    // Where this layer ends before the next one turns solid, back the gap with its own foot colour.
+    if (i + 1 === LAYERS.length) return;
+    const end = baseY - layer.above + LAYER_H;
+    const solidAt = baseY - LAYERS[i + 1].above + layerSpan(scene, theme, i + 1).solid;
+    if (solidAt > end) scene.add.rectangle(from, end - 1, to - from, solidAt - end + 2, layerSpan(scene, theme, i).foot).setOrigin(0);
+  });
+  const bottom = baseY - LAYERS[LAYERS.length - 1].above + LAYER_H;
+  if (bottom < scene.scale.height) {
+    scene.add.rectangle(from, bottom - 1, to - from, scene.scale.height - bottom + 1, floorColour(theme)).setOrigin(0);
+  }
 }
 
 export function ground(scene: Phaser.Scene, theme: ThemeId, y: number, from = 0, to = scene.scale.width): void {
-  const p = PALETTES[theme];
-  const g = scene.add.graphics();
-  g.fillStyle(p.groundFill).fillRect(from, y, to - from, scene.scale.height - y);
-  g.fillStyle(p.groundSpot);
-  for (let x = from + 25, i = 0; x < to; x += 67, i++) g.fillCircle(x, y + 40 + ((i * 29) % 60), 5 + (i % 3) * 2);
-  g.fillStyle(p.groundTop).fillRect(from, y, to - from, 16);
-  g.fillStyle(shade(p.groundTop)).fillRect(from, y + 14, to - from, 4);
+  const height = 256;
+  const key = canvasTexture(scene, `menu-ground-${theme}`, 512, height, (c) =>
+    paintTerrain(c, theme, { style: 'ground', surface: 'normal' }, 512, height, false, false),
+  );
+  scene.add.tileSprite(from, y - PAD.top, to - from, Math.min(height, scene.scale.height - y + PAD.top), key).setOrigin(0);
 }

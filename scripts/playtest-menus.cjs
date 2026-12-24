@@ -216,7 +216,11 @@ async function slides(browser, size) {
   await scene('Slides');
   await shot('14-slides-reveal');
   await press('continue');
-  check(`${size}: Continue moves on`, true, await t.afterIntro());
+  // The first visit to the world starts with its story.
+  now = await scene('Story');
+  check(`${size}: Continue leads to the Ice world story`, now.storyId === 'world:ice:start', now.storyId);
+  await press('skip');
+  check(`${size}: skipping the story moves on`, true, await t.afterIntro());
   await t.context.close();
 }
 

@@ -5,7 +5,8 @@ import type { RaceData, RacerKey } from '../../../levels/types';
 import { NAMES } from '../../../names';
 import { CHARACTER_KEYS, ensureCharacterTextures } from '../../art/characters';
 import { STYLE } from '../../art/style';
-import { go } from '../../flow';
+import { audio } from '../../audio';
+import { go, story } from '../../flow';
 import type { LevelScene } from '../../scenes/LevelScene';
 import { session } from '../../session';
 import { EVENTS, FONT, ui, type RaceBanner, type RaceHud } from '../../shared';
@@ -52,6 +53,7 @@ export class RaceController {
   private startY: number;
   private finishY: number;
   private left = false;
+  private counted = false;
 
   constructor(private scene: LevelScene) {
     const level = scene.level;
@@ -135,10 +137,15 @@ export class RaceController {
   private step(ms: number): void {
     if (this.left) return;
     if (this.phase === 'countdown') {
+      if (!this.counted) audio.sfx('countdown');
+      this.counted = true;
+      const second = Math.ceil(this.countMs / CONFIG.race.countdownStepMs);
       this.countMs -= ms;
       if (this.countMs > 0) {
         this.hud.count = `${Math.ceil(this.countMs / CONFIG.race.countdownStepMs)}`;
+        if (Math.ceil(this.countMs / CONFIG.race.countdownStepMs) < second) audio.sfx('countdown');
       } else {
+        audio.sfx('go');
         this.phase = 'running';
         this.hud.count = 'Go!';
         this.goMs = CONFIG.race.goShowMs;
@@ -219,6 +226,7 @@ export class RaceController {
     this.waitMs = CONFIG.race.autoContinueMs;
     this.scene.setControlEnabled(false);
     this.hud.banner = banner;
+    audio.jingle(banner.good ? 'win' : 'lose');
     this.hud.proceed = () => {
       if (CONFIG.race.autoContinueMs - this.waitMs >= CONFIG.race.continueGuardMs) this.leave();
     };
@@ -231,6 +239,7 @@ export class RaceController {
     this.scene.setControlEnabled(false);
     // Charged at once, so reloading during the message cannot skip it.
     session.loseRace();
+    audio.jingle('lose');
     this.hud.banner = {
       title: 'The thief got there first',
       subtitle: session.isGameOver() ? 'That was your last life.' : 'One life and 10 points lost. Race again!',
@@ -255,7 +264,11 @@ export class RaceController {
     this.left = true;
     this.hud.proceed = null;
     this.scene.leaveLevel();
-    go(this.scene);
+    const won = this.order[0] === PLAYER;
+    // The story that ends a race. A lost thief race just starts again.
+    if (this.kind === 'openingRace') go(this.scene, story(`openingRace:${won ? 'won' : 'lost'}`));
+    else if (won) go(this.scene, story(`world:${this.scene.levelId.split(':')[1]}:end`));
+    else go(this.scene);
   }
 
   private draw(ms: number): void {

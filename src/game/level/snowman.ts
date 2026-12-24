@@ -17,7 +17,7 @@ export function addSnowman(ctx: LevelContext, data: DecorData): void {
       fontSize: '18px',
       fontStyle: 'bold',
       color: '#ffffff',
-      stroke: '#1d2433',
+      stroke: '#1f2a5c',
       strokeThickness: 5,
     })
     .setOrigin(0.5)

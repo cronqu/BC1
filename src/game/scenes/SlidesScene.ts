@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import { largeCoin } from '../art/propArt';
 import { PALETTES, STYLE, lighten, shade } from '../art/style';
+import { audio, type TrackId } from '../audio';
 import { SCENE } from '../flow';
 import { drawHeroPreview, type HeroPreview } from '../player/HeroView';
 import { session } from '../session';
@@ -32,6 +33,10 @@ export class SlidesScene extends MenuScene {
     this.phase = picked === null ? 'pick' : 'reveal';
     this.chosen = picked ?? 0;
     this.rideMs = 0;
+  }
+
+  protected music(): TrackId {
+    return 'town';
   }
 
   protected debugInfo(): Record<string, unknown> {
@@ -132,6 +137,7 @@ export class SlidesScene extends MenuScene {
 
   private ride(index: number): void {
     if (this.phase !== 'pick') return;
+    audio.sfx('click');
     this.phase = 'ride';
     this.chosen = index;
     this.rideMs = 0;

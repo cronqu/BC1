@@ -1,6 +1,7 @@
 /** Test hooks for the development server only. main.ts guards the call so builds drop this file. */
 import type Phaser from 'phaser';
 import { getLevel } from '../levels';
+import { audio } from './audio';
 import { raceTuning } from './level/race/RaceController';
 import type { HudScene } from './scenes/HudScene';
 import type { LevelScene } from './scenes/LevelScene';
@@ -58,11 +59,20 @@ export function installDevHooks(game: Phaser.Game): void {
         stashTaken: session.state.progress.stashTaken,
         collected: session.state.progress.collectedCoinIds.length,
         alerting: l.alerting,
+        peeking: l.peek !== null,
         raceActive: session.state.progress.raceActive,
         safe: { ...l.safe },
       };
     },
     startLevel,
+    /** Music and sound state, read only. */
+    audio: { state: () => audio.state() },
+    /** The fly-over before a level, or null. */
+    peek: () => {
+      const l = level();
+      if (!l.peek) return null;
+      return { ...l.peek.state, camera: { x: l.cameras.main.scrollX, y: l.cameras.main.scrollY } };
+    },
     /** Race levels: state, and controls for the tests. */
     race: {
       state: () => level().race?.state ?? null,

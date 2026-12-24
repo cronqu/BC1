@@ -2,9 +2,10 @@
 import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import type { BridgeData, LevelData, Platform, Rect } from '../../levels/types';
+import { canvasTexture, css, glow, gradient, roundRect, type C } from '../art/canvas';
 import { addPlatformImages, decorTexture, spikesTexture } from '../art/levelArt';
 import { addSnowman } from './snowman';
-import { lighten, PALETTES, shade, STYLE } from '../art/style';
+import { edge, lighten, PALETTES, shade, STYLE } from '../art/style';
 import type { Climbable } from '../player/PlayerController';
 import { FONT } from '../shared';
 import { staticBox, type LevelContext } from './context';
@@ -38,16 +39,18 @@ export function buildClimbables(ctx: LevelContext): void {
       drawRope(g, l.x, l.topY - 60, l.bottomY - 6, wood);
       // A wooden beam and post knob for the rope to hang from.
       g.fillStyle(wood).fillRoundedRect(l.x - 24, l.topY - 72, 48, 14, 6);
-      g.lineStyle(STYLE.outline, STYLE.ink).strokeRoundedRect(l.x - 24, l.topY - 72, 48, 14, 6);
+      g.lineStyle(STYLE.outline, edge(wood)).strokeRoundedRect(l.x - 24, l.topY - 72, 48, 14, 6);
+      g.fillStyle(lighten(wood, 0.4)).fillRoundedRect(l.x - 20, l.topY - 70, 40, 3, 1);
     } else {
       const top = l.topY - 26; // rails stick up past the landing
       for (const dx of [-14, 14]) {
-        g.lineStyle(8, STYLE.ink).lineBetween(l.x + dx, top, l.x + dx, l.bottomY);
-        g.lineStyle(4, wood).lineBetween(l.x + dx, top, l.x + dx, l.bottomY);
+        g.lineStyle(8, edge(wood, 0.72)).lineBetween(l.x + dx, top, l.x + dx, l.bottomY);
+        g.lineStyle(5, wood).lineBetween(l.x + dx, top, l.x + dx, l.bottomY);
+        g.lineStyle(2, lighten(wood, 0.45)).lineBetween(l.x + dx - 1, top + 2, l.x + dx - 1, l.bottomY);
       }
       for (let y = l.bottomY - 12; y > l.topY - 8; y -= 18) {
-        g.lineStyle(7, STYLE.ink).lineBetween(l.x - 14, y, l.x + 14, y);
-        g.lineStyle(3, lighten(wood)).lineBetween(l.x - 13, y, l.x + 13, y);
+        g.lineStyle(7, edge(wood, 0.72)).lineBetween(l.x - 14, y, l.x + 14, y);
+        g.lineStyle(4, lighten(wood, 0.35)).lineBetween(l.x - 13, y, l.x + 13, y);
       }
     }
     if (l.solidTop) staticBox(ctx, ctx.oneWays, { x: l.x - 18, y: l.topY, w: 36, h: 10 });
@@ -56,13 +59,13 @@ export function buildClimbables(ctx: LevelContext): void {
 
 /** A thick twisted rope with a knot at the bottom. */
 export function drawRope(g: Phaser.GameObjects.Graphics, x: number, top: number, bottom: number, colour: number): void {
-  const rope = lighten(colour, 0.2);
-  g.lineStyle(9, STYLE.ink).lineBetween(x, top, x, bottom);
+  const rope = lighten(colour, 0.42);
+  g.lineStyle(9, edge(colour, 0.72)).lineBetween(x, top, x, bottom);
   g.lineStyle(5, rope).lineBetween(x, top, x, bottom);
   g.lineStyle(2, shade(rope));
   for (let y = top + 6; y < bottom - 4; y += 9) g.lineBetween(x - 3, y + 3, x + 3, y - 2);
   g.fillStyle(rope).fillCircle(x, bottom, 6);
-  g.lineStyle(2, STYLE.ink).strokeCircle(x, bottom, 6);
+  g.lineStyle(2, edge(colour, 0.72)).strokeCircle(x, bottom, 6);
 }
 
 export function buildSpikes(ctx: LevelContext): void {
@@ -98,14 +101,18 @@ export class Levers {
     }
     for (const lever of level.levers) {
       const handle = scene.add.graphics({ x: lever.x, y: lever.y - 10 }).setDepth(8);
-      handle.lineStyle(6, STYLE.ink).lineBetween(0, 0, 0, -26);
-      handle.fillStyle(PALETTES[level.theme].accent).fillCircle(0, -30, 8);
-      handle.lineStyle(2, STYLE.ink).strokeCircle(0, -30, 8);
+      const { accent, stone } = PALETTES[level.theme];
+      handle.lineStyle(6, edge(stone, 0.7)).lineBetween(0, 0, 0, -26);
+      handle.lineStyle(2, lighten(stone, 0.4)).lineBetween(-1, 0, -1, -25);
+      handle.fillStyle(accent).fillCircle(0, -30, 8);
+      handle.fillStyle(lighten(accent, 0.55)).fillCircle(-2.5, -32.5, 2.5);
+      handle.lineStyle(2, edge(accent)).strokeCircle(0, -30, 8);
       handle.setAngle(-35);
       this.handles.set(lever.id, handle);
       const base = scene.add.graphics().setDepth(9);
       base.fillStyle(PALETTES[level.theme].stone).fillRoundedRect(lever.x - 18, lever.y - 14, 36, 14, 5);
-      base.lineStyle(STYLE.outline, STYLE.ink).strokeRoundedRect(lever.x - 18, lever.y - 14, 36, 14, 5);
+      base.fillStyle(lighten(PALETTES[level.theme].stone, 0.4)).fillRoundedRect(lever.x - 14, lever.y - 12, 28, 3, 1);
+      base.lineStyle(STYLE.outline, edge(PALETTES[level.theme].stone, 0.7)).strokeRoundedRect(lever.x - 18, lever.y - 14, 36, 14, 5);
     }
   }
 
@@ -163,56 +170,97 @@ function buildBoard(ctx: LevelContext, x: number, y: number, words: string): voi
   const board = ctx.scene.add.graphics().setDepth(-4);
   const wood = PALETTES[ctx.level.theme].wood;
   board.fillStyle(wood).fillRect(x - 3, y - 92, 6, 40);
-  board.fillStyle(STYLE.uiPanel).fillRoundedRect(x - w / 2, y - 92 - h / 2, w, h, 8);
-  board.lineStyle(STYLE.outline, wood).strokeRoundedRect(x - w / 2, y - 92 - h / 2, w, h, 8);
+  board.fillStyle(0x151638, 0.22).fillRoundedRect(x - w / 2 + 3, y - 88 - h / 2, w, h, 8);
+  board.fillStyle(0xfff6e6).fillRoundedRect(x - w / 2, y - 92 - h / 2, w, h, 8);
+  board.lineStyle(STYLE.outline, shade(wood, 0.3)).strokeRoundedRect(x - w / 2, y - 92 - h / 2, w, h, 8);
 }
 
 /** A house with its front cut away, so the player stays visible inside. */
 export function buildHouses(ctx: LevelContext): void {
   const H = CONFIG.house;
   const p = PALETTES[ctx.level.theme];
-  for (const house of ctx.level.houses ?? []) {
+  const snowy = ctx.level.theme === 'ice';
+  (ctx.level.houses ?? []).forEach((house, index) => {
     const { x, y, w, h } = house;
     const top = y - h;
-    const back = ctx.scene.add.graphics().setDepth(-5);
-    const inside = shade(p.wood, 0.42);
-    back.fillStyle(inside).fillRect(x, top, w, h);
-    back.lineStyle(2, shade(inside, 0.2));
-    for (let px = x + 24; px < x + w; px += 24) back.lineBetween(px, top + 4, px, y);
-    // A window and a shelf with jars.
-    back.fillStyle(0xffe9a8).fillRoundedRect(x + w * 0.22, top + 30, 44, 38, 6);
-    back.lineStyle(STYLE.outline, STYLE.ink).strokeRoundedRect(x + w * 0.22, top + 30, 44, 38, 6);
-    back.lineBetween(x + w * 0.22 + 22, top + 30, x + w * 0.22 + 22, top + 68);
-    back.lineBetween(x + w * 0.22, top + 49, x + w * 0.22 + 44, top + 49);
-    back.fillStyle(p.wood).fillRect(x + w * 0.56, top + 56, 66, 7);
-    for (const [dx, c] of [[8, p.accent], [28, p.block], [48, p.foliage]] as const) {
-      back.fillStyle(c).fillRoundedRect(x + w * 0.56 + dx, top + 40, 12, 16, 4);
-      back.lineStyle(2, STYLE.ink).strokeRoundedRect(x + w * 0.56 + dx, top + 40, 12, 16, 4);
-    }
-    back.lineStyle(STYLE.outline, STYLE.ink).strokeRect(x, top, w, h);
+    const id = `house-${ctx.level.theme}-${w}x${h}-${index}`;
+    const picture = (key: string, ox: number, oy: number, pw: number, ph: number, depth: number, draw: (c: C) => void) => {
+      canvasTexture(ctx.scene, `${id}-${key}`, pw, ph, draw);
+      ctx.scene.add.image(ox, oy, `${id}-${key}`).setOrigin(0).setDepth(depth);
+    };
+    const block = (c: C, bx: number, by: number, bw: number, bh: number, colour: number, radius = 3): void => {
+      roundRect(c, bx, by, bw, bh, radius);
+      c.fillStyle = gradient(c, bx, 0, bx + bw, 0, [[0, lighten(colour, 0.18)], [0.4, colour], [1, shade(colour, 0.3)]]);
+      c.fill();
+      c.strokeStyle = css(edge(colour, 0.68));
+      c.lineWidth = 2;
+      c.stroke();
+    };
+
+    // The back wall: warm boards, a lit window and a shelf with jars.
+    picture('back', x, top, w, h, -5, (c) => {
+      const inside = shade(p.wood, 0.34);
+      c.fillStyle = gradient(c, 0, 0, 0, h, [[0, shade(inside, 0.35)], [0.45, inside], [1, shade(inside, 0.12)]]);
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = css(shade(inside, 0.4), 0.7);
+      for (let px = 24; px < w; px += 24) c.fillRect(px, 0, 2, h);
+      const wx = w * 0.22;
+      glow(c, wx + 22, 49, 66, p.warm, 0.55);
+      roundRect(c, wx, 30, 44, 38, 6);
+      c.fillStyle = gradient(c, 0, 30, 0, 68, [[0, 0xfff4d8], [1, p.warm]]);
+      c.fill();
+      c.strokeStyle = css(edge(p.wood, 0.7));
+      c.lineWidth = 3;
+      c.stroke();
+      c.fillStyle = css(edge(p.wood, 0.7));
+      c.fillRect(wx + 21, 30, 2, 38);
+      c.fillRect(wx, 48, 44, 2);
+      block(c, w * 0.56, 56, 66, 7, p.wood, 2);
+      [p.accent, p.block, p.foliage].forEach((colour, i) => block(c, w * 0.56 + 8 + i * 20, 40, 12, 16, colour, 4));
+      c.strokeStyle = css(edge(p.wood, 0.7));
+      c.lineWidth = 3;
+      c.strokeRect(1.5, 1.5, w - 3, h - 3);
+    });
 
     // Walls above each doorway are solid. The doorways stay open.
-    const walls = ctx.scene.add.graphics().setDepth(3);
-    for (const wx of [x, x + w - H.wallWidth]) {
-      const wall: Rect = { x: wx, y: top, w: H.wallWidth, h: Math.max(0, h - H.doorHeight) };
-      if (wall.h > 0) {
-        walls.fillStyle(p.wood).fillRect(wall.x, wall.y, wall.w, wall.h);
-        walls.lineStyle(STYLE.outline, STYLE.ink).strokeRect(wall.x, wall.y, wall.w, wall.h);
-        staticBox(ctx, ctx.solids, wall);
-      }
+    const wallH = Math.max(0, h - H.doorHeight);
+    for (const [side, wx] of [['left', x], ['right', x + w - H.wallWidth]] as const) {
+      if (wallH <= 0) continue;
+      const wall: Rect = { x: wx, y: top, w: H.wallWidth, h: wallH };
+      picture(side, wx - 1, top - 1, H.wallWidth + 2, wallH + 2, 3, (c) => {
+        block(c, 1, 1, H.wallWidth, wallH, p.wood);
+        c.fillStyle = css(shade(p.wood, 0.4), 0.7);
+        for (let py = 16; py < wallH; py += 16) c.fillRect(2, py, H.wallWidth - 2, 2);
+      });
+      staticBox(ctx, ctx.solids, wall);
     }
+
     const roof: Rect = { x: x - H.roofOverhang, y: top - H.roofHeight, w: w + H.roofOverhang * 2, h: H.roofHeight };
-    const chimney = ctx.scene.add.graphics().setDepth(1);
-    chimney.fillStyle(p.stone).fillRect(x + w - 56, roof.y - 26, 24, 30);
-    chimney.lineStyle(STYLE.outline, STYLE.ink).strokeRect(x + w - 56, roof.y - 26, 24, 30);
-    const tiles = ctx.scene.add.graphics().setDepth(3);
-    tiles.fillStyle(p.accent).fillRoundedRect(roof.x, roof.y, roof.w, roof.h, 8);
-    tiles.fillStyle(shade(p.accent));
-    for (let px = roof.x + 12; px < roof.x + roof.w - 8; px += 20) tiles.fillCircle(px, roof.y + roof.h - 6, 5);
-    tiles.fillStyle(ctx.level.theme === 'ice' ? 0xffffff : lighten(p.accent)).fillRoundedRect(roof.x, roof.y, roof.w, 9, 4);
-    tiles.lineStyle(STYLE.outline, STYLE.ink).strokeRoundedRect(roof.x, roof.y, roof.w, roof.h, 8);
+    picture('chimney', x + w - 58, roof.y - 30, 28, 36, 1, (c) => {
+      block(c, 2, 4, 24, 30, p.stone);
+      if (snowy) block(c, 1, 1, 26, 8, 0xf2f9ff, 4);
+    });
+    picture('roof', roof.x - 2, roof.y - 2, roof.w + 4, roof.h + 14, 3, (c) => {
+      block(c, 2, 2, roof.w, roof.h, p.accent, 8);
+      c.fillStyle = css(shade(p.accent, 0.28));
+      for (let px = 14; px < roof.w - 6; px += 20) {
+        c.beginPath();
+        c.arc(px, roof.h - 4, 6, 0, Math.PI);
+        c.fill();
+      }
+      const cap = snowy ? 0xfafdff : lighten(p.accent, 0.4);
+      roundRect(c, 2, 2, roof.w, 9, 4);
+      c.fillStyle = css(cap);
+      c.fill();
+      if (!snowy) return;
+      for (let px = 12; px < roof.w - 8; px += 23) {
+        c.beginPath();
+        c.arc(px, 10, 4 + (px % 3), 0, Math.PI);
+        c.fill();
+      }
+    });
     staticBox(ctx, ctx.oneWays, roof);
-  }
+  });
 }
 
 /** Supports under raised stone, the finish flag and the practice sign. */
@@ -223,27 +271,39 @@ export function buildScenery(ctx: LevelContext): void {
   for (const stone of level.oneWay.filter((q) => q.style === 'stone')) {
     const ground = level.spawn.y;
     for (const x of [stone.x + 50, stone.x + stone.w - 30]) {
-      g.fillStyle(shade(p.stone, 0.18)).fillRect(x - 9, stone.y + stone.h, 18, ground - stone.y - stone.h);
-      g.lineStyle(2, STYLE.ink, 0.6).strokeRect(x - 9, stone.y + stone.h, 18, ground - stone.y - stone.h);
+      const top = stone.y + stone.h;
+      g.fillStyle(shade(p.stone, 0.22)).fillRect(x - 9, top, 18, ground - top);
+      g.fillStyle(lighten(p.stone, 0.12)).fillRect(x - 7, top, 5, ground - top);
+      g.fillStyle(shade(p.stone, 0.45));
+      for (let y = top + 18; y < ground - 6; y += 18) g.fillRect(x - 9, y, 18, 2);
+      g.lineStyle(2, edge(p.stone, 0.6), 0.8).strokeRect(x - 9, top, 18, ground - top);
     }
   }
   if (level.flag) {
     const { x, y } = level.flag;
-    g.lineStyle(6, STYLE.ink).lineBetween(x, y, x, y - 120);
-    g.fillStyle(p.wood).fillCircle(x, y - 122, 7);
+    g.lineStyle(7, edge(p.wood, 0.72)).lineBetween(x, y, x, y - 120);
+    g.lineStyle(3, lighten(p.wood, 0.3)).lineBetween(x - 1, y - 2, x - 1, y - 119);
+    g.fillStyle(lighten(p.wood, 0.3)).fillCircle(x, y - 122, 7);
     g.fillStyle(p.accent).fillTriangle(x + 3, y - 116, x + 58, y - 98, x + 3, y - 80);
-    g.lineStyle(STYLE.outline, STYLE.ink).strokeTriangle(x + 3, y - 116, x + 58, y - 98, x + 3, y - 80);
+    g.fillStyle(shade(p.accent, 0.25)).fillTriangle(x + 3, y - 98, x + 58, y - 98, x + 3, y - 80);
+    g.fillStyle(lighten(p.accent, 0.35)).fillTriangle(x + 6, y - 112, x + 30, y - 104, x + 6, y - 102);
+    g.lineStyle(STYLE.outline, edge(p.accent)).strokeTriangle(x + 3, y - 116, x + 58, y - 98, x + 3, y - 80);
   }
   if (level.kind === 'practice') {
-    scene.add
-      .text(level.spawn.x + 40, 210, level.name, {
-        fontFamily: FONT,
-        fontSize: '30px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-        stroke: '#1d2433',
-        strokeThickness: 6,
-      })
+    // The yard's name, on a signboard standing behind everything you can touch.
+    const x = level.spawn.x + 40;
+    const top = 200;
+    const words = scene.add
+      .text(x, top + 8, level.name, { fontFamily: FONT, fontSize: '30px', fontStyle: 'bold', color: '#4a2f22' })
       .setDepth(-4);
+    const board = scene.add.graphics().setDepth(-4.1);
+    const width = words.width + 36;
+    for (const post of [x - 2, x + words.width - 8]) {
+      board.fillStyle(edge(p.wood, 0.45)).fillRect(post, top + 40, 10, level.spawn.y - top - 40);
+      board.fillStyle(p.wood).fillRect(post + 2, top + 40, 4, level.spawn.y - top - 40);
+    }
+    board.fillStyle(edge(p.wood, 0.55), 0.35).fillRoundedRect(x - 14, top + 5, width, 52, 14);
+    board.fillStyle(0xfff0d2).fillRoundedRect(x - 18, top, width, 52, 14);
+    board.lineStyle(4, edge(p.wood, 0.35)).strokeRoundedRect(x - 18, top, width, 52, 14);
   }
 }

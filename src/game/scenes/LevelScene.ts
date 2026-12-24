@@ -6,7 +6,8 @@ import { practiceYard } from '../../levels/practiceYard';
 import type { LevelData, Rect, SurfaceKind } from '../../levels/types';
 import { NAMES } from '../../names';
 import { ensureLevelTextures } from '../art/levelArt';
-import { go, SCENE } from '../flow';
+import { audio, levelTrack } from '../audio';
+import { go, raceStartStop, SCENE } from '../flow';
 import { input } from '../input';
 import { showThiefAlert } from '../level/alert';
 import { Background } from '../level/background';
@@ -17,6 +18,7 @@ import { Crumbling } from '../level/crumbling';
 import { burst } from '../level/effects';
 import { Helpers } from '../level/enemies';
 import { MovingPlatforms } from '../level/movingPlatforms';
+import { Peek } from '../level/peek';
 import { isSafeSpot } from '../level/safeGround';
 import { Stash } from '../level/stash';
 import { surfaceAt, surfaceFeel } from '../level/surfaces';
@@ -48,6 +50,9 @@ export class LevelScene extends Phaser.Scene {
 
   /** Set in race levels only. */
   race: RaceController | null = null;
+  /** The fly-over before the level starts. While it runs, nothing in the game can happen. */
+  peek: Peek | null = null;
+  private wantsPeek = false;
 
   private background!: Background;
   private stepHooks: ((dt: number) => void)[] = [];
@@ -66,7 +71,8 @@ export class LevelScene extends Phaser.Scene {
     super('Level');
   }
 
-  init(data: { levelId?: string }): void {
+  init(data: { levelId?: string; peek?: boolean }): void {
+    this.wantsPeek = data?.peek === true;
     this.levelId = data?.levelId && getLevel(data.levelId) ? data.levelId : 'practice';
     this.level = getLevel(this.levelId) ?? practiceYard;
   }
@@ -177,11 +183,42 @@ export class LevelScene extends Phaser.Scene {
     this.physics.world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, step);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.physics.world?.off(Phaser.Physics.Arcade.Events.WORLD_STEP, step));
 
+    ui.levelKind = level.kind;
+    audio.setPaused(false);
+    this.peek = null;
+    if (this.wantsPeek) this.startPeek();
+    else this.beginPlay();
+  }
+
+  /** The HUD, the level's music and the first greeting. */
+  private beginPlay(): void {
+    audio.playMusic(levelTrack(this.level));
     if (!this.scene.isActive(SCENE.hud) && !this.scene.isPaused(SCENE.hud)) this.scene.launch(SCENE.hud);
     ui.levelSerial += 1;
-    ui.levelKind = level.kind;
-    ui.levelTitle = level.kind === 'world' ? this.worldName() : '';
+    ui.levelTitle = this.level.kind === 'world' ? this.worldName() : '';
     this.game.events.emit(EVENTS.levelStart);
+  }
+
+  private startPeek(): void {
+    audio.playMusic('story');
+    this.playerBody.moves = false;
+    const home = { x: this.cameraTarget(), y: this.cameraTargetY() };
+    const title = this.level.kind === 'openingRace' ? NAMES.town : this.worldName();
+    this.peek = new Peek(this, this.level, title, home, () => this.endPeek());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.peek?.destroy();
+      this.peek = null;
+    });
+  }
+
+  private endPeek(): void {
+    this.peek?.destroy();
+    this.peek = null;
+    this.playerBody.moves = this.controlEnabled;
+    this.cameras.main.scrollX = this.cameraTarget();
+    this.cameras.main.scrollY = this.cameraTargetY();
+    input.clearEdges();
+    this.beginPlay();
   }
 
   private worldName(): string {
@@ -193,8 +230,11 @@ export class LevelScene extends Phaser.Scene {
     const dt = Math.min(delta, CONFIG.physics.maxDeltaMs);
     this.physics.world.update(time, dt);
     if (this.leaving) return;
-    this.updateCamera(dt);
-    this.coins.update();
+    if (this.peek) this.peek.update(dt);
+    else {
+      this.updateCamera(dt);
+      this.coins.update();
+    }
     const c = this.controller;
     this.hero.update(dt, {
       x: c.x,
@@ -202,11 +242,12 @@ export class LevelScene extends Phaser.Scene {
       vx: this.playerBody.velocity.x,
       vy: this.playerBody.velocity.y,
       facing: c.facing,
-      onGround: c.onGround || !this.controlEnabled, // standing still while held
+      onGround: c.onGround || !this.controlEnabled || this.peek !== null, // standing still while held
       onLadder: c.onLadder !== null,
     });
     const blinkOff = this.invulnerableMs > 0 && Math.floor(this.invulnerableMs / CONFIG.player.blinkMs) % 2 === 0;
     this.hero.setAlpha(blinkOff ? 0.25 : 1);
+    this.background.update(dt);
     const cam = this.cameras.main;
     ui.player = { x: c.x - cam.scrollX, top: this.playerBody.top - cam.scrollY, bottom: c.feetY - cam.scrollY };
   }
@@ -227,6 +268,14 @@ export class LevelScene extends Phaser.Scene {
   /** Game logic, once per physics step. */
   private fixedUpdate(dt: number): void {
     if (this.leaving) return;
+    if (this.peek) {
+      // The world stays alive, but the player cannot be hurt and no time counts.
+      this.helpers.update(dt);
+      this.traps.update(dt);
+      this.movers.update(dt, this.player, false);
+      this.crumbling.update(dt, this.player);
+      return;
+    }
     const ms = dt * 1000;
     this.levelMs += ms;
     this.countPlayTime(ms);
@@ -267,8 +316,10 @@ export class LevelScene extends Phaser.Scene {
 
     const c = this.controller;
     const result = c.step(dt, input, surfaceFeel(this.surface));
+    if (result.jumped) audio.sfx('jump');
     if (result.landedSpeed >= CONFIG.player.landDustMinSpeed) {
       this.hero.land();
+      audio.sfx('land');
       burst(this, 'dust', c.x, c.feetY - 4, 6, 26, 0.15);
     }
 
@@ -301,7 +352,7 @@ export class LevelScene extends Phaser.Scene {
   private startRace(): void {
     session.startRace();
     this.leaving = true;
-    go(this);
+    go(this, raceStartStop());
   }
 
   private restartAfterGameOver(): void {
@@ -326,6 +377,7 @@ export class LevelScene extends Phaser.Scene {
     if (!pressed) return;
     if (chest) {
       this.stash.open();
+      audio.sfx('coin');
       ui.canInteract = false;
     } else if (lever && this.levers.pull(lever.id, lever.opens)) {
       ui.canInteract = false;
@@ -381,6 +433,7 @@ export class LevelScene extends Phaser.Scene {
       return;
     }
     session.loseLife();
+    audio.sfx('hurt');
     this.cameras.main.flash(220, 255, 90, 90);
     this.hero.setTint(0xff8080);
     this.movers.release();
@@ -406,6 +459,7 @@ export class LevelScene extends Phaser.Scene {
   /** A fall that costs only time: a short tumble, then back to the last safe ledge. */
   stumble(): void {
     this.hurtMs = CONFIG.race.tumbleMs;
+    audio.sfx('hurt');
     this.cameras.main.flash(200, 255, 255, 255);
     this.hero.setTint(0xffd27a);
     this.movers.release();
@@ -467,6 +521,5 @@ export class LevelScene extends Phaser.Scene {
     const follow = 1 - Math.exp((-CONFIG.camera.followPerSecond * dt) / 1000);
     cam.scrollX += (this.cameraTarget() - cam.scrollX) * follow;
     cam.scrollY += (this.cameraTargetY() - cam.scrollY) * follow;
-    this.background.update(dt);
   }
 }

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { CONFIG } from './config';
+import { installAudio } from './game/audio';
 import { installAutosave } from './game/autosave';
 import { installDevHooks } from './game/devHooks';
 import { BootScene } from './game/scenes/BootScene';
@@ -11,6 +12,7 @@ import { LevelScene } from './game/scenes/LevelScene';
 import { SlidesScene } from './game/scenes/SlidesScene';
 import { SlotsScene } from './game/scenes/SlotsScene';
 import { TitleScene } from './game/scenes/TitleScene';
+import { StoryScene } from './game/story/StoryScene';
 
 /** The height is fixed; the width follows the shape of the window. */
 function viewWidth(): number {
@@ -25,6 +27,8 @@ const game = new Phaser.Game({
   backgroundColor: '#14202e',
   antialias: true,
   pixelArt: false,
+  // All sound comes from game/audio, so Phaser needs no audio context of its own.
+  audio: { noAudio: true },
   roundPixels: true,
   // Real frame times: smoothing would slow the game below 60 fps just after loading. LevelScene caps long frames.
   fps: { smoothStep: false },
@@ -40,7 +44,7 @@ const game = new Phaser.Game({
     arcade: { fps: CONFIG.physics.stepsPerSecond, fixedStep: true, customUpdate: true },
   },
   // The first scene starts by itself. Keys match SCENE in game/flow.ts.
-  scene: [BootScene, TitleScene, SlotsScene, CustomizeScene, IntroScene, SlidesScene, ComingSoonScene, LevelScene, HudScene],
+  scene: [BootScene, TitleScene, SlotsScene, CustomizeScene, IntroScene, StoryScene, SlidesScene, ComingSoonScene, LevelScene, HudScene],
 });
 
 function fit(): void {
@@ -52,5 +56,6 @@ window.addEventListener('resize', fit);
 window.addEventListener('orientationchange', () => window.setTimeout(fit, 200));
 
 installAutosave();
+installAudio();
 
 if (import.meta.env.DEV) installDevHooks(game);

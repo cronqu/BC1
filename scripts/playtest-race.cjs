@@ -292,6 +292,15 @@ async function fullRun(browser, label, query, steps, storeyOf, shots) {
 
 // ----- Checks -----
 
+/** A race ends with a short story. Checks which one plays, then skips it. */
+async function passStory(t, ok, id) {
+  const now = () => t.hook(() => (window.__coinChaseMenus ? window.__coinChaseMenus() : null));
+  const shown = await t.until(async () => (await now())?.storyId === id, 3000);
+  ok(`the end story ${id} plays`, shown, (await now())?.storyId);
+  await t.page.waitForTimeout(300);
+  await t.page.keyboard.press('Enter');
+}
+
 async function opening(browser, tag) {
   const ok = (name, pass, detail) => check(`[${tag} opening] ${name}`, pass, detail);
   let t = await open(browser, tag, '?level=openingRace');
@@ -373,6 +382,7 @@ async function opening(browser, tag) {
   ok('the Continue button is at least 48 CSS px', !!hud.button && Math.min(hud.button.w, hud.button.h) * k >= 48, `${(hud.button.h * k).toFixed(1)}`);
   await t.shot('opening-05-won');
   await t.pressContinue();
+  await passStory(t, ok, 'openingRace:won');
   ok('Continue moves on to the slides', await t.until(async () => (await t.scene()) === 'Slides', 3000), await t.scene());
   await t.context.close();
 
@@ -386,7 +396,9 @@ async function opening(browser, tag) {
   ok('when every rival has finished the race ends, kindly', lost && r3.banner.title === 'So close! The chase goes on.', `${r3.banner?.title} ${r3.banner?.subtitle}`);
   ok('losing gives no points', (await t.state()).score === 0);
   await t.shot('opening-06-lost');
-  ok('the result moves on by itself or by Continue', (await t.pressContinue(), await t.until(async () => (await t.scene()) === 'Slides', 3000)), await t.scene());
+  await t.pressContinue();
+  await passStory(t, ok, 'openingRace:lost');
+  ok('the result moves on by itself or by Continue', (await t.until(async () => (await t.scene()) === 'Slides', 3000)), await t.scene());
   ok('the race is recorded as done', (await t.session()).state.openingRaceDone);
   await t.context.close();
 }
@@ -437,6 +449,7 @@ async function thief(browser, tag) {
   ok('the world index moves to 1', s.worldIndex === 1, `${s.worldIndex}`);
   await t.shot('ice-04-won');
   await t.pressContinue();
+  await passStory(t, ok, 'world:ice:end');
   ok('the game moves on', await t.until(async () => (await t.scene()) === 'ComingSoon', 3000), await t.scene());
   await t.context.close();
 

@@ -4,7 +4,7 @@
  */
 import type Phaser from 'phaser';
 import { ball, box, cheek, eye, grin, lumps, oval, paintTexture, poly, smile, type G } from './paint';
-import { STYLE, lighten, shade } from './style';
+import { STYLE, edge, lighten, shade } from './style';
 
 export const CHARACTER_SIZE = { w: 48, h: 56 } as const;
 
@@ -101,7 +101,7 @@ function juniper(g: G): void {
   oval(g, 24, 37, 28, 21, dress);
   ball(g, 26, 23, 12, 0x6b3f24);
   // Kettle: handle, body, spout and lid knob.
-  g.lineStyle(6, STYLE.ink).beginPath().arc(24, 11, 9, Math.PI, Math.PI * 2).strokePath();
+  g.lineStyle(6, edge(0xb9c2d0)).beginPath().arc(24, 11, 9, Math.PI, Math.PI * 2).strokePath();
   g.lineStyle(2.5, 0xb9c2d0).beginPath().arc(24, 11, 9, Math.PI, Math.PI * 2).strokePath();
   poly(g, [[34, 10], [45, 4], [46, 8], [37, 17]], 0xb9c2d0, THIN);
   poly(g, [[12, 18], [14, 9], [20, 6], [30, 6], [37, 10], [39, 18]], 0xb9c2d0);

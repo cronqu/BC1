@@ -5,6 +5,7 @@
  */
 import Phaser from 'phaser';
 import { STYLE } from '../art/style';
+import { audio, type TrackId } from '../audio';
 import { go, type Stop } from '../flow';
 import { input } from '../input';
 import type { HeroLook } from '../../rules/types';
@@ -45,6 +46,10 @@ export abstract class MenuScene extends Phaser.Scene {
   /** Resets fields: Phaser reuses the same scene object every time it starts. */
   protected setup(_data: object): void {}
   protected back(): void {}
+  /** The tune for this screen. */
+  protected music(): TrackId {
+    return 'title';
+  }
   /** Return true to take over a key press. */
   protected handleKey(_event: KeyboardEvent): boolean {
     return false;
@@ -63,6 +68,8 @@ export abstract class MenuScene extends Phaser.Scene {
     this.notice = rotateNotice();
     this.setup(data ?? {});
     this.rebuild();
+    audio.setPaused(false);
+    audio.playMusic(this.music());
 
     const onKey = (event: KeyboardEvent): void => this.onKey(event);
     const onResize = (): void => this.resized();
@@ -121,6 +128,7 @@ export abstract class MenuScene extends Phaser.Scene {
           if (this.leaving) return;
           this.focusId = spec.id;
           this.drawRing();
+          audio.sfx('click');
           spec.onPress();
         },
       }),

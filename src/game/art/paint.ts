@@ -1,6 +1,7 @@
 /** Small drawing helpers that apply the rules of the style sheet: outline, shade and highlight. */
 import type Phaser from 'phaser';
-import { STYLE, lighten, shade } from './style';
+import { finishSprite } from './canvas';
+import { STYLE, edge, lighten, shade } from './style';
 
 export type G = Phaser.GameObjects.Graphics;
 export type Pt = [number, number];
@@ -13,6 +14,7 @@ export function paintTexture(scene: Phaser.Scene, key: string, w: number, h: num
   draw(g);
   g.generateTexture(key, Math.ceil(w * k), Math.ceil(h * k));
   g.destroy();
+  finishSprite(scene, key, k);
   return key;
 }
 
@@ -20,7 +22,7 @@ const points = (list: Pt[]) => list.map(([x, y]) => ({ x, y })) as Phaser.Math.V
 
 export function poly(g: G, list: Pt[], colour: number, line: number = STYLE.outline): void {
   g.fillStyle(colour).fillPoints(points(list), true);
-  if (line > 0) g.lineStyle(line, STYLE.ink).strokePoints(points(list), true, true);
+  if (line > 0) g.lineStyle(line, edge(colour)).strokePoints(points(list), true, true);
 }
 
 /** A round shape with a shade crescent on the lower right and a highlight on the upper left. */
@@ -28,7 +30,7 @@ export function oval(g: G, x: number, y: number, w: number, h: number, colour: n
   g.fillStyle(shade(colour)).fillEllipse(x, y, w, h);
   g.fillStyle(colour).fillEllipse(x - w * 0.06, y - h * 0.07, w * 0.86, h * 0.84);
   g.fillStyle(lighten(colour)).fillEllipse(x - w * 0.2, y - h * 0.26, w * 0.24, h * 0.14);
-  if (line > 0) g.lineStyle(line, STYLE.ink).strokeEllipse(x, y, w, h);
+  if (line > 0) g.lineStyle(line, edge(colour)).strokeEllipse(x, y, w, h);
 }
 
 export const ball = (g: G, x: number, y: number, r: number, colour: number, line: number = STYLE.outline): void =>
@@ -46,12 +48,12 @@ export function box(
     tl: 0, tr: 0, bl: Math.min(r, band), br: Math.min(r, band),
   });
   g.fillStyle(lighten(colour)).fillRoundedRect(x + w * 0.14, y + h * 0.12, w * 0.24, Math.max(2, h * 0.1), 1);
-  if (line > 0) g.lineStyle(line, STYLE.ink).strokeRoundedRect(x, y, w, h, r);
+  if (line > 0) g.lineStyle(line, edge(colour)).strokeRoundedRect(x, y, w, h, r);
 }
 
 /** Overlapping circles drawn as one outlined shape: hair, beards, puffy hats. */
 export function lumps(g: G, circles: [number, number, number][], colour: number, line: number = STYLE.outline): void {
-  g.fillStyle(STYLE.ink);
+  g.fillStyle(edge(colour));
   for (const [x, y, r] of circles) g.fillCircle(x, y, r + line / 2);
   g.fillStyle(colour);
   for (const [x, y, r] of circles) g.fillCircle(x, y, r - line / 2);

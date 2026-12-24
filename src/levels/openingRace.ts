@@ -147,6 +147,10 @@ export const openingRace: LevelData = {
     { id: 'move', x: 0 },
     { id: 'jump', x: 360 },
   ],
+  peek: [
+    { x: 690, y: at(3), caption: 'Climb the ropes and ledges' },
+    { x: 195, y: at(7) - 60, caption: 'First to the flag wins!' },
+  ],
   race: {
     building: { x: 70, y: at(7), w: 1360, h: GROUND - at(7) },
     finish: { x: 150, y: at(7) - 110, w: 90, h: 110 },

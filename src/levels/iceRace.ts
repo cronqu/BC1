@@ -136,6 +136,10 @@ export const iceRace: LevelData = {
   bridges: [],
   pits: [{ x: 1120, w: 110 }],
   hints: [],
+  peek: [
+    { x: 700, y: at(4), caption: 'Watch out for icy ledges' },
+    { x: 1305, y: at(8) - 60, caption: 'Beat the thief to the flag!' },
+  ],
   race: {
     building: { x: 70, y: at(8), w: 1360, h: GROUND - at(8) },
     finish: { x: 1260, y: at(8) - 110, w: 90, h: 110 },

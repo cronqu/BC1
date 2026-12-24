@@ -1,7 +1,7 @@
 /** Shared menu widgets: text, panels, buttons and the rotate-your-phone notice. */
 import Phaser from 'phaser';
 import { CONFIG } from '../../config';
-import { STYLE, lighten, shade } from '../art/style';
+import { STYLE, edge, lighten, shade } from '../art/style';
 import { FONT } from '../shared';
 
 export const INK_CSS = '#1d2433';
@@ -31,9 +31,12 @@ export function panel(
   scene: Phaser.Scene, x: number, y: number, w: number, h: number, colour: number = STYLE.uiPanel,
 ): Phaser.GameObjects.Graphics {
   const g = scene.add.graphics();
-  g.fillStyle(STYLE.ink, 0.18).fillRoundedRect(x - w / 2 + 4, y - h / 2 + 6, w, h, 18);
-  g.fillStyle(colour).fillRoundedRect(x - w / 2, y - h / 2, w, h, 18);
-  g.lineStyle(STYLE.outline, STYLE.ink).strokeRoundedRect(x - w / 2, y - h / 2, w, h, 18);
+  g.fillStyle(0x151638, 0.14).fillRoundedRect(x - w / 2 + 2, y - h / 2 + 10, w + 2, h, 20);
+  g.fillStyle(0x151638, 0.2).fillRoundedRect(x - w / 2 + 3, y - h / 2 + 5, w, h, 18);
+  g.fillStyle(shade(colour, 0.14)).fillRoundedRect(x - w / 2, y - h / 2, w, h, 18);
+  g.fillStyle(colour).fillRoundedRect(x - w / 2, y - h / 2, w, h - 6, 18);
+  g.lineStyle(2, lighten(colour, 0.8)).strokeRoundedRect(x - w / 2 + 3, y - h / 2 + 3, w - 6, h - 10, 15);
+  g.lineStyle(STYLE.outline, edge(colour, 0.72)).strokeRoundedRect(x - w / 2, y - h / 2, w, h, 18);
   return g;
 }
 
@@ -68,7 +71,8 @@ export function makeButton(scene: Phaser.Scene, spec: ButtonSpec): Focusable {
     g.clear();
     g.fillStyle(shade(colour, 0.35)).fillRoundedRect(-w / 2, -h / 2, w, h, 16);
     g.fillStyle(base).fillRoundedRect(-w / 2, -h / 2, w, h - 6, 16);
-    g.lineStyle(STYLE.outline, STYLE.ink).strokeRoundedRect(-w / 2, -h / 2, w, h, 16);
+    g.fillStyle(lighten(base, 0.22)).fillRoundedRect(-w / 2 + 6, -h / 2 + 5, w - 12, (h - 6) * 0.36, 11);
+    g.lineStyle(STYLE.outline, edge(colour, 0.68)).strokeRoundedRect(-w / 2, -h / 2, w, h, 16);
   };
   draw(false);
   label.y = -3;

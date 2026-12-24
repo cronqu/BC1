@@ -1,12 +1,13 @@
 /**
  * The building climbed in a race: wall, windows, roof, door, bridge rails and the finish.
- * It sits behind the course, so it follows the background rule: pale, with soft edges, no ink outlines
- * except on the finish banner.
+ * It sits behind the course, so it follows the background rule: muted and low in contrast,
+ * with warm light in some windows and firm edges only on the finish banner.
  */
 import type Phaser from 'phaser';
 import type { LevelData } from '../../levels/types';
-import { paintTexture, type G } from './paint';
-import { STYLE, type ThemeId } from './style';
+import { canvasTexture, css, glow, gradient, path, roundRect } from './canvas';
+import type { G } from './paint';
+import { edge, lighten, PALETTES, shade, STYLE, type ThemeId } from './style';
 
 interface Look {
   wall: number;
@@ -22,51 +23,86 @@ interface Look {
 
 const LOOKS: Record<ThemeId, Look> = {
   town: {
-    wall: 0xf3dcc0, brick: 0xe8c9a8, trim: 0xfff0dc, trimShade: 0xc9a287, frame: 0xb98a72, glass: 0x8fb4c9,
-    lit: 0xffe6a3, roof: 0x9c6b78, snow: false,
+    wall: 0x94718f, brick: 0x846486, trim: 0xc9a0a6, trimShade: 0x67507a, frame: 0x574170, glass: 0x5f7fa0,
+    lit: 0xffd8a0, roof: 0x4d4272, snow: false,
   },
   meadow: {
-    wall: 0xf3dcc0, brick: 0xe8c9a8, trim: 0xfff0dc, trimShade: 0xc9a287, frame: 0xb98a72, glass: 0x8fb4c9,
-    lit: 0xffe6a3, roof: 0x9c6b78, snow: false,
+    wall: 0x8c8a78, brick: 0x7d7c6e, trim: 0xc7c2a4, trimShade: 0x62665e, frame: 0x50584f, glass: 0x5f8f9a,
+    lit: 0xffdca0, roof: 0x5d6672, snow: false,
   },
   ice: {
-    wall: 0x6e86b4, brick: 0x647aa8, trim: 0xa9bddf, trimShade: 0x566a96, frame: 0x4d5f8a, glass: 0x8fb2d8,
-    lit: 0xffdf9a, roof: 0x44557d, snow: true,
+    wall: 0x486497, brick: 0x3f598a, trim: 0x7f9cc8, trimShade: 0x34487a, frame: 0x2c3d6a, glass: 0x5f86bc,
+    lit: 0xffd296, roof: 0x34446f, snow: true,
   },
 };
 
 const TILE = 128;
 const WINDOW = { w: 56, h: 74 };
 const WINDOW_SPACING = 200;
+const WINDOW_GLOW = 30;
 const DEPTH = -9; // behind decor and tracks, in front of the far scenery
 
 function wallTexture(scene: Phaser.Scene, theme: ThemeId): string {
   const look = LOOKS[theme];
-  return paintTexture(scene, `facade-${theme}`, TILE, TILE, 1, (g: G) => {
-    g.fillStyle(look.wall).fillRect(0, 0, TILE, TILE);
-    g.fillStyle(look.brick);
+  return canvasTexture(scene, `facade-${theme}`, TILE, TILE, (c) => {
+    c.fillStyle = css(look.wall);
+    c.fillRect(0, 0, TILE, TILE);
     for (let row = 0; row < 8; row++) {
       for (let x = row % 2 === 0 ? 0 : -16; x < TILE; x += 32) {
-        if ((row * 7 + x) % 5 === 0) g.fillRoundedRect(x + 2, row * 16 + 2, 28, 12, 3);
+        const tone = (row * 7 + x + 160) % 5;
+        roundRect(c, x + 1, row * 16 + 1, 30, 13, 3);
+        c.fillStyle = css(tone === 0 ? look.brick : tone === 3 ? lighten(look.wall, 0.07) : look.wall);
+        c.fill();
+        c.fillStyle = css(0xffffff, 0.07);
+        c.fillRect(x + 3, row * 16 + 2, 26, 2);
       }
-      g.fillRect(0, row * 16 + 14, TILE, 2);
+      c.fillStyle = css(look.brick);
+      c.fillRect(0, row * 16 + 14, TILE, 2);
     }
   });
 }
 
 function windowTexture(scene: Phaser.Scene, theme: ThemeId, lit: boolean): string {
   const look = LOOKS[theme];
-  const w = WINDOW.w + 16;
-  const h = WINDOW.h + 20;
-  return paintTexture(scene, `window-${theme}-${lit ? 'lit' : 'dark'}`, w, h, 1, (g: G) => {
-    // Arched frame, panes, a glint and a sill.
-    g.fillStyle(look.frame).fillRoundedRect(8, 4, WINDOW.w, WINDOW.h, { tl: 26, tr: 26, bl: 4, br: 4 });
-    g.fillStyle(lit ? look.lit : look.glass).fillRoundedRect(13, 9, WINDOW.w - 10, WINDOW.h - 10, { tl: 21, tr: 21, bl: 2, br: 2 });
-    g.fillStyle(look.frame).fillRect(w / 2 - 2, 8, 4, WINDOW.h - 8).fillRect(12, 42, WINDOW.w - 8, 4);
-    g.fillStyle(0xffffff, 0.4).fillTriangle(17, 38, 17, 24, 27, 16);
-    g.fillStyle(look.trim).fillRoundedRect(2, WINDOW.h + 3, w - 4, 10, 3);
-    g.fillStyle(look.trimShade).fillRect(4, WINDOW.h + 10, w - 8, 3);
-    if (look.snow) g.fillStyle(0xffffff).fillRoundedRect(3, WINDOW.h - 1, w - 6, 7, 3);
+  const warm = PALETTES[theme].warm;
+  const w = WINDOW.w + 16 + WINDOW_GLOW * 2;
+  const h = WINDOW.h + 20 + WINDOW_GLOW * 2;
+  return canvasTexture(scene, `window-${theme}-${lit ? 'lit' : 'dark'}`, w, h, (c) => {
+    if (lit) glow(c, w / 2, h / 2, w / 2, warm, 0.5);
+    c.translate(WINDOW_GLOW, WINDOW_GLOW);
+    const mid = WINDOW.w / 2 + 8;
+    const arch = (x: number, y: number, aw: number, ah: number): void => {
+      c.beginPath();
+      c.moveTo(x, y + ah);
+      c.lineTo(x, y + aw / 2);
+      c.arc(x + aw / 2, y + aw / 2, aw / 2, Math.PI, 0);
+      c.lineTo(x + aw, y + ah);
+      c.closePath();
+    };
+    arch(8, 4, WINDOW.w, WINDOW.h);
+    c.fillStyle = css(look.frame);
+    c.fill();
+    arch(13, 9, WINDOW.w - 10, WINDOW.h - 10);
+    c.fillStyle = gradient(c, 0, 9, 0, WINDOW.h, lit ? [[0, 0xfff0cc], [1, warm]] : [[0, lighten(look.glass, 0.25)], [1, shade(look.glass, 0.35)]]);
+    c.fill();
+    c.fillStyle = css(look.frame);
+    c.fillRect(mid - 2, 8, 4, WINDOW.h - 8);
+    c.fillRect(12, 42, WINDOW.w - 8, 4);
+    if (!lit) {
+      path(c, [[17, 38], [17, 24], [27, 16]]);
+      c.fillStyle = css(0xffffff, 0.28);
+      c.fill();
+    }
+    roundRect(c, 2, WINDOW.h + 3, WINDOW.w + 12, 10, 3);
+    c.fillStyle = css(look.trim);
+    c.fill();
+    c.fillStyle = css(look.trimShade);
+    c.fillRect(4, WINDOW.h + 10, WINDOW.w + 8, 3);
+    if (look.snow) {
+      roundRect(c, 3, WINDOW.h - 1, WINDOW.w + 10, 7, 3);
+      c.fillStyle = css(0xd8e8fb);
+      c.fill();
+    }
   });
 }
 
@@ -114,17 +150,19 @@ export function buildRaceScenery(scene: Phaser.Scene, level: LevelData): void {
       if (row === floors.length - 1 && i === 1) continue; // the front door goes here
       const lit = ((i * 7 + row * 3) % 10) / 10 < lightsOn;
       const key = windowTexture(scene, theme, lit);
-      const wx = first + i * WINDOW_SPACING - (WINDOW.w + 16) / 2;
-      const wy = floorY - 84 - (WINDOW.h + 20) / 2;
+      const wx = first + i * WINDOW_SPACING - (WINDOW.w + 16) / 2 - WINDOW_GLOW;
+      const wy = floorY - 84 - (WINDOW.h + 20) / 2 - WINDOW_GLOW;
       picture.drawFrame(key, undefined, wx - left, wy - top);
     }
+    // A soft shadow under each storey band gives the wall some depth.
+    trim.fillStyle(0x151638, 0.18).fillRect(x, floorY + 35, w, 8);
     trim.fillStyle(look.trim).fillRect(x, floorY + 22, w, 9);
     trim.fillStyle(look.trimShade).fillRect(x, floorY + 31, w, 4);
     if (row === floors.length - 1) {
       const doorX = first + WINDOW_SPACING;
       trim.fillStyle(look.frame).fillRoundedRect(doorX - 42, floorY - 108, 84, 108, { tl: 40, tr: 40, bl: 0, br: 0 });
       trim.fillStyle(look.roof).fillRoundedRect(doorX - 34, floorY - 100, 68, 100, { tl: 32, tr: 32, bl: 0, br: 0 });
-      trim.fillStyle(STYLE.coinGold).fillCircle(doorX + 18, floorY - 46, 5);
+      trim.fillStyle(PALETTES[theme].warm).fillCircle(doorX + 18, floorY - 46, 5);
     }
   });
 
@@ -136,6 +174,14 @@ export function buildRaceScenery(scene: Phaser.Scene, level: LevelData): void {
       trim.fillStyle(look.trim).fillRect(sx, cy + 1, wide, 25);
       trim.fillStyle(look.trimShade).fillRect(sx, cy + 22, wide, 4);
     }
+  }
+  // Light from one side and shade from the other.
+  // Built from thin strips that fade out, so neither side ends in a visible line.
+  const strip = w * 0.015;
+  for (let i = 0; i < 16; i++) {
+    const fade = 1 - i / 16;
+    trim.fillStyle(0xffe2c0, 0.11 * fade).fillRect(x + i * strip, y, strip, h);
+    trim.fillStyle(0x151638, 0.18 * fade).fillRect(x + w - (i + 1) * strip, y, strip, h);
   }
   stamp(trim);
 
@@ -170,7 +216,7 @@ function drawRoof(g: G, level: LevelData, look: Look): void {
 
 /** Wooden ledges are balconies and bridges: give them posts and a hand rope. */
 function drawRails(g: G, level: LevelData): void {
-  const wood = 0x9a6a48;
+  const wood = 0x7d5446;
   for (const p of level.oneWay.filter((q) => q.style === 'slab' && q.w <= 340)) {
     const posts = Math.max(2, Math.round(p.w / 70) + 1);
     const step = (p.w - 12) / (posts - 1);
@@ -198,18 +244,23 @@ function drawFinish(scene: Phaser.Scene, level: LevelData): void {
   const floor = f.y + f.h;
   const g = scene.add.graphics().setDepth(2);
   const top = floor - 150;
+  const dark = 0x1f2a5c;
+  const { accent, warm } = PALETTES[level.theme];
   for (const px of [f.x - 6, f.x + f.w + 6]) {
-    g.lineStyle(10, STYLE.ink).lineBetween(px, floor, px, top);
-    g.lineStyle(5, 0xf6f8fc).lineBetween(px, floor, px, top);
-    g.fillStyle(STYLE.coinGold).fillCircle(px, top - 4, 9);
-    g.lineStyle(STYLE.outline, STYLE.ink).strokeCircle(px, top - 4, 9);
+    g.lineStyle(10, dark).lineBetween(px, floor, px, top);
+    g.lineStyle(6, 0xdfe6f6).lineBetween(px, floor, px, top);
+    g.lineStyle(2, 0xffffff).lineBetween(px - 1, floor - 2, px - 1, top + 2);
+    g.fillStyle(accent).fillCircle(px, top - 4, 9);
+    g.fillStyle(lighten(accent, 0.55)).fillCircle(px - 3, top - 7, 3);
+    g.lineStyle(STYLE.outline, edge(accent)).strokeCircle(px, top - 4, 9);
+    scene.add.image(px, top - 4, 'soft-glow').setDisplaySize(64, 64).setTint(warm).setAlpha(0.45).setDepth(2).setBlendMode(1);
   }
   const w = f.w + 12;
   const cell = w / 8;
   for (let i = 0; i < 8; i++) {
     for (let j = 0; j < 3; j++) {
-      g.fillStyle((i + j) % 2 === 0 ? STYLE.ink : 0xffffff).fillRect(f.x - 6 + i * cell, top + 8 + j * 11, cell, 11);
+      g.fillStyle((i + j) % 2 === 0 ? dark : 0xffffff).fillRect(f.x - 6 + i * cell, top + 8 + j * 11, cell, 11);
     }
   }
-  g.lineStyle(STYLE.outline, STYLE.ink).strokeRect(f.x - 6, top + 8, w, 33);
+  g.lineStyle(STYLE.outline, dark).strokeRect(f.x - 6, top + 8, w, 33);
 }

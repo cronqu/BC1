@@ -41,6 +41,10 @@ export function validateLevel(level: LevelData): string[] {
     if (!inBounds(spot.x, spot.y)) problems.push('a portal spot is outside the level');
   }
 
+  for (const stop of level.peek ?? []) {
+    if (!inBounds(stop.x, stop.y)) problems.push('a peek stop is outside the level');
+  }
+
   if (level.kind === 'openingRace' || level.kind === 'thiefRace') problems.push(...raceProblems(level, inBounds));
 
   if (level.kind === 'world') {

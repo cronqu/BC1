@@ -139,6 +139,14 @@ export interface RacerData {
   path: PathPoint[];
 }
 
+/** A place the camera visits before the level starts. x and y are the middle of the view. */
+export interface PeekPoint {
+  x: number;
+  y: number;
+  holdMs?: number;
+  caption?: string;
+}
+
 /** A race up a building. Touching the finish ends it. */
 export interface RaceData {
   finish: Rect;
@@ -174,4 +182,5 @@ export interface LevelData {
   flag?: { x: number; y: number };
   hints: HintZone[];
   race?: RaceData; // race levels only
+  peek?: PeekPoint[]; // fly-over stops in order; without any, they are worked out from the level
 }

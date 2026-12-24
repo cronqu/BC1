@@ -8,7 +8,8 @@ import { NAMES } from '../../names';
 import { CHARACTER_KEYS, largeCharacter } from '../art/characters';
 import { largeCoin } from '../art/propArt';
 import { PALETTES, STYLE, shade } from '../art/style';
-import { SCENE } from '../flow';
+import { audio, type TrackId } from '../audio';
+import { SCENE, nextStop, withPeek } from '../flow';
 import { drawHeroPreview, type HeroPreview } from '../player/HeroView';
 import { session } from '../session';
 import { MenuScene } from '../ui/MenuScene';
@@ -20,6 +21,7 @@ const EDGE = 280; // the background carries on this far past the stage
 const BACK = 392; // where the townspeople stand
 const FRONT = 462; // where the chase runs
 const DOOR = 628;
+const THIEF_AT = 2600; // the thief steps out, and the music changes
 
 const FOLK_X = [96, 178, 260, 342, 424];
 const clamp01 = (v: number): number => Phaser.Math.Clamp(v, 0, 1);
@@ -47,6 +49,10 @@ export class IntroScene extends MenuScene {
     // A tap anywhere skips, once the scene has had a moment to be seen.
     this.input.on(Phaser.Input.Events.POINTER_UP, this.lateSkip, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.input.off(Phaser.Input.Events.POINTER_UP, this.lateSkip, this));
+  }
+
+  protected music(): TrackId {
+    return this.elapsed < THIEF_AT ? 'story' : 'storyTense';
   }
 
   private lateSkip(): void {
@@ -123,7 +129,7 @@ export class IntroScene extends MenuScene {
 
   private place(): void {
     const t = this.elapsed;
-    const TIPTOE = [2600, 6400];
+    const TIPTOE = [THIEF_AT, 6400];
     const SCOOP = [6400, 8200];
     const RUN = [8600, 10600];
     const CLIMB = [10600, 12400];
@@ -181,7 +187,9 @@ export class IntroScene extends MenuScene {
 
   protected tick(delta: number): void {
     this.elapsed += delta;
-    if (this.elapsed >= CONFIG.menu.introMs) return this.goNext();
+    // Watched to the end: fly over the race course too. Skip goes straight to the race.
+    if (this.elapsed >= CONFIG.menu.introMs) return this.goNext(withPeek(nextStop()));
+    audio.playMusic(this.music());
     this.place();
   }
 }

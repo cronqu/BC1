@@ -2,6 +2,8 @@
 import Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import { STYLE } from '../art/style';
+import { audio } from '../audio';
+import { SOUND_CONTROLS, effectsLabel, muteLabel, musicLabel, useSoundControl } from '../audio/controls';
 import { go, SCENE } from '../flow';
 import { input, touchSource } from '../input';
 import type { Button } from '../input/InputState';
@@ -71,6 +73,10 @@ export class HudScene extends Phaser.Scene {
   private reminderMs = 0;
   private menuIndex = 0;
   private menuFaces: ((selected: boolean) => void)[] = [];
+  private menuSub: Phaser.GameObjects.Text | null = null;
+  private soundFaces: ((selected: boolean) => void)[] = [];
+  private soundIndex = 0;
+  private soundLabels: () => void = () => {};
   private menuStatus: Phaser.GameObjects.Text | null = null;
   private race!: RaceOverlay;
 
@@ -173,6 +179,7 @@ export class HudScene extends Phaser.Scene {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onResize);
       this.notice.remove();
+      audio.setPaused(false);
       touchSource.clear();
       ui.paused = false;
     });
@@ -220,7 +227,10 @@ export class HudScene extends Phaser.Scene {
     if (unseenSave) {
       const info = unseenSave;
       unseenSave = null;
-      if (info.ok) this.showNote('Progress saved');
+      if (info.ok) {
+        this.showNote('Progress saved');
+        audio.sfx('save');
+      }
       else this.warnCannotSave();
     }
     this.reminderMs += delta;
@@ -362,12 +372,14 @@ export class HudScene extends Phaser.Scene {
   setPaused(paused: boolean): void {
     if (ui.paused === paused) return;
     ui.paused = paused;
+    audio.setPaused(paused);
     this.overlay?.destroy();
     this.overlay = null;
     this.menuStatus = null;
     if (paused) {
       this.scene.pause(SCENE.level);
       this.menuIndex = 0;
+      this.soundIndex = 0;
       this.overlay = this.makePauseMenu();
     } else {
       if (!this.portrait) this.scene.resume(SCENE.level);
@@ -388,6 +400,8 @@ export class HudScene extends Phaser.Scene {
     let text = 'This game is not being saved.';
     if (session.slot !== null) text = session.save('manual') ? 'Progress saved.' : `${CANNOT_SAVE}.`;
     unseenSave = null; // the menu has already said it
+    if (text === 'Progress saved.') audio.sfx('save');
+    this.menuSub?.setVisible(false); // the answer takes the subtitle's place
     this.menuStatus?.setText(text);
   }
 
@@ -400,19 +414,75 @@ export class HudScene extends Phaser.Scene {
 
   private menuKey(e: KeyboardEvent): void {
     if (!ui.paused || this.portrait) return;
+    // The buttons, then the sound row as one more line.
     const items = this.menuItems();
+    const lines = items.length + 1;
+    const onSound = this.menuIndex === items.length;
+    const across = e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : 0;
     const step = e.code === 'ArrowUp' || e.code === 'KeyW' ? -1 : e.code === 'ArrowDown' || e.code === 'KeyS' ? 1 : 0;
     if (step !== 0) {
-      this.menuIndex = (this.menuIndex + step + items.length) % items.length;
-      this.menuFaces.forEach((face, i) => face(i === this.menuIndex));
+      this.menuIndex = (this.menuIndex + step + lines) % lines;
+      this.drawMenuFocus();
+    } else if (across !== 0 && onSound) {
+      this.soundIndex = (this.soundIndex + across + SOUND_CONTROLS.length) % SOUND_CONTROLS.length;
+      this.drawMenuFocus();
     } else if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') && !e.repeat) {
       e.preventDefault();
-      items[this.menuIndex].run();
+      audio.sfx('click');
+      if (onSound) this.useSound(this.soundIndex);
+      else items[this.menuIndex].run();
     }
+  }
+
+  private drawMenuFocus(): void {
+    this.menuFaces.forEach((draw, i) => draw(i === this.menuIndex));
+    this.soundFaces.forEach((draw, i) => draw(this.menuIndex === this.menuFaces.length && i === this.soundIndex));
+  }
+
+  private useSound(index: number): void {
+    useSoundControl(SOUND_CONTROLS[index]);
+    this.soundLabels();
+  }
+
+  /** The bottom line of the pause menu: music, effects and mute. */
+  private makeSoundRow(menu: Phaser.GameObjects.Container): void {
+    const { width, height } = this.scale;
+    const y = height / 2 + 222;
+    const style = { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#ffffff' };
+    // Centres from the middle of the screen, and widths. 68 stays at least 48 CSS px on a phone.
+    const spots: [number, number][] = [[-305, 68], [-125, 68], [-45, 68], [159, 68], [275, 132]];
+    const texts = [-215, 57, 275].map((dx) => this.add.text(width / 2 + dx, y, '', { ...style, fontSize: '18px' }).setOrigin(0.5));
+    this.soundLabels = () => [musicLabel(), effectsLabel(), muteLabel()].forEach((value, i) => texts[i].setText(value));
+    this.soundFaces = spots.map(([dx, w], i) => {
+      const x = width / 2 + dx;
+      const face = this.add.graphics();
+      const sign = i < 4 ? this.add.text(x, y - 2, i % 2 === 0 ? '-' : '+', { ...style, fontSize: '36px' }).setOrigin(0.5) : null;
+      const hit = this.add.zone(x, y, w, 68).setInteractive({ useHandCursor: true });
+      hit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
+        audio.sfx('click');
+        this.useSound(i);
+      });
+      hit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => {
+        this.menuIndex = this.menuFaces.length;
+        this.soundIndex = i;
+        this.drawMenuFocus();
+      });
+      menu.add(sign ? [face, sign, hit] : [face, hit]);
+      return (selected: boolean): void => {
+        face.clear();
+        face.fillStyle(selected ? 0x45b649 : 0x3b465c).fillRoundedRect(x - w / 2, y - 34, w, 68, 16);
+        face.lineStyle(selected ? 4 : 2, 0xffffff, selected ? 1 : 0.5).strokeRoundedRect(x - w / 2, y - 34, w, 68, 16);
+      };
+    });
+    menu.add(texts);
+    for (const label of texts) menu.bringToTop(label);
+    this.soundLabels();
+    this.drawMenuFocus();
   }
 
   private makePauseMenu(): Phaser.GameObjects.Container {
     const menu = this.makeOverlay('Paused', 'Take a breather.');
+    this.menuSub = menu.list[2] as Phaser.GameObjects.Text;
     const { width, height } = this.scale;
     this.menuFaces = this.menuItems().map((item, i) => {
       // 68 tall stays at least 48 CSS px on an 844 by 390 phone.
@@ -422,10 +492,13 @@ export class HudScene extends Phaser.Scene {
         .text(width / 2, y, item.label, { fontFamily: FONT, fontSize: '28px', fontStyle: 'bold', color: '#ffffff' })
         .setOrigin(0.5);
       const hit = this.add.zone(width / 2, y, 260, 68).setInteractive({ useHandCursor: true });
-      hit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => item.run());
+      hit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
+        audio.sfx('click');
+        item.run();
+      });
       hit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => {
         this.menuIndex = i;
-        this.menuFaces.forEach((draw, j) => draw(j === i));
+        this.drawMenuFocus();
       });
       menu.add([face, label, hit]);
       const draw = (selected: boolean): void => {
@@ -437,9 +510,10 @@ export class HudScene extends Phaser.Scene {
       return draw;
     });
     this.menuStatus = this.add
-      .text(width / 2, height / 2 + 200, '', { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#ffe27a' })
+      .text(width / 2, height / 2 - 74, '', { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#ffe27a' })
       .setOrigin(0.5);
     menu.add(this.menuStatus);
+    this.makeSoundRow(menu);
     return menu;
   }
 

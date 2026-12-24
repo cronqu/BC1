@@ -9,11 +9,15 @@ import { burst } from './effects';
 
 export class Stash {
   private image: Phaser.GameObjects.Image | null = null;
+  private glow: Phaser.GameObjects.Image | null = null;
 
   constructor(private ctx: LevelContext) {
     const at = ctx.level.stash;
     if (!at) return;
     const key = chestTexture(ctx.scene, ctx.level.theme, session.state.progress.stashTaken);
+    // A warm light says "something is here" until it has been taken.
+    this.glow = ctx.scene.add.image(at.x, at.y - 24, 'soft-glow').setDisplaySize(130, 110).setTint(0xfff0c0);
+    this.glow.setDepth(8.5).setAlpha(session.state.progress.stashTaken ? 0 : 0.45);
     this.image = ctx.scene.add.image(at.x, at.y + 2, key).setOrigin(0.5, 1).setDepth(9);
   }
 
@@ -34,6 +38,7 @@ export class Stash {
     session.takeStash();
     this.image.setTexture(chestTexture(scene, level.theme, true));
     scene.tweens.add({ targets: this.image, scaleY: 1.2, scaleX: 0.9, yoyo: true, duration: 120 });
+    if (this.glow) scene.tweens.add({ targets: this.glow, alpha: 0, duration: 900, delay: 400 });
     burst(scene, 'spark', at.x, at.y - 30, 12, 60);
     const count = CONFIG.effects.stashCoinCount;
     for (let i = 0; i < count; i++) {

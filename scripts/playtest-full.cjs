@@ -48,8 +48,14 @@ async function start(browser, size) {
     }
     return false;
   };
+  /** The level is running: any fly-over before it has ended. */
   const level = (id, ms = 8000) =>
-    until(async () => (await hook(() => window.__coinChase?.getState()?.levelId).catch(() => null)) === id, ms);
+    until(async () => (await hook(() => {
+      const s = window.__coinChase?.getState();
+      return s && !s.peeking && !window.__coinChaseMenus ? s.levelId : null;
+    }).catch(() => null)) === id, ms);
+  const storyId = () => hook(() => window.__coinChaseMenus?.().storyId ?? null).catch(() => null);
+  const story = (id, ms = 8000) => until(async () => (await storyId()) === id, ms);
   /** Reload and take Continue on a slot, from the title. */
   const resume = async (slot = 0) => {
     await page.reload();
@@ -58,7 +64,7 @@ async function start(browser, size) {
     await t.scene('Slots');
     await t.press(`continue-${slot}`);
   };
-  return { ...t, hook, state, session, raceState, elements, shot, until, level, resume };
+  return { ...t, hook, state, session, raceState, elements, shot, until, level, story, storyId, resume };
 }
 
 /** While something plays, notes any two HUD messages that overlap, and any that hides the player. */
@@ -106,7 +112,7 @@ const savedAt = async (t, slot) => JSON.parse((await t.stored(slot)) || '{}').sa
 
 async function mainRun(browser) {
   const t = await start(browser, 'desktop');
-  const { page, info, scene, press, shot, state, session, raceState, until, level } = t;
+  const { page, info, scene, press, shot, state, session, raceState, until, level, story } = t;
   const d = await driver(page, t.context, false);
   const began = Date.now();
 
@@ -126,7 +132,7 @@ async function mainRun(browser) {
     await page.waitForFunction((ms) => window.__coinChaseMenus().elapsed >= ms, at, { timeout: 20000 });
     await shot(`04-intro-${name}`);
   }
-  check('the intro ends by itself and the opening race starts', await level('openingRace', 12000));
+  check('the intro ends by itself, flies over the course and the opening race starts', await level('openingRace', 16000));
 
   // Opening race.
   let stop = watch(t, 'opening race');
@@ -161,7 +167,11 @@ async function mainRun(browser) {
   await stop();
   await page.keyboard.press('Enter');
 
+  // The end story plays itself out.
+  check('the opening race end story plays', await story(`openingRace:${won ? 'won' : 'lost'}`, 3000));
+
   // Slides.
+  await until(async () => (await t.info())?.scene === 'Slides', 16000);
   await scene('Slides');
   await shot('08-slides-pick');
   await press('slide-2');
@@ -174,8 +184,9 @@ async function mainRun(browser) {
   const slide = reveal.shown[reveal.chosen];
   await press('continue');
 
-  // Ice world.
-  check('the Ice world follows the slides', await level('world:ice'));
+  // Ice world, after its story and the fly-over, both watched.
+  check('the Ice world story plays on the first visit', await story('world:ice:start', 3000));
+  check('the Ice world follows the slides', await level('world:ice', 24000));
   clock = Date.now();
   stop = watch(t, 'ice world');
   await page.waitForTimeout(500);
@@ -251,17 +262,25 @@ async function mainRun(browser) {
   check('(d) "visibilitychange" to hidden saves the slot', (await savedAt(t, 0)) > stamp);
 
   // On to 100 points.
-  const ferry = async () => (await t.elements()).movers[0].x;
+  // The alert can fire on the way. Its story then replaces the level, so there is nothing left to wait for.
+  const calledAway = async () => {
+    const now = await state();
+    return !now || now.alerting || now.levelId !== 'world:ice' || !!(await t.storyId());
+  };
+  const ferryUntil = (test) =>
+    until(async () => (await calledAway()) || test((await t.elements().catch(() => null))?.movers[0].x), 10000);
   const route = [
     [880, () => d.walk(880, { jumps: [480], stop: false })],
     [1900, () => d.walk(1900, { jumps: [1590], stop: false })],
     [2960, () => d.walk(2960, { stop: false })],
     [3900, async () => {
       await d.walk(3350);
-      await until(async () => (await ferry()) > 3480, 10000);
-      await until(async () => (await ferry()) < 3402, 10000);
+      await ferryUntil((x) => x > 3480);
+      await ferryUntil((x) => x < 3402);
+      if (await calledAway()) return;
       await d.walk(3455);
-      await until(async () => (await ferry()) > 3586, 10000);
+      await ferryUntil((x) => x > 3586);
+      if (await calledAway()) return;
       await d.walk(3900, { stop: false });
     }],
     [5360, () => d.walk(5360, { jumps: [4420], stop: false })],
@@ -269,7 +288,7 @@ async function mainRun(browser) {
   ];
   for (let tries = 0; tries < 12; tries++) {
     const s = await state();
-    if (s.alerting || s.levelId !== 'world:ice') break;
+    if (await calledAway()) break;
     const part = route.find(([x]) => s.x < x - 30);
     if (!part) break;
     await part[1]();
@@ -284,8 +303,9 @@ async function mainRun(browser) {
   note(`Ice world: ${worldTime} (with the reload and pause checks) to ${at.score} points at x ${at.x.toFixed(0)} of 10900; lives ${at.lives}`);
   await stop();
 
-  // Thief race.
-  check('the thief race starts', await level('race:ice'));
+  // Thief race, after its story and the fly-over.
+  check('the race story plays after the alert', await story('race:ice:start', 6000));
+  check('the thief race starts', await level('race:ice', 20000));
   stop = watch(t, 'thief race');
   const first = await raceState();
   check('it starts with a countdown', first.phase === 'countdown', first.countdown);
@@ -339,6 +359,8 @@ async function mainRun(browser) {
   check('the score is the old score less 100, never below 0', final.score === expected, `${startState.score} + ${picked} - ${lost} - 100 gives ${final.score}`);
   check('the world index moves to 1', final.worldIndex === 1);
   await page.keyboard.press('Enter');
+  check('winning the thief race plays the world end story', await story('world:ice:end', 3000));
+  await until(async () => (await t.info())?.scene === 'ComingSoon', 16000);
   const soon = await scene('ComingSoon');
   await shot('19-coming-soon');
   const { stats } = (await session()).state;
@@ -393,6 +415,9 @@ async function rules(browser) {
   await collect(3);
   await takeStash();
   await hook(() => window.__coinChase.setScore(100));
+  await t.story('race:ice:start', 6000);
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Enter'); // skip the story and the fly-over
   check('at 100 points the race follows', await level('race:ice'));
   const raceCoins = (await state()).coinsLeft;
   await collect(2);

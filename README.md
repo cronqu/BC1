@@ -5,9 +5,22 @@ BC1 game few shot
 
 A 2D side-scrolling platform game for the browser, built with Phaser 3.90.0, TypeScript and Vite. The full design is in `coin-chase-game-prompt.md`.
 
-**Status: phase 2 of 7 (first full loop).** You can play from the title screen to the end of World 1 (Ice): title, save slots, your hero, the intro, the opening race, the waterslides, the Ice world, the thief's house and the race against the thief. The other worlds, the portal, sound, settings and the victory scene arrive in later phases.
+**Status: phase 2 of 7 (first full loop).** You can play from the title screen to the end of World 1 (Ice): title, save slots, your hero, the intro, the opening race, the waterslides, the Ice world, the thief's house and the race against the thief. There are short story scenes with music at the start and end of each level, a camera fly-over of a level before it starts, and sound settings. The other worlds, the portal, Easy mode, reduced motion and the victory scene arrive in later phases.
 
-The flow: Title → Slots → Customize → Intro → opening race → Slides → Ice world (reach 100 points) → thief race → "To be continued". The game saves to the chosen slot by itself.
+The flow: Title → Slots → Customize → Intro → opening race → end story → Slides → Ice world story and fly-over → Ice world (reach 100 points) → race story and fly-over → thief race → end story → "To be continued". The game saves to the chosen slot by itself.
+
+### Story scenes and the fly-over
+
+Every story can be skipped with the Skip button, or with any key or tap after a second. Stories are drawn and animated in code; there are no video files.
+
+- A world's story and fly-over play on the first visit only. A reload inside the world goes straight back to it.
+- The race story and fly-over play when the thief calls the race, not after a lost race or a reload.
+- End stories follow a win (and the opening race either way). One Skip ends a whole intro, fly-over included.
+- Nothing in the game moves on during a story or a fly-over: no points, lives or play time change.
+
+### Sound
+
+Music and effects are made with the Web Audio API and start after the first tap or key press. Music volume, effects volume and mute are under "Sound" on the title screen and along the bottom of the pause menu. They are stored apart from the save slots, under `coin-chase-settings`.
 
 ### Run
 
@@ -45,7 +58,7 @@ Browser playtests run with Playwright against a dev server that is already runni
 npm run playtest:all
 ```
 
-Runs these five in order and stops at the first failure. Screenshots go to `playtest-shots/`.
+Runs these six in order and stops at the first failure. Screenshots go to `playtest-shots/`.
 
 | Script (`scripts/`) | What it covers |
 |---|---|
@@ -53,9 +66,10 @@ Runs these five in order and stops at the first failure. Screenshots go to `play
 | `playtest-menus.cjs` | Menus, hero, intro, slides, save slots |
 | `playtest-race.cjs` | Both races |
 | `playtest-ice.cjs` | The Ice world |
+| `playtest-story.cjs` | Story scenes, the fly-over, skipping, sound and its settings |
 | `playtest-full.cjs` | The whole loop with real keys, saving and resuming, losing, and a touch pass |
 
-Development shortcuts (dev server only, not in builds): `?level=practice`, `?level=openingRace`, `?level=world:ice&score=64&lives=3`, `?level=race:ice`, `?scene=Slides` (also `Intro`, `Customize`, `ComingSoon`). Games started this way are not saved.
+Development shortcuts (dev server only, not in builds): `?level=practice`, `?level=openingRace`, `?level=world:ice&score=64&lives=3`, `?level=race:ice`, `?scene=Slides` (also `Intro`, `Customize`, `ComingSoon`), `?scene=Story&story=world:ice:start`. Add `&peek=1` to a `?level=` shortcut to see its fly-over. Games started this way are not saved.
 
 ### Build and host
 
@@ -80,5 +94,8 @@ Packs the build into one file, `dist/coin-chase.html`, that opens straight from 
 | Level layouts (`ice.ts`, `openingRace.ts`, `iceRace.ts`) | `src/levels/` |
 | Art style (colours, outlines, world palettes) | `src/game/art/style.ts` |
 | Which screen comes next | `src/game/flow.ts` |
+| Story scenes (one entry per story: `world:<id>:start`, `race:<id>:start`, `world:<id>:end`) | `src/game/story/data.ts` |
+| Music (one entry per track) and which level plays which | `src/game/audio/tracks.ts`, `levelMusic.ts` |
+| Fly-over stops and captions (the `peek` list of a level) | `src/levels/` |
 | Rules (points, lives, world order, portal, saving), no Phaser | `src/rules/` |
 | Game scenes, input and player movement | `src/game/` |

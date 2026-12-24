@@ -5,12 +5,13 @@ import { NAMES } from '../../names';
 import { defaultHero } from '../../rules/newGame';
 import { CHARACTER_KEYS, largeCharacter } from '../art/characters';
 import { largeCoin } from '../art/propArt';
+import { effectsLabel, muteLabel, musicLabel, useSoundControl, type SoundControlId } from '../audio/controls';
 import { PALETTES, shade } from '../art/style';
 import { SCENE } from '../flow';
 import { drawHeroPreview, type HeroPreview } from '../player/HeroView';
 import { MenuScene } from '../ui/MenuScene';
 import { ground, hills, sky } from '../ui/scenery';
-import { BUTTON, text } from '../ui/widgets';
+import { BUTTON, panel, text } from '../ui/widgets';
 
 const GROUND = 430;
 const CHASE_PX_PER_MS = 0.15;
@@ -20,6 +21,7 @@ export class TitleScene extends MenuScene {
   private thief!: Phaser.GameObjects.Image;
   private hero!: HeroPreview;
   private coins: Phaser.GameObjects.Image[] = [];
+  private soundOpen = false;
 
   constructor() {
     super(SCENE.title);
@@ -27,6 +29,11 @@ export class TitleScene extends MenuScene {
 
   protected setup(): void {
     this.elapsed = 2600; // start with the chase already on screen
+    this.soundOpen = false;
+  }
+
+  protected back(): void {
+    if (this.soundOpen) this.showSound(false);
   }
 
   protected build(): void {
@@ -54,7 +61,37 @@ export class TitleScene extends MenuScene {
       id: 'play', label: 'Play', x: width / 2, y: 486, w: 260, h: 76, size: 38, colour: BUTTON.go,
       onPress: () => this.goScene(SCENE.slots),
     });
+    this.button({ id: 'sound', label: 'Sound', x: 90, y: 486, w: 148, onPress: () => this.showSound(true) });
     text(this, width - 12, CONFIG.view.height - 14, 'Made with shapes and code', 15, { color: '#ffffff' }).setOrigin(1, 0.5);
+    if (this.soundOpen) this.buildSound();
+  }
+
+  private showSound(open: boolean): void {
+    this.soundOpen = open;
+    this.focusId = open ? 'music-up' : 'sound';
+    this.refresh();
+  }
+
+  /** The sound row, on a panel over the title. */
+  private buildSound(): void {
+    const { width, height } = this.scale;
+    this.items = []; // only the panel can be used while it is open
+    this.add.rectangle(0, 0, width, height, 0x0c1524, 0.65).setOrigin(0).setInteractive();
+    panel(this, width / 2, height / 2, 460, 440);
+    text(this, width / 2, 90, 'Sound', 38);
+    const use = (id: SoundControlId): void => {
+      useSoundControl(id);
+      this.refresh();
+    };
+    const row = (y: number, id: 'music' | 'effects', label: string): void => {
+      text(this, width / 2, y, label, 27);
+      this.button({ id: `${id}-down`, label: '-', x: width / 2 - 150, y, w: 84, size: 36, colour: BUTTON.warm, onPress: () => use(`${id}-down`) });
+      this.button({ id: `${id}-up`, label: '+', x: width / 2 + 150, y, w: 84, size: 36, colour: BUTTON.warm, onPress: () => use(`${id}-up`) });
+    };
+    row(176, 'music', musicLabel());
+    row(262, 'effects', effectsLabel());
+    this.button({ id: 'mute', label: muteLabel(), x: width / 2, y: 348, w: 240, onPress: () => use('mute') });
+    this.button({ id: 'sound-done', label: 'Done', x: width / 2, y: 434, w: 240, colour: BUTTON.go, onPress: () => this.showSound(false) });
   }
 
   /** Feet height on the hill at x. */

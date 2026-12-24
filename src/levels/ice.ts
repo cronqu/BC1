@@ -259,6 +259,13 @@ export const iceWorld: LevelData = {
     { kind: 'snowPile', x: 10570, y: GROUND },
     { kind: 'pine', x: 10860, y: GROUND, scale: 1.2 },
   ],
+  peek: [
+    { x: 1250, y: 330, caption: 'Slippery ice ahead' },
+    { x: 2795, y: 350, caption: 'Bridges that crack!' },
+    { x: 6700, y: 300, caption: 'A frosty forest' },
+    { x: 7430, y: 310, caption: "Find the thief's house" },
+    { x: 10500, y: 260, caption: 'Collect 100 coins' },
+  ],
   houses: [{ x: 7290, y: GROUND, w: 280, h: 140 }],
   stash: { x: 7490, y: GROUND },
   portalSpots: [

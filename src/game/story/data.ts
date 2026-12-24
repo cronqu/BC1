@@ -1,0 +1,344 @@
+/**
+ * The story scenes, as data: who is on stage and a list of timed beats. No Phaser here,
+ * so tests can read it. StoryScene draws it.
+ *
+ * To give a later world its own story, add an entry to STORIES keyed "world:<id>:start",
+ * "race:<id>:start" or "world:<id>:end". Worlds without one get the generic story.
+ * The stage is 720 wide and 540 high; feet stand on y = GROUND.
+ */
+import { NAMES } from '../../names';
+import type { SfxId } from '../audio/engine';
+import type { TrackId } from '../audio/tracks';
+import type { ThemeId } from '../art/style';
+
+export const STAGE_WIDTH = 720;
+export const GROUND = 440;
+
+/** A place across the stage; "offLeft" and "offRight" are just past the screen edges. */
+export type StageX = number | 'offLeft' | 'offRight';
+
+export interface Actor {
+  id: string;
+  kind: 'hero' | 'thief' | 'coin' | 'prints' | 'house'; // the thief's sack is part of their art
+  x: StageX;
+  y: number;
+  facing?: 1 | -1;
+  hidden?: boolean;
+}
+
+export type Beat =
+  | { at: number; caption: string }
+  | { at: number; music: TrackId }
+  | { at: number; sfx: SfxId }
+  | { at: number; who: string; do: 'move'; ms: number; x: StageX; y: number; arc?: number; spin?: boolean; dash?: boolean }
+  | { at: number; who: string; do: 'hop' | 'shake' | 'alarm' | 'vanish'; ms: number }
+  | { at: number; who: string; do: 'look'; facing: 1 | -1 }
+  | { at: number; who: string; do: 'show' | 'hide' };
+
+export type SetId = 'rooftop' | 'snow' | 'towerFoot' | 'summit' | 'meadow';
+
+export interface Story {
+  set: SetId;
+  theme: ThemeId;
+  music: TrackId;
+  ms: number;
+  actors: Actor[];
+  /** In time order. */
+  beats: Beat[];
+}
+
+const hero = (x: StageX, extra: Partial<Actor> = {}): Actor => ({ id: 'hero', kind: 'hero', x, y: GROUND, ...extra });
+const thief = (x: StageX, extra: Partial<Actor> = {}): Actor => ({ id: 'thief', kind: 'thief', x, y: GROUND, ...extra });
+const coin = (id: string, x: number, y: number, hidden = true): Actor => ({ id, kind: 'coin', x, y, hidden });
+
+/** Where the slide mouth sits on the rooftop. */
+export const SLIDE = { x: 590, y: GROUND };
+
+const openingEnd = (won: boolean): Story => ({
+  set: 'rooftop',
+  theme: 'town',
+  music: won ? 'storyHappy' : 'story',
+  ms: 11_000,
+  actors: [hero('offLeft'), thief(won ? 430 : 480, { facing: won ? 1 : -1 })],
+  beats: [
+    { at: 0, caption: won ? 'You reached the top first!' : 'Phew! What a climb!' },
+    { at: 200, who: 'hero', do: 'move', ms: 1800, x: 190, y: GROUND },
+    { at: 2100, who: 'thief', do: 'look', facing: -1 },
+    { at: 2100, who: 'thief', do: 'alarm', ms: 900 },
+    { at: 2200, who: 'hero', do: won ? 'hop' : 'shake', ms: 1200 },
+    { at: 3600, music: 'storyTense' },
+    { at: 3600, caption: won ? 'Nice climb! Catch me if you can!' : 'Too slow! Toodle-oo!' },
+    { at: 3600, who: 'thief', do: 'hop', ms: 1200 },
+    { at: 5300, who: 'thief', do: 'look', facing: 1 },
+    { at: 5500, sfx: 'jump' },
+    { at: 5500, who: 'thief', do: 'move', ms: 900, x: SLIDE.x, y: SLIDE.y - 14, arc: 120 },
+    { at: 6400, who: 'thief', do: 'vanish', ms: 500 },
+    { at: 6900, caption: `Wheee! There goes ${NAMES.thief.split(' ')[0]}!` },
+    { at: 7100, who: 'hero', do: 'alarm', ms: 900 },
+    { at: 8000, who: 'hero', do: 'move', ms: 900, x: 440, y: GROUND },
+    { at: 8600, caption: 'Follow that sack!' },
+    { at: 9100, sfx: 'jump' },
+    { at: 9100, who: 'hero', do: 'move', ms: 900, x: SLIDE.x, y: SLIDE.y - 14, arc: 130 },
+    { at: 10_000, who: 'hero', do: 'vanish', ms: 500 },
+  ],
+});
+
+const STORIES: Record<string, Story> = {
+  'openingRace:won': openingEnd(true),
+  'openingRace:lost': openingEnd(false),
+
+  'world:ice:start': {
+    set: 'snow',
+    theme: 'ice',
+    music: 'story',
+    ms: 10_500,
+    actors: [
+      hero(80, { y: 210, hidden: true }),
+      { id: 'house', kind: 'house', x: 640, y: 356, hidden: true },
+      { id: 'prints', kind: 'prints', x: 290, y: GROUND - 3, hidden: true },
+      coin('c1', 330, 390), coin('c2', 400, 366), coin('c3', 470, 390),
+    ],
+    beats: [
+      { at: 700, sfx: 'jump' },
+      { at: 700, who: 'hero', do: 'show' },
+      { at: 700, who: 'hero', do: 'move', ms: 1100, x: 200, y: GROUND, arc: 70, spin: true },
+      { at: 1800, sfx: 'land' },
+      { at: 1900, who: 'hero', do: 'shake', ms: 1100 },
+      { at: 2000, caption: `Brrr! ${NAMES.worlds.ice}!` },
+      { at: 3400, who: 'c1', do: 'show' },
+      { at: 3500, who: 'c1', do: 'hop', ms: 2000 },
+      { at: 3700, who: 'c2', do: 'show' },
+      { at: 3800, who: 'c2', do: 'hop', ms: 2000 },
+      { at: 4000, who: 'c3', do: 'show' },
+      { at: 4100, who: 'c3', do: 'hop', ms: 2000 },
+      { at: 4200, who: 'hero', do: 'alarm', ms: 900 },
+      { at: 5000, who: 'prints', do: 'show' },
+      { at: 5200, who: 'house', do: 'show' },
+      { at: 5200, caption: `Footprints! ${NAMES.thief.split(' ')[0]} went that way.` },
+      { at: 5600, who: 'hero', do: 'move', ms: 1700, x: 300, y: GROUND },
+      { at: 6000, who: 'c1', do: 'hide' },
+      { at: 6000, sfx: 'coin' },
+      { at: 7600, who: 'hero', do: 'hop', ms: 1200 },
+      { at: 7800, caption: `Collect 100 coins to find ${NAMES.thief.split(' ')[0]}!` },
+    ],
+  },
+
+  'race:ice:start': {
+    set: 'towerFoot',
+    theme: 'ice',
+    music: 'storyTense',
+    ms: 8500,
+    actors: [hero('offLeft'), thief(360, { facing: 1 })],
+    beats: [
+      { at: 0, caption: 'A hundred coins! Who is that?' },
+      { at: 200, who: 'hero', do: 'move', ms: 1700, x: 150, y: GROUND },
+      { at: 2000, who: 'thief', do: 'look', facing: -1 },
+      { at: 2000, who: 'thief', do: 'alarm', ms: 1000 },
+      { at: 2100, who: 'thief', do: 'hop', ms: 600 },
+      { at: 2200, caption: 'Eek! You found me!' },
+      { at: 3800, who: 'thief', do: 'look', facing: 1 },
+      { at: 3900, who: 'thief', do: 'move', ms: 1000, x: 540, y: GROUND, dash: true },
+      { at: 4900, who: 'thief', do: 'move', ms: 1900, x: 540, y: -60, dash: true },
+      { at: 5000, who: 'hero', do: 'alarm', ms: 900 },
+      { at: 5600, caption: 'Race to the top!' },
+      { at: 6300, who: 'hero', do: 'move', ms: 1300, x: 520, y: GROUND },
+      { at: 7600, sfx: 'jump' },
+      { at: 7600, who: 'hero', do: 'move', ms: 900, x: 520, y: 250 },
+    ],
+  },
+
+  'world:ice:end': {
+    set: 'summit',
+    theme: 'ice',
+    music: 'storyHappy',
+    ms: 11_000,
+    actors: [
+      hero('offLeft'), thief(330),
+      coin('c1', 300, 396), coin('c2', 300, 396), coin('c3', 300, 396), coin('c4', 300, 396),
+    ],
+    beats: [
+      { at: 0, caption: 'You won the race!' },
+      { at: 200, who: 'hero', do: 'move', ms: 1500, x: 150, y: GROUND },
+      { at: 1400, who: 'thief', do: 'shake', ms: 900 },
+      { at: 2300, sfx: 'hurt' },
+      { at: 2300, who: 'thief', do: 'move', ms: 600, x: 420, y: GROUND, arc: 60, spin: true },
+      { at: 2400, who: 'c1', do: 'show' }, { at: 2400, who: 'c2', do: 'show' },
+      { at: 2400, who: 'c3', do: 'show' }, { at: 2400, who: 'c4', do: 'show' },
+      { at: 2400, who: 'c1', do: 'move', ms: 900, x: 215, y: GROUND - 12, arc: 150 },
+      { at: 2400, who: 'c2', do: 'move', ms: 1000, x: 255, y: GROUND - 12, arc: 190 },
+      { at: 2400, who: 'c3', do: 'move', ms: 800, x: 295, y: GROUND - 12, arc: 120 },
+      { at: 2400, who: 'c4', do: 'move', ms: 1100, x: 335, y: GROUND - 12, arc: 210 },
+      { at: 3000, caption: 'Oops! My coins!' },
+      { at: 3600, sfx: 'coin' },
+      { at: 4200, who: 'hero', do: 'hop', ms: 1800 },
+      { at: 4300, caption: 'Hooray! The coins are back!' },
+      { at: 6200, music: 'storyTense' },
+      { at: 6200, who: 'thief', do: 'look', facing: -1 },
+      { at: 6300, caption: 'Keep them! I have more. Bye!' },
+      { at: 6500, who: 'thief', do: 'hop', ms: 900 },
+      { at: 7600, who: 'thief', do: 'look', facing: 1 },
+      { at: 7700, sfx: 'jump' },
+      { at: 7700, who: 'thief', do: 'move', ms: 800, x: SLIDE.x, y: SLIDE.y - 14, arc: 110, spin: true },
+      { at: 8500, who: 'thief', do: 'vanish', ms: 500 },
+      { at: 8800, caption: 'Come back here!' },
+      { at: 8900, who: 'hero', do: 'move', ms: 1000, x: 470, y: GROUND },
+      { at: 9900, sfx: 'jump' },
+      { at: 9900, who: 'hero', do: 'move', ms: 600, x: SLIDE.x, y: SLIDE.y - 14, arc: 110 },
+      { at: 10_500, who: 'hero', do: 'vanish', ms: 400 },
+    ],
+  },
+};
+
+const worldName = (id: string): string => (NAMES.worlds as Record<string, string>)[id] ?? 'somewhere new';
+const nib = NAMES.thief.split(' ')[0];
+
+/** Stories for worlds that have none of their own yet. */
+const GENERIC: Record<string, (world: string) => Story> = {
+  'world:start': (world) => ({
+    set: 'meadow', theme: 'meadow', music: 'story', ms: 9000,
+    actors: [hero('offLeft'), coin('c1', 420, 390), coin('c2', 490, 366), coin('c3', 560, 390)],
+    beats: [
+      { at: 200, who: 'hero', do: 'move', ms: 2000, x: 220, y: GROUND },
+      { at: 300, caption: `Welcome to ${worldName(world)}!` },
+      { at: 3000, who: 'c1', do: 'show' }, { at: 3200, who: 'c2', do: 'show' }, { at: 3400, who: 'c3', do: 'show' },
+      { at: 3500, who: 'hero', do: 'alarm', ms: 900 },
+      { at: 4200, caption: `${nib} is hiding here somewhere.` },
+      { at: 6300, who: 'hero', do: 'hop', ms: 1400 },
+      { at: 6400, caption: `Collect 100 coins to find ${nib}!` },
+    ],
+  }),
+  'race:start': () => ({
+    set: 'towerFoot', theme: 'meadow', music: 'storyTense', ms: 8000,
+    actors: [hero('offLeft'), thief(360)],
+    beats: [
+      { at: 200, who: 'hero', do: 'move', ms: 1600, x: 150, y: GROUND },
+      { at: 1900, who: 'thief', do: 'look', facing: -1 },
+      { at: 1900, who: 'thief', do: 'alarm', ms: 900 },
+      { at: 2000, caption: 'Eek! You found me!' },
+      { at: 3500, who: 'thief', do: 'look', facing: 1 },
+      { at: 3600, who: 'thief', do: 'move', ms: 900, x: 540, y: GROUND, dash: true },
+      { at: 4500, who: 'thief', do: 'move', ms: 1700, x: 540, y: -60, dash: true },
+      { at: 5000, caption: 'Race to the top!' },
+      { at: 5800, who: 'hero', do: 'move', ms: 1200, x: 520, y: GROUND },
+      { at: 7000, who: 'hero', do: 'move', ms: 1000, x: 520, y: 250 },
+    ],
+  }),
+  'world:end': (world) => ({
+    set: 'summit', theme: 'meadow', music: 'storyHappy', ms: 9000,
+    actors: [hero('offLeft'), thief(400)],
+    beats: [
+      { at: 200, who: 'hero', do: 'move', ms: 1500, x: 200, y: GROUND },
+      { at: 300, caption: `You won ${worldName(world)}!` },
+      { at: 2000, who: 'hero', do: 'hop', ms: 1600 },
+      { at: 3900, music: 'storyTense' },
+      { at: 3900, who: 'thief', do: 'look', facing: -1 },
+      { at: 4000, caption: 'Catch me next time! Bye!' },
+      { at: 5600, who: 'thief', do: 'look', facing: 1 },
+      { at: 5700, who: 'thief', do: 'move', ms: 800, x: SLIDE.x, y: SLIDE.y - 14, arc: 110 },
+      { at: 6500, who: 'thief', do: 'vanish', ms: 500 },
+      { at: 7000, caption: 'After that rascal!' },
+      { at: 7100, who: 'hero', do: 'move', ms: 800, x: 470, y: GROUND },
+      { at: 7900, who: 'hero', do: 'move', ms: 600, x: SLIDE.x, y: SLIDE.y - 14, arc: 110 },
+      { at: 8500, who: 'hero', do: 'vanish', ms: 400 },
+    ],
+  }),
+};
+
+export const storyIds = (): string[] => Object.keys(STORIES);
+
+/** The story with this id, the generic one for a world that has none, or null. */
+export function getStory(id: string): Story | null {
+  if (STORIES[id]) return STORIES[id];
+  const match = /^(world|race):([a-zA-Z]+):(start|end)$/.exec(id);
+  if (!match) return null;
+  return GENERIC[`${match[1]}:${match[3]}`]?.(match[2]) ?? null;
+}
+
+export interface ActorState {
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  visible: boolean;
+  /** 1 is full size. Below 1 while slipping out of sight. */
+  size: number;
+  rotation: number;
+  moving: boolean;
+  dashing: boolean;
+  alarm: boolean;
+}
+
+/** Where everyone is at time t. `margin` is the screen to each side of the stage. */
+export function stateAt(story: Story, t: number, margin = 0): Record<string, ActorState> {
+  const px = (x: StageX): number => (x === 'offLeft' ? -margin - 90 : x === 'offRight' ? STAGE_WIDTH + margin + 90 : x);
+  const out: Record<string, ActorState> = {};
+  for (const actor of story.actors) {
+    let x = px(actor.x);
+    let y = actor.y;
+    let facing = actor.facing ?? 1;
+    let visible = !actor.hidden;
+    let size = 1;
+    let rotation = 0;
+    let moving = false;
+    let dashing = false;
+    let alarm = false;
+    let dx = 0;
+    let dy = 0;
+    for (const beat of story.beats) {
+      if (!('who' in beat) || beat.who !== actor.id || beat.at > t) continue;
+      const since = t - beat.at;
+      switch (beat.do) {
+        case 'show':
+          visible = true;
+          break;
+        case 'hide':
+          visible = false;
+          break;
+        case 'look':
+          facing = beat.facing;
+          break;
+        case 'move': {
+          const p = Math.min(1, since / beat.ms);
+          const tx = px(beat.x);
+          if (tx !== x && p < 1) facing = tx > x ? 1 : -1;
+          moving = p < 1 && !beat.arc;
+          dashing = p < 1 && !!beat.dash;
+          rotation = beat.spin && p < 1 ? p * Math.PI * 2 * facing : 0;
+          x += (tx - x) * p;
+          y += (beat.y - y) * p;
+          if (beat.arc) y -= Math.sin(p * Math.PI) * beat.arc;
+          break;
+        }
+        case 'hop':
+          if (since < beat.ms) dy -= Math.abs(Math.sin((since / 260) * Math.PI)) * 18;
+          break;
+        case 'shake':
+          if (since < beat.ms) dx += Math.sin(since / 28) * 4;
+          break;
+        case 'alarm':
+          alarm = since < beat.ms;
+          break;
+        case 'vanish':
+          size = Math.max(0, 1 - since / beat.ms);
+          if (size === 0) visible = false;
+          break;
+      }
+    }
+    if (moving) dy -= Math.abs(Math.sin(t / 90)) * 7;
+    out[actor.id] = { x: x + dx, y: y + dy, facing, visible, size, rotation, moving, dashing, alarm };
+  }
+  return out;
+}
+
+/** The caption showing at time t. */
+export function captionAt(story: Story, t: number): string {
+  let caption = '';
+  for (const beat of story.beats) if ('caption' in beat && beat.at <= t) caption = beat.caption;
+  return caption;
+}
+
+/** The music at time t. */
+export function musicAt(story: Story, t: number): TrackId {
+  let music = story.music;
+  for (const beat of story.beats) if ('music' in beat && beat.at <= t) music = beat.music;
+  return music;
+}
