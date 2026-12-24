@@ -1,6 +1,10 @@
-/** Draws every texture in code, then starts the level. No image or audio files. */
+/** Draws every texture in code, then opens the title screen. No image or audio files. */
 import Phaser from 'phaser';
 import { CONFIG } from '../../config';
+import { ensureCharacterTextures } from '../art/characters';
+import { paintDefaultHeroTextures } from '../art/heroArt';
+import { paintPropTextures } from '../art/propArt';
+import { start } from '../flow';
 
 const INK = 0x1d2433;
 
@@ -11,12 +15,12 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     this.drawBackground();
-    this.drawHero();
+    paintDefaultHeroTextures(this);
     this.drawTerrain();
     this.drawObjects();
-    this.drawHudIcons();
-    this.scene.start('Level');
-    this.scene.launch('Hud');
+    paintPropTextures(this);
+    ensureCharacterTextures(this);
+    start(this);
   }
 
   private paint(key: string, width: number, height: number, draw: (g: Phaser.GameObjects.Graphics) => void): void {
@@ -62,27 +66,6 @@ export class BootScene extends Phaser.Scene {
     });
   }
 
-  private drawHero(): void {
-    this.paint('hero-leg', 12, 14, (g) => {
-      g.fillStyle(0x3652a8).fillRoundedRect(1, 0, 10, 13, 4);
-      g.lineStyle(2, INK).strokeRoundedRect(1, 0, 10, 13, 4);
-    });
-    this.paint('hero-upper', 36, 38, (g) => {
-      // body
-      g.fillStyle(0xff7a2f).fillRoundedRect(5, 20, 26, 17, 7);
-      g.lineStyle(2, INK).strokeRoundedRect(5, 20, 26, 17, 7);
-      // head
-      g.fillStyle(0xc98a5a).fillCircle(18, 14, 12);
-      g.lineStyle(2, INK).strokeCircle(18, 14, 12);
-      // hair and headband
-      g.fillStyle(0x3b2416).slice(18, 13, 12, Math.PI, 0, false).fillPath();
-      g.fillStyle(0x17b3a3).fillRect(6, 10, 24, 4);
-      // face, looking right
-      g.fillStyle(INK).fillCircle(20, 17, 2).fillCircle(27, 17, 2);
-      g.lineStyle(2, INK).beginPath().arc(23, 20, 3, 0.2, Math.PI - 0.2).strokePath();
-    });
-  }
-
   private drawTerrain(): void {
     this.paint('dirt', 64, 64, (g) => {
       g.fillStyle(0xa9713f).fillRect(0, 0, 64, 64);
@@ -108,39 +91,10 @@ export class BootScene extends Phaser.Scene {
   }
 
   private drawObjects(): void {
-    const r = CONFIG.effects.coinRadius;
-    this.paint('coin', r * 2 + 4, r * 2 + 4, (g) => {
-      const c = r + 2;
-      g.fillStyle(0xffd23f).fillCircle(c, c, r);
-      g.lineStyle(2, INK).strokeCircle(c, c, r);
-      g.lineStyle(2, 0xc98a00).strokeCircle(c, c, r - 4);
-      g.fillStyle(0xfff3b0).fillCircle(c - 3, c - 4, 2);
-    });
     this.paint('spikes', 24, 20, (g) => {
       g.fillStyle(0xe8edf5).fillTriangle(1, 19, 12, 1, 23, 19);
       g.lineStyle(2, INK).strokeTriangle(1, 19, 12, 1, 23, 19);
       g.fillStyle(0xe5484d).fillTriangle(9, 6, 12, 1, 15, 6);
-    });
-    // Helper: a round purple blob with a tiny hat.
-    const hw = CONFIG.helper.width;
-    const hh = CONFIG.helper.height;
-    this.paint('helper', hw + 4, hh + 14, (g) => {
-      g.fillStyle(0x9b5de5).fillEllipse(hw / 2 + 2, 13 + hh / 2, hw, hh);
-      g.lineStyle(2, INK).strokeEllipse(hw / 2 + 2, 13 + hh / 2, hw, hh);
-      g.fillStyle(0xffffff).fillCircle(18, 25, 6).fillCircle(30, 25, 6);
-      g.fillStyle(INK).fillCircle(20, 26, 3).fillCircle(32, 26, 3);
-      g.lineStyle(2, INK).lineBetween(17, 37, 29, 37);
-      g.fillStyle(0xe5484d).fillRect(14, 4, 12, 9);
-      g.lineStyle(2, INK).strokeRect(14, 4, 12, 9).lineBetween(9, 13, 31, 13);
-    });
-    this.paint('dust', 12, 12, (g) => g.fillStyle(0xf4ead5).fillCircle(6, 6, 6));
-    this.paint('spark', 10, 10, (g) => g.fillStyle(0xfff3b0).fillCircle(5, 5, 5));
-  }
-
-  private drawHudIcons(): void {
-    this.paint('heart', 30, 28, (g) => {
-      g.fillStyle(INK).fillCircle(9, 9, 9).fillCircle(21, 9, 9).fillTriangle(1, 13, 29, 13, 15, 28);
-      g.fillStyle(0xff4d6d).fillCircle(9, 9, 6.5).fillCircle(21, 9, 6.5).fillTriangle(3, 12, 27, 12, 15, 25);
     });
   }
 }

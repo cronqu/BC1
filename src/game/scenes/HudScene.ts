@@ -1,9 +1,11 @@
 /** Score, lives, pause, messages, touch buttons and the portrait notice. */
 import Phaser from 'phaser';
 import { CONFIG } from '../../config';
+import { STYLE } from '../art/style';
+import { go, SCENE } from '../flow';
 import { input, touchSource } from '../input';
 import type { Button } from '../input/InputState';
-import { session } from '../session';
+import { session, type SavedInfo } from '../session';
 import { EVENTS, FONT, ui, type HintId } from '../shared';
 
 const INK = 0x1d2433;
@@ -13,6 +15,24 @@ const HINTS: Record<HintId, { keys: string; touch: string }> = {
   jump: { keys: 'Space to jump. Hold for a higher jump', touch: 'Tap the jump button. Hold for higher' },
   climb: { keys: 'Up and Down (or W and S) to climb', touch: 'Use the up and down buttons to climb' },
   interact: { keys: 'Press E to use the lever', touch: 'Tap the hand button to use the lever' },
+  stash: { keys: 'Press E to open the stash', touch: 'Tap the hand button to open the stash' },
+  ice: { keys: 'Ice is slippery. Let go early to stop', touch: 'Ice is slippery. Let go early to stop' },
+  crumble: { keys: 'That bridge cracks. Keep moving!', touch: 'That bridge cracks. Keep moving!' },
+};
+
+/** Saves can happen before the HUD is running (entering a world), so note them as they come. */
+let unseenSave: SavedInfo | null = null;
+let failureShown = false;
+session.onSaved((info) => {
+  if (info.kind !== 'auto' || !info.ok) unseenSave = info;
+});
+
+const CANNOT_SAVE = 'Progress cannot be saved in this browser';
+
+const agoText = (ms: number): string => {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return 'less than a minute ago';
+  return minutes === 1 ? '1 minute ago' : `${minutes} minutes ago`;
 };
 
 interface TouchButton {
@@ -44,15 +64,49 @@ export class HudScene extends Phaser.Scene {
   private targetShown = false;
   private notice!: HTMLDivElement;
   private portrait = false;
+  private note: Message | null = null;
+  private banner: Message | null = null;
+  private seenLevel = 0;
+  private reminderMs = 0;
+  private menuIndex = 0;
+  private menuFaces: ((selected: boolean) => void)[] = [];
+  private menuStatus: Phaser.GameObjects.Text | null = null;
 
   constructor() {
     super('Hud');
   }
 
+  /** The pause menu, for the development test hooks. */
+  get menu(): { index: number; status: string } {
+    return { index: this.menuIndex, status: this.menuStatus?.text ?? '' };
+  }
+
+  /** Text of the small notes and banner showing now, for the development test hooks. */
+  get messages(): { note: string; banner: string; toast: string; hint: string } {
+    const text = (m: Message | null): string =>
+      (m?.box.list.find((o) => o instanceof Phaser.GameObjects.Text) as Phaser.GameObjects.Text | undefined)?.text ?? '';
+    return { note: text(this.note), banner: text(this.banner), toast: text(this.toast), hint: text(this.hint) };
+  }
+
   create(): void {
+    // The scene object is reused after leaving for a menu, so start from a clean slate.
+    this.hint = this.toast = this.note = this.banner = null;
+    this.overlay = null;
+    this.menuStatus = null;
+    this.menuFaces = [];
+    this.hintQueue = [];
+    this.targetShown = false;
+    this.portrait = false;
+    this.seenLevel = 0;
+    this.reminderMs = 0;
+    ui.paused = false;
+
     this.isTouch = navigator.maxTouchPoints > 0;
-    window.addEventListener('touchstart', () => this.enableTouch(), { once: true, passive: true });
-    this.input.addPointer(CONFIG.touch.pointers);
+    const onTouch = (): void => this.enableTouch();
+    window.addEventListener('touchstart', onTouch, { once: true, passive: true });
+    // Only add the extra fingers once: the input manager outlives the scene.
+    const extra = CONFIG.touch.pointers + 1 - (this.input.manager.pointers.length - 1);
+    if (extra > 0) this.input.addPointer(extra);
 
     const panel = this.add.graphics();
     panel.fillStyle(0xffffff, 0.92).fillRoundedRect(14, 12, 286, 46, 23);
@@ -64,7 +118,6 @@ export class HudScene extends Phaser.Scene {
     this.lives = this.add.text(240, 35, '', style).setOrigin(0, 0.5);
     this.refresh();
     const stop = session.onChange(() => this.refresh());
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, stop);
 
     this.buildButtons();
     this.buildNotice();
@@ -73,42 +126,101 @@ export class HudScene extends Phaser.Scene {
     events.on(EVENTS.hint, this.queueHint, this);
     events.on(EVENTS.toast, this.showToast, this);
     events.on(EVENTS.outOfLives, this.showOutOfLives, this);
-    events.on(EVENTS.levelStart, this.onLevelStart, this);
 
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (p: Phaser.Input.Pointer) => {
-      if (!p.wasTouch || ui.paused) return;
+      if (ui.paused) return;
       const b = this.buttonAt(p.x, p.y);
-      if (b) touchSource.press(b.name);
+      if (!b) return;
+      if (p.wasTouch) touchSource.press(b.name);
+      else if (b.name === 'pause' && !ui.outOfLives) this.setPaused(true);
     });
-    document.addEventListener('visibilitychange', () => {
+    const onHidden = (): void => {
       if (document.hidden && !ui.paused && !this.portrait) this.setPaused(true);
+    };
+    const onKey = (e: KeyboardEvent): void => this.menuKey(e);
+    const onResize = (): void => this.checkOrientation();
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      stop();
+      events.off(EVENTS.hint, this.queueHint, this);
+      events.off(EVENTS.toast, this.showToast, this);
+      events.off(EVENTS.outOfLives, this.showOutOfLives, this);
+      this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
+      window.removeEventListener('touchstart', onTouch);
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
+      this.notice.remove();
+      touchSource.clear();
+      ui.paused = false;
     });
     this.layout();
   }
 
   update(_time: number, delta: number): void {
-    if (input.pausePressed() && !this.portrait && !ui.outOfLives) this.setPaused(!ui.paused);
+    if (input.pausePressed() && !this.portrait && !ui.outOfLives && (ui.paused || !ui.frozen)) this.setPaused(!ui.paused);
+    if (this.seenLevel !== ui.levelSerial) this.onLevelStart();
     this.updateButtons();
     if (ui.paused || this.portrait) return;
 
-    for (const message of [this.hint, this.toast]) if (message) message.msLeft -= delta;
-    // The lever hint goes away as soon as there is nothing left to use.
-    if (this.hint?.id === 'interact' && !ui.canInteract) this.hint.msLeft = 0;
-    for (const message of [this.hint, this.toast]) if (message) this.fadeOverPlayer(message.box);
-    if (this.hint && this.hint.msLeft <= 0) {
-      this.hint.box.destroy();
-      this.hint = null;
-    }
-    if (this.toast && this.toast.msLeft <= 0) {
-      this.toast.box.destroy();
-      this.toast = null;
+    this.updateSaveNotes(delta);
+    const shown = [this.hint, this.toast, this.note, this.banner];
+    for (const message of shown) if (message) message.msLeft -= delta;
+    // The lever and stash hints go away as soon as there is nothing left to use.
+    if ((this.hint?.id === 'interact' || this.hint?.id === 'stash') && !ui.canInteract) this.hint.msLeft = 0;
+    for (const message of shown) if (message) this.fadeOverPlayer(message.box);
+    for (const key of ['hint', 'toast', 'note', 'banner'] as const) {
+      if (this[key] && this[key]!.msLeft <= 0) {
+        this[key]!.box.destroy();
+        this[key] = null;
+      }
     }
     const next = !this.hint ? this.hintQueue.shift() : undefined;
     if (next) {
       const text = HINTS[next][this.isTouch ? 'touch' : 'keys'];
       this.hint = { box: this.pill(text, CONFIG.hud.hintY, 0xffffff), msLeft: CONFIG.hud.hintMs, id: next };
     }
+  }
+
+  private updateSaveNotes(delta: number): void {
+    if (unseenSave) {
+      const info = unseenSave;
+      unseenSave = null;
+      if (info.ok) this.showNote('Progress saved');
+      else this.warnCannotSave();
+    }
+    this.reminderMs += delta;
+    if (this.reminderMs >= CONFIG.save.reminderMs) {
+      this.reminderMs = 0;
+      if (session.slot !== null && session.lastSavedAt !== null) {
+        this.showNote(`Last saved ${agoText(Date.now() - session.lastSavedAt)}`);
+      }
+    }
+  }
+
+  private warnCannotSave(): void {
+    if (failureShown) return;
+    failureShown = true;
+    this.showNote(CANNOT_SAVE);
+  }
+
+  /** A small message in the top right corner, under the pause button. */
+  private showNote(text: string): void {
+    this.note?.box.destroy();
+    const box = this.pill(text, 0, 0xffffff, '17px');
+    this.note = { box, msLeft: CONFIG.hud.noteMs };
+    this.placeNote();
+  }
+
+  private placeNote(): void {
+    if (!this.note) return;
+    const pause = this.buttons.find((b) => b.name === 'pause')!;
+    const bounds = this.note.box.getBounds();
+    this.note.box.setPosition(this.scale.width - 14 - bounds.width / 2, pause.y + pause.r + 12 + bounds.height / 2);
   }
 
   private fadeOverPlayer(box: Phaser.GameObjects.Container): void {
@@ -123,7 +235,8 @@ export class HudScene extends Phaser.Scene {
     const s = session.state;
     this.score.setText(`${s.score} / ${CONFIG.points.worldTarget}`);
     this.lives.setText(`${s.lives}`);
-    if (!this.targetShown && session.reachedTarget()) {
+    // Worlds announce the target with their own alert.
+    if (!this.targetShown && ui.levelKind !== 'world' && session.reachedTarget()) {
       this.targetShown = true;
       this.showToast(`${CONFIG.points.worldTarget} points! Target reached.`);
     }
@@ -133,7 +246,7 @@ export class HudScene extends Phaser.Scene {
     if (this.seenHints.has(id)) return;
     this.seenHints.add(id);
     // A hint about something within reach right now jumps the queue and replaces the old one.
-    if (id === 'climb' || id === 'interact') {
+    if (id !== 'move' && id !== 'jump') {
       this.hintQueue.unshift(id);
       if (this.hint) this.hint.msLeft = 0;
     } else {
@@ -148,9 +261,9 @@ export class HudScene extends Phaser.Scene {
     this.toast = { box: this.pill(text, CONFIG.hud.toastY, 0xffe27a), msLeft: CONFIG.hud.toastMs };
   }
 
-  private pill(text: string, y: number, colour: number): Phaser.GameObjects.Container {
+  private pill(text: string, y: number, colour: number, fontSize = '21px'): Phaser.GameObjects.Container {
     const label = this.add
-      .text(0, 0, text, { fontFamily: FONT, fontSize: '21px', fontStyle: 'bold', color: '#1d2433' })
+      .text(0, 0, text, { fontFamily: FONT, fontSize, fontStyle: 'bold', color: '#1d2433' })
       .setOrigin(0.5);
     const w = label.width + 34;
     const h = label.height + 12;
@@ -161,24 +274,41 @@ export class HudScene extends Phaser.Scene {
   }
 
   private onLevelStart(): void {
+    this.seenLevel = ui.levelSerial;
     this.overlay?.destroy();
     this.overlay = null;
     touchSource.clearEdges();
+    this.refresh();
+    this.hintQueue = [];
+    this.hint?.box.destroy();
+    this.toast?.box.destroy();
+    this.banner?.box.destroy();
+    this.hint = this.toast = this.banner = null;
+    if (ui.levelTitle) {
+      const box = this.pill(ui.levelTitle, CONFIG.hud.bannerY, STYLE.uiPanel, '34px');
+      this.banner = { box, msLeft: CONFIG.hud.bannerMs };
+    }
+    if (session.slot !== null && !session.storageAvailable()) this.warnCannotSave();
   }
 
   private showOutOfLives(): void {
+    for (const message of [this.hint, this.toast, this.banner]) if (message) message.msLeft = 0;
+    this.hintQueue = [];
+    this.banner?.box.destroy();
+    this.banner = null;
     this.overlay?.destroy();
-    this.overlay = this.makeOverlay('Out of lives', 'Starting the yard again...');
+    const place = ui.levelKind === 'practice' ? 'yard' : 'world';
+    this.overlay = this.makeOverlay('Out of lives', `Starting the ${place} again...`);
   }
 
   private makeOverlay(title: string, subtitle: string): Phaser.GameObjects.Container {
     const { width, height } = this.scale;
     const shade = this.add.rectangle(0, 0, width, height, 0x0c1524, 0.72).setOrigin(0).setInteractive();
     const head = this.add
-      .text(width / 2, height / 2 - 70, title, { fontFamily: FONT, fontSize: '54px', fontStyle: 'bold', color: '#ffffff' })
+      .text(width / 2, height / 2 - 130, title, { fontFamily: FONT, fontSize: '54px', fontStyle: 'bold', color: '#ffffff' })
       .setOrigin(0.5);
     const sub = this.add
-      .text(width / 2, height / 2 - 14, subtitle, { fontFamily: FONT, fontSize: '22px', color: '#d8e2f2' })
+      .text(width / 2, height / 2 - 74, subtitle, { fontFamily: FONT, fontSize: '22px', color: '#d8e2f2' })
       .setOrigin(0.5);
     return this.add.container(0, 0, [shade, head, sub]).setDepth(30);
   }
@@ -188,35 +318,81 @@ export class HudScene extends Phaser.Scene {
     ui.paused = paused;
     this.overlay?.destroy();
     this.overlay = null;
+    this.menuStatus = null;
     if (paused) {
-      this.scene.pause('Level');
+      this.scene.pause(SCENE.level);
+      this.menuIndex = 0;
       this.overlay = this.makePauseMenu();
     } else {
-      if (!this.portrait) this.scene.resume('Level');
+      if (!this.portrait) this.scene.resume(SCENE.level);
       input.clearEdges();
-      this.hint?.box.setVisible(true);
-      this.toast?.box.setVisible(true);
+    }
+    for (const message of [this.hint, this.toast, this.note, this.banner]) message?.box.setVisible(!paused);
+  }
+
+  private menuItems(): { label: string; run: () => void }[] {
+    return [
+      { label: 'Resume', run: () => this.setPaused(false) },
+      { label: 'Save now', run: () => this.saveNow() },
+      { label: 'Quit to title', run: () => this.quit() },
+    ];
+  }
+
+  private saveNow(): void {
+    let text = 'This game is not being saved.';
+    if (session.slot !== null) text = session.save('manual') ? 'Progress saved.' : `${CANNOT_SAVE}.`;
+    unseenSave = null; // the menu has already said it
+    this.menuStatus?.setText(text);
+  }
+
+  private quit(): void {
+    session.leaveGame();
+    unseenSave = null;
+    this.scene.stop(SCENE.level);
+    go(this, { scene: SCENE.title });
+  }
+
+  private menuKey(e: KeyboardEvent): void {
+    if (!ui.paused || this.portrait) return;
+    const items = this.menuItems();
+    const step = e.code === 'ArrowUp' || e.code === 'KeyW' ? -1 : e.code === 'ArrowDown' || e.code === 'KeyS' ? 1 : 0;
+    if (step !== 0) {
+      this.menuIndex = (this.menuIndex + step + items.length) % items.length;
+      this.menuFaces.forEach((face, i) => face(i === this.menuIndex));
+    } else if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') && !e.repeat) {
+      e.preventDefault();
+      items[this.menuIndex].run();
     }
   }
 
   private makePauseMenu(): Phaser.GameObjects.Container {
     const menu = this.makeOverlay('Paused', 'Take a breather.');
     const { width, height } = this.scale;
-    const button = this.add.graphics();
-    button.fillStyle(0x45b649).fillRoundedRect(width / 2 - 120, height / 2 + 24, 240, 68, 18);
-    button.lineStyle(3, 0xffffff).strokeRoundedRect(width / 2 - 120, height / 2 + 24, 240, 68, 18);
-    const label = this.add
-      .text(width / 2, height / 2 + 58, 'Resume', { fontFamily: FONT, fontSize: '30px', fontStyle: 'bold', color: '#ffffff' })
+    this.menuFaces = this.menuItems().map((item, i) => {
+      const y = height / 2 - 6 + i * 66;
+      const face = this.add.graphics();
+      const label = this.add
+        .text(width / 2, y, item.label, { fontFamily: FONT, fontSize: '28px', fontStyle: 'bold', color: '#ffffff' })
+        .setOrigin(0.5);
+      const hit = this.add.zone(width / 2, y, 260, 58).setInteractive({ useHandCursor: true });
+      hit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => item.run());
+      hit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => {
+        this.menuIndex = i;
+        this.menuFaces.forEach((draw, j) => draw(j === i));
+      });
+      menu.add([face, label, hit]);
+      const draw = (selected: boolean): void => {
+        face.clear();
+        face.fillStyle(selected ? 0x45b649 : 0x3b465c).fillRoundedRect(width / 2 - 130, y - 29, 260, 58, 16);
+        face.lineStyle(selected ? 4 : 2, 0xffffff, selected ? 1 : 0.5).strokeRoundedRect(width / 2 - 130, y - 29, 260, 58, 16);
+      };
+      draw(i === this.menuIndex);
+      return draw;
+    });
+    this.menuStatus = this.add
+      .text(width / 2, height / 2 + 190, '', { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#ffe27a' })
       .setOrigin(0.5);
-    const hit = this.add.zone(width / 2, height / 2 + 58, 240, 68).setInteractive({ useHandCursor: true });
-    hit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => this.setPaused(false));
-    button.fillStyle(0x3b465c).fillRoundedRect(width / 2 - 170, height / 2 + 108, 340, 44, 14);
-    const later = this.add
-      .text(width / 2, height / 2 + 130, 'Save now, coming in phase 2', { fontFamily: FONT, fontSize: '19px', color: '#c3ccdc' })
-      .setOrigin(0.5);
-    menu.add([button, label, hit, later]);
-    this.hint?.box.setVisible(false);
-    this.toast?.box.setVisible(false);
+    menu.add(this.menuStatus);
     return menu;
   }
 
@@ -281,13 +457,17 @@ export class HudScene extends Phaser.Scene {
       action: [right - step, bottom],
       pause: [right, T.margin + r],
     };
+    // Mouse players get a small pause button.
+    const small = CONFIG.hud.desktopPauseSize / 2;
+    if (!this.isTouch) spots.pause = [width - 14 - small, 14 + small];
     for (const b of this.buttons) {
       [b.x, b.y] = spots[b.name];
-      b.r = r;
+      b.r = !this.isTouch && b.name === 'pause' ? small : r;
       b.view.setPosition(b.x, b.y);
       this.drawButton(b);
     }
-    for (const message of [this.hint, this.toast]) message?.box.setX(width / 2);
+    for (const message of [this.hint, this.toast, this.banner]) message?.box.setX(width / 2);
+    this.placeNote();
     if (this.overlay) {
       this.overlay.destroy();
       this.overlay = ui.paused ? this.makePauseMenu() : null;
@@ -302,7 +482,7 @@ export class HudScene extends Phaser.Scene {
 
   private updateButtons(): void {
     for (const b of this.buttons) {
-      let visible = this.isTouch && !ui.paused && !ui.outOfLives;
+      let visible = (this.isTouch || b.name === 'pause') && !ui.paused && !ui.outOfLives && !ui.frozen;
       if (b.name === 'up' || b.name === 'down') visible &&= ui.nearLadder;
       if (b.name === 'action') visible &&= ui.canInteract;
       b.view.setVisible(visible);
@@ -336,10 +516,9 @@ export class HudScene extends Phaser.Scene {
     div.innerHTML =
       '<div style="width:56px;height:96px;border:6px solid #ffd23f;border-radius:12px;transform:rotate(90deg);margin:8px 0 20px"></div>' +
       '<div style="font-size:28px;font-weight:bold">Turn your phone sideways</div>' +
-      '<div style="font-size:18px">The yard is waiting for you.</div>';
+      '<div style="font-size:18px">The chase is waiting for you.</div>';
     document.body.appendChild(div);
     this.notice = div;
-    window.addEventListener('resize', () => this.checkOrientation());
   }
 
   private checkOrientation(): void {
@@ -349,9 +528,9 @@ export class HudScene extends Phaser.Scene {
     this.portrait = portrait;
     if (portrait) {
       touchSource.clear();
-      this.scene.pause('Level');
+      this.scene.pause(SCENE.level);
     } else if (!ui.paused) {
-      this.scene.resume('Level');
+      this.scene.resume(SCENE.level);
       input.clearEdges();
     }
   }

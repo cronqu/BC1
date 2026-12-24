@@ -1,4 +1,4 @@
-/* Browser playtest of the practice yard. Usage: npm run playtest -- [base URL] */
+/* Browser playtest of the practice yard and the test world. Usage: npm run playtest -- [base URL] */
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -13,12 +13,12 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
 };
 
-async function open(browser, label, options) {
+async function open(browser, label, options, query = '?level=practice') {
   const context = await browser.newContext({ deviceScaleFactor: 1, ...options });
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`${label}: ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
-  await page.goto(BASE);
+  await page.goto(`${BASE}/${query}`);
   await page.waitForFunction(() => window.__coinChase && window.__coinChase.getState());
   await page.waitForTimeout(600);
   return { context, page };
@@ -57,7 +57,7 @@ async function desktop(browser) {
   check('level has at least 120 coins', level.coins.length >= 120, `${level.coins.length}`);
   check(
     'no touch buttons on desktop',
-    level.buttons.every((b) => !b.visible),
+    level.buttons.every((b) => !b.visible || b.name === 'pause'),
   );
   await shot('desktop-01-start');
 
@@ -331,7 +331,7 @@ async function phone(browser) {
   const data = await info();
   const box = await page.locator('canvas').boundingBox();
   const k = box.width / data.view.width;
-  await page.touchscreen.tap(box.x + box.width / 2, box.y + (data.view.height / 2 + 58) * k);
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + (data.view.height / 2 - 6) * k);
   await page.waitForTimeout(300);
   check('tapping Resume resumes', !(await state()).paused);
 
@@ -357,6 +357,354 @@ async function portrait(browser) {
   await context.close();
 }
 
+// ----- Test world: every new element, close together -----
+
+const SIZES = [
+  { tag: 'desktop', options: { viewport: { width: 1280, height: 720 } } },
+  { tag: 'phone', options: { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true } },
+];
+
+async function world(browser, { tag, options }) {
+  const { context, page } = await open(browser, `world-${tag}`, options, '?level=test:world');
+  const { state, info, shot, teleport, until, hold } = helpers(page);
+  const touch = tag === 'phone';
+  const cdp = touch ? await context.newCDPSession(page) : null;
+  const ok = (name, pass, detail) => check(`[${tag}] ${name}`, pass, detail);
+  const picture = (name) => shot(`engine-${tag}-${name}`);
+  const hook = (fn, arg) => page.evaluate(fn, arg);
+  const elements = () => hook(() => window.__coinChase.elements());
+  const messages = () => hook(() => window.__coinChase.messages());
+  const session = () => hook(() => window.__coinChase.session());
+  const restart = async () => {
+    await hook(() => window.__coinChase.startLevel('test:world'));
+    await page.waitForTimeout(700);
+  };
+  const setScore = (n) => hook((v) => window.__coinChase.setScore(v), n);
+
+  /** Controls that work the same from keyboard or touch. */
+  const keys = { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown', jump: 'Space', action: 'KeyE' };
+  const down = new Map();
+  const buttonPoint = async (name) => {
+    const data = await info();
+    const box = await page.locator('canvas').boundingBox();
+    const k = box.width / data.view.width;
+    const b = data.buttons.find((q) => q.name === name);
+    return { x: box.x + b.x * k, y: box.y + b.y * k, visible: b.visible };
+  };
+  let finger = 1;
+  const press = async (name) => {
+    if (!touch) return page.keyboard.down(keys[name]);
+    const p = await buttonPoint(name);
+    down.set(name, { x: p.x, y: p.y, id: finger++ });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [...down.values()] });
+  };
+  const release = async (name) => {
+    if (!touch) return page.keyboard.up(keys[name]);
+    down.delete(name);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [...down.values()] });
+  };
+  const tapPause = async () => {
+    if (!touch) return page.keyboard.press('Escape');
+    const p = await buttonPoint('pause');
+    await page.touchscreen.tap(p.x, p.y);
+  };
+
+  await restart();
+  const first = await state();
+  ok('the test world loads', first.levelId === 'test:world' && first.kind === 'world');
+  ok('the world name shows on entering', (await messages()).banner === 'Frostfern Heights', (await messages()).banner);
+  const total = (await info()).coins.length;
+  await picture('01-start');
+
+  // Sliding: run at full speed, let go, measure how far it takes to stop.
+  const slide = async (x, runMs) => {
+    await teleport(x, 420, 500);
+    await press('right');
+    await page.waitForTimeout(runMs);
+    await release('right');
+    const at = await state();
+    await until((s) => Math.abs(s.vx) < 1, 4000);
+    const stop = await state();
+    return { distance: stop.x - at.x, surface: at.surface, stopped: stop.onGround && Math.abs(stop.vx) < 1, x: stop.x };
+  };
+  const snow = await slide(50, 450);
+  const ice = await slide(420, 800);
+  ok('ice is detected underfoot', ice.surface === 'ice' && snow.surface === 'normal', `${snow.surface}, ${ice.surface}`);
+  ok(
+    'the slide on ice is much longer, and the player still stops',
+    ice.stopped && ice.distance > snow.distance * 2.5 && ice.distance < 160,
+    `snow ${snow.distance.toFixed(0)}, ice ${ice.distance.toFixed(0)} px`,
+  );
+  await picture('02-ice');
+
+  // Crumbling bridge.
+  const bridge = async () => (await elements()).crumbling[0];
+  await teleport(870, 420, 400);
+  await teleport(972, 420, 150);
+  const cracking = await bridge();
+  await picture('03-bridge-cracking');
+  ok('the bridge cracks when stood on', cracking.state === 'cracking' && (await state()).onGround, cracking.state);
+  const safeThere = (await state()).safe.x;
+  ok('the bridge never counts as safe ground', safeThere < 920, `safe x ${safeThere.toFixed(0)}`);
+  await teleport(700, 420, 900);
+  const broke = (await bridge()).state;
+  await picture('04-bridge-broken');
+  ok('the bridge breaks', broke === 'broken', broke);
+  await page.waitForTimeout(2600);
+  ok('the bridge comes back', (await bridge()).state === 'whole');
+  const lives = (await state()).lives;
+  await teleport(972, 420, 100);
+  await until((s) => s.lives < lives, 3000);
+  ok('staying on the bridge drops the player', (await state()).lives === lives - 1);
+  await page.waitForTimeout(900);
+
+  // Traps: harmless while resting and warning, hurts only when on.
+  for (const [index, label] of [[0, 'icicle'], [1, 'snow burst']]) {
+    await hook(() => window.__coinChase.setLives(8));
+    await teleport(1140, 420, 2300); // let protection run out
+    const phase = async () => (await elements()).traps[index];
+    const waitFor = async (wanted) => {
+      for (let i = 0; i < 600; i++) {
+        if ((await phase()).phase === wanted) return true;
+        await page.waitForTimeout(16);
+      }
+      return false;
+    };
+    await waitFor('on');
+    await waitFor('idle');
+    const trap = await phase();
+    const before = (await state()).lives;
+    await teleport(trap.x, 420, 0);
+    await waitFor('warn');
+    await page.waitForTimeout(250);
+    const safeInWarning = (await state()).lives === before;
+    await picture(`05-${index ? 'burst' : 'icicle'}-warning`);
+    await waitFor('on');
+    await page.waitForTimeout(150);
+    await picture(`06-${index ? 'burst' : 'icicle'}-on`);
+    await until((s) => s.lives < before, 1500);
+    ok(`the ${label} hurts only when on`, safeInWarning && (await state()).lives === before - 1);
+    await page.waitForTimeout(900);
+    ok(`no return beside the ${label}`, Math.abs((await state()).x - trap.x) > 60, `x ${(await state()).x.toFixed(0)}`);
+  }
+  await hook(() => window.__coinChase.setLives(8));
+
+  // Riding platforms: the player keeps the same place on them.
+  const ride = async (id, ms, name) => {
+    await teleport(1140, 420, 200);
+    const platform = async () => (await elements()).movers.find((m) => m.id === id);
+    const p = await platform();
+    await teleport(p.x + p.w / 2, p.y - 2, 200);
+    // One round trip, so both readings come from the same frame.
+    const read = () =>
+      hook((key) => {
+        const api = window.__coinChase;
+        return [api.getState(), api.elements().movers.find((m) => m.id === key)];
+      }, id);
+    const [s0, p0] = await read();
+    const a = { s: s0, p: p0 };
+    let worst = 0;
+    let far = 0;
+    let riding = true;
+    let taken = false;
+    for (let t = 0; t < ms; t += 100) {
+      await page.waitForTimeout(100);
+      const [s, q] = await read();
+      riding &&= s.riding === id && s.onGround;
+      worst = Math.max(worst, Math.abs(s.x - q.x - (a.s.x - a.p.x)), Math.abs(s.y - q.y));
+      far = Math.max(far, Math.abs(q.x - a.p.x) + Math.abs(q.y - a.p.y));
+      if (!taken && t >= ms / 2) {
+        taken = true;
+        await picture(name);
+      }
+    }
+    ok(`the player rides ${id} without sliding off`, riding && far > 60 && worst < 4, `moved ${far.toFixed(0)}, drift ${worst.toFixed(1)}`);
+  };
+  await ride('ferry', 3200, '07-ferry');
+  await ride('lift', 3600, '08-lift');
+  await ride('swing1', 3600, '09-swing');
+  ok('moving platforms never count as safe ground', !((await state()).safe.x > 1660 && (await state()).safe.x < 1940));
+  // Jumping off a platform still works.
+  const perch = await state();
+  await press('jump');
+  const off = await until((s) => !s.onGround && s.y < perch.y - 40, 1500);
+  await release('jump');
+  ok('jumping from a platform works', off);
+
+  // Rope.
+  await hook(() => window.__coinChase.setLives(8));
+  await teleport(2460, 420, 700);
+  await press('up');
+  const hung = await until((s) => s.onLadder && Math.abs(s.y - 210) < 2, 4000);
+  await page.waitForTimeout(300);
+  ok('the rope can be climbed and held at the top', hung && (await state()).onLadder);
+  await picture('10-rope');
+  await release('up');
+  // Jump and direction together, as a player would press them.
+  if (touch) {
+    const [r, j] = [await buttonPoint('right'), await buttonPoint('jump')];
+    down.set('right', { x: r.x, y: r.y, id: finger++ });
+    down.set('jump', { x: j.x, y: j.y, id: finger++ });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [...down.values()] });
+  } else {
+    await page.keyboard.down('Space');
+    await page.keyboard.down('ArrowRight');
+  }
+  await page.waitForTimeout(60);
+  await release('jump'); // a short hop, so as not to fly past the ledge
+  await until((s) => s.x > 2510, 1500);
+  await release('right');
+  const ledge = await until((s) => s.onGround && s.y === 240, 3000);
+  ok('a jump from the rope reaches the ledge', ledge);
+  await picture('11-ledge');
+
+  // The stash, in a fresh game so earlier coin collecting does not matter.
+  await hook(() => window.__coinChase.newGame('test:world'));
+  await page.waitForTimeout(700);
+  await hook(() => window.__coinChase.useSlot(0));
+  await teleport(2810, 420, 600);
+  await setScore(0);
+  await teleport(2870, 420, 900);
+  await picture('12-house');
+  const before = (await state()).score;
+  await press('action');
+  await release('action');
+  await page.waitForTimeout(250);
+  await picture('13-stash');
+  const after = (await state()).score;
+  ok('the stash gives exactly 50', after - before === 50 && (await state()).stashTaken, `${before} to ${after}`);
+  ok('a save note shows after the stash', (await messages()).note === 'Progress saved', (await messages()).note);
+  await press('action').catch(() => {}); // the hand button is gone once the chest is open
+  await release('action').catch(() => {});
+  await page.waitForTimeout(400);
+  ok('the stash pays only once', (await state()).score === after);
+
+  // Coins and the stash are remembered across a restart of the scene.
+  await setScore(10);
+  await hook(() => window.__coinChase.collectCoin('t0'));
+  await teleport(3300, 420, 700);
+  const kept = await state();
+  await restart();
+  const again = await state();
+  ok(
+    'collected coins stay collected after a restart',
+    again.coinsLeft === kept.coinsLeft && again.coinsLeft < total && again.stashTaken,
+    `${kept.coinsLeft} then ${again.coinsLeft} of ${total}`,
+  );
+  ok('loading returns the player to safe ground', Math.abs(again.x - kept.safe.x) < 3, `x ${again.x.toFixed(0)}`);
+  await picture('14-restarted');
+
+  // Coins come back only when too few are left, and never in view.
+  await teleport(1450, 420, 900);
+  const early = await hook(() => {
+    const api = window.__coinChase;
+    // Leave 105 coins' worth, with the score at 0: enough to reach 100.
+    const ids = api.elements().coins.map((c) => c.id);
+    for (const id of ids.slice(0, ids.length - 106)) api.collectCoin(id);
+    api.setScore(0);
+    api.collectCoin(api.elements().coins[0].id);
+    return { left: api.elements().coins.length, waiting: api.elements().waiting.length };
+  });
+  ok('coins stay gone while enough remain', early.left === 105 && early.waiting === 0, `${early.left} left`);
+  await page.waitForTimeout(100);
+  const low = await hook(() => {
+    const api = window.__coinChase;
+    for (const c of api.elements().coins.slice(0, 60)) api.collectCoin(c.id);
+    api.setScore(0);
+    const inView = (e) => e.coins.filter((c) => c.x > e.camera.x && c.x < e.camera.x + e.camera.width).map((c) => c.id);
+    const seenBefore = inView(api.elements());
+    api.collectCoin(api.elements().coins.at(-1).id);
+    const e = api.elements();
+    const appeared = inView(e).filter((id) => !seenBefore.includes(id));
+    return { present: e.coins.length, waiting: e.waiting.length, appeared: appeared.length };
+  });
+  ok(
+    'coins come back when too few are left, but not in view',
+    low.present + low.waiting === total && low.waiting > 0 && low.appeared === 0,
+    `${low.present} back, ${low.waiting} waiting`,
+  );
+  ok('the stash does not come back', (await state()).stashTaken);
+  await teleport(3800, 420, 1200);
+  await teleport(100, 420, 1200);
+  await teleport(3800, 420, 1200);
+  ok('waiting coins return once out of sight', (await state()).coinsWaiting === 0);
+
+  // Game over.
+  await restart();
+  await setScore(40);
+  await hook(() => window.__coinChase.setLives(1));
+  await teleport(1800, 640, 400);
+  await picture('15-out-of-lives');
+  await page.waitForTimeout(2600);
+  const over = await state();
+  const entry = (await session()).state.scoreAtWorldEntry;
+  ok(
+    'losing all lives restores the score from world entry',
+    over.lives === 8 && over.score === entry && over.levelId === 'test:world' && Math.abs(over.x - 90) < 5,
+    `score ${over.score}, lives ${over.lives}`,
+  );
+  ok('coins and stash are back after game over', over.coinsLeft === total && !over.stashTaken);
+
+  // Pause menu.
+  await hook(() => window.__coinChase.useSlot(null));
+  const choose = async (index) => {
+    if (touch) {
+      const data = await info();
+      const box = await page.locator('canvas').boundingBox();
+      const k = box.width / data.view.width;
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + (data.view.height / 2 - 6 + index * 66) * k);
+    } else {
+      const now = (await hook(() => window.__coinChase.menu())).index;
+      for (let i = now; i < index; i++) await page.keyboard.press('ArrowDown');
+      for (let i = now; i > index; i--) await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('Enter');
+    }
+    await page.waitForTimeout(300);
+  };
+  await tapPause();
+  await page.waitForTimeout(300);
+  await choose(1);
+  const unsaved = (await hook(() => window.__coinChase.menu())).status;
+  ok('Save now says plainly when the game is not saved', unsaved === 'This game is not being saved.', unsaved);
+  await hook(() => window.__coinChase.useSlot(1));
+  await choose(1);
+  await picture('16-paused');
+  const saved = (await hook(() => window.__coinChase.menu())).status;
+  const stored = await hook(() => window.localStorage.getItem('coin-chase-slot-1') !== null);
+  ok('Save now saves and confirms', saved === 'Progress saved.' && stored, saved);
+  await choose(0);
+  ok('Resume resumes', !(await state()).paused);
+
+  // Reaching the target.
+  await teleport(100, 420, 1200);
+  await setScore(99);
+  await hook(() => window.__coinChase.collectCoin('t1'));
+  await page.waitForTimeout(500);
+  await picture('17-alert');
+  const alert = await state();
+  await press('right').catch(() => {});
+  await page.waitForTimeout(300);
+  await release('right').catch(() => {});
+  ok('the target alert fires at 100 and holds the player', alert.alerting && (await state()).x === alert.x);
+  let racing = false;
+  for (let i = 0; i < 50 && !racing; i++) {
+    await page.waitForTimeout(100);
+    racing = (await session()).state.progress.raceActive;
+  }
+  ok('the alert leads into the race', racing);
+
+  // Quit to title.
+  await restart();
+  await setScore(0);
+  await tapPause();
+  await page.waitForTimeout(300);
+  await choose(2);
+  const scene = await hook(() => window.__coinChaseMenus && window.__coinChaseMenus().scene);
+  ok('Quit to title leaves the game', (await session()).hasGame === false && scene === 'Title', `${scene}`);
+  await picture('18-quit');
+  await context.close();
+}
+
 (async () => {
   fs.mkdirSync(SHOTS, { recursive: true });
   const browser = await chromium.launch();
@@ -364,6 +712,7 @@ async function portrait(browser) {
     await desktop(browser);
     await phone(browser);
     await portrait(browser);
+    for (const size of SIZES) await world(browser, size);
   } catch (e) {
     check('playtest ran to the end', false, e.message);
   } finally {

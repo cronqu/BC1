@@ -15,6 +15,12 @@ export interface Surface {
 
 export const NORMAL_SURFACE: Surface = { accelMultiplier: 1, decelMultiplier: 1 };
 
+/** A ladder or a rope. Without a solid top, the player hangs at the top instead of standing. */
+export interface Climbable extends LadderData {
+  rope?: boolean;
+  solidTop?: boolean;
+}
+
 export interface StepResult {
   jumped: boolean;
   landedSpeed: number; // fall speed at the moment of landing, 0 otherwise
@@ -25,16 +31,17 @@ const approach = (value: number, target: number, amount: number): number =>
 
 export class PlayerController {
   onGround = false;
-  onLadder: LadderData | null = null;
+  onLadder: Climbable | null = null;
   facing: 1 | -1 = 1;
   private coyoteMs = 0;
   private bufferMs = 0;
   private jumping = false;
   private fallSpeed = 0;
+  private regrabMs = 0;
 
   constructor(
     private body: Phaser.Physics.Arcade.Body,
-    private ladders: LadderData[],
+    private ladders: Climbable[],
   ) {}
 
   get x(): number {
@@ -55,9 +62,10 @@ export class PlayerController {
     this.bufferMs = 0;
     this.jumping = false;
     this.fallSpeed = 0;
+    this.regrabMs = 0;
   }
 
-  nearestLadder(distance: number): LadderData | null {
+  nearestLadder(distance: number): Climbable | null {
     return (
       this.ladders.find(
         (l) => Math.abs(this.x - l.x) <= distance && this.feetY >= l.topY - 2 && this.feetY <= l.bottomY + 2,
@@ -84,20 +92,26 @@ export class PlayerController {
     const climbY = input.climbY;
     if (moveX !== 0) this.facing = moveX;
 
-    if (!this.onLadder && climbY !== 0) this.tryAttach(climbY);
+    this.regrabMs = Math.max(0, this.regrabMs - dtMs);
+    if (!this.onLadder && climbY !== 0 && this.regrabMs <= 0) this.tryAttach(climbY);
 
     if (this.onLadder) {
       const ladder = this.onLadder;
       if (jumpPressed) {
         this.onLadder = null;
+        this.regrabMs = P.regrabMs;
         this.jump(result);
       } else if (moveX !== 0 && climbY === 0) {
         this.onLadder = null; // stepping off sideways
+        this.regrabMs = P.regrabMs;
+        this.coyoteMs = P.coyoteMs; // a jump pressed just after the direction still counts
       } else {
         body.setVelocity(0, climbY * P.climbSpeed);
         const nextFeet = this.feetY + climbY * P.climbSpeed * dt;
-        if (climbY < 0 && nextFeet <= ladder.topY) this.leaveLadder(ladder.topY);
-        else if (climbY > 0 && nextFeet >= ladder.bottomY) this.leaveLadder(ladder.bottomY);
+        if (climbY < 0 && nextFeet <= ladder.topY) {
+          if (ladder.solidTop !== false) this.leaveLadder(ladder.topY);
+          else this.hangAt(ladder.topY);
+        } else if (climbY > 0 && nextFeet >= ladder.bottomY) this.leaveLadder(ladder.bottomY);
       }
       body.resetFlags();
       return result;
@@ -131,7 +145,7 @@ export class PlayerController {
   private tryAttach(climbY: -1 | 1): void {
     const ladder = this.nearestLadder(CONFIG.player.ladderGrabDistance);
     if (!ladder) return;
-    if (climbY < 0 && this.feetY <= ladder.topY + 1) return;
+    if (climbY < 0 && this.feetY <= ladder.topY + 1 && ladder.solidTop !== false) return;
     if (climbY > 0 && this.feetY >= ladder.bottomY - 1) return;
     this.onLadder = ladder;
     this.onGround = false;
@@ -139,6 +153,12 @@ export class PlayerController {
     this.coyoteMs = 0;
     this.body.position.x = ladder.x - this.body.halfWidth;
     this.body.updateCenter();
+  }
+
+  private hangAt(feetY: number): void {
+    this.body.position.y = feetY - this.body.height;
+    this.body.updateCenter();
+    this.body.setVelocity(0, 0);
   }
 
   private leaveLadder(feetY: number): void {

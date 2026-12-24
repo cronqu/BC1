@@ -6,6 +6,7 @@ export const NAMES = {
   rivals: ['Tansy Quickstep', 'Orrin Mudboots', 'Juniper Hopkettle'],
   helperSpecies: 'Snibbet',
   defaultHero: 'Sunny',
+  heroNameIdeas: ['Sunny', 'Pip', 'Robin', 'Biscuit', 'Clover', 'Ziggy', 'Maple', 'Juno', 'Tumble', 'Sprout', 'Comet', 'Pebble'],
   townspeople: [
     'Marnie the baker',
     'Old Fennick the clockmender',

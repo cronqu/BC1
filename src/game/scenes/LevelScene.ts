@@ -1,111 +1,190 @@
-/** Plays one level built entirely from data. */
+/** Plays one level built entirely from data. The parts of a level live in ../level/. */
 import Phaser from 'phaser';
 import { CONFIG } from '../../config';
+import { getLevel } from '../../levels';
 import { practiceYard } from '../../levels/practiceYard';
-import type { BridgeData, CoinData, LevelData, PatrolRoute, Platform, Rect } from '../../levels/types';
+import type { LevelData, Rect, SurfaceKind } from '../../levels/types';
+import { NAMES } from '../../names';
+import { ensureLevelTextures } from '../art/levelArt';
+import { go, SCENE } from '../flow';
 import { input } from '../input';
+import { showThiefAlert } from '../level/alert';
+import { Background } from '../level/background';
+import { buildClimbables, buildDecor, buildHouses, buildPlatforms, buildScenery, buildSpikes, climbables, Levers } from '../level/build';
+import { Coins } from '../level/coins';
+import { overlaps, type LevelContext, type PlayerRef } from '../level/context';
+import { Crumbling } from '../level/crumbling';
+import { burst } from '../level/effects';
+import { Helpers } from '../level/enemies';
+import { MovingPlatforms } from '../level/movingPlatforms';
+import { isSafeSpot } from '../level/safeGround';
+import { Stash } from '../level/stash';
+import { surfaceAt, surfaceFeel } from '../level/surfaces';
+import { Traps } from '../level/traps';
 import { HeroView } from '../player/HeroView';
 import { PlayerController } from '../player/PlayerController';
 import { session } from '../session';
-import { EVENTS, FONT, ui } from '../shared';
-
-const INK = 0x1d2433;
-const BLEED = 4;
-
-interface Coin {
-  data: CoinData;
-  image: Phaser.GameObjects.Image;
-}
-
-interface Helper {
-  route: PatrolRoute;
-  image: Phaser.GameObjects.Image;
-  x: number;
-  dir: 1 | -1;
-}
-
-const overlaps = (a: Rect, b: Rect): boolean =>
-  a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+import { EVENTS, ui } from '../shared';
 
 export class LevelScene extends Phaser.Scene {
+  levelId = 'practice';
   level: LevelData = practiceYard;
   controller!: PlayerController;
   playerBody!: Phaser.Physics.Arcade.Body;
+  hero!: HeroView;
   invulnerableMs = 0;
+  /** Where the player returns after losing a life. */
+  safe = { x: 0, y: 0 };
 
-  private hero!: HeroView;
-  private coins: Coin[] = [];
-  private helpers: Helper[] = [];
-  private bridges = new Map<string, { data: BridgeData; body: Phaser.Physics.Arcade.StaticBody; view: Phaser.GameObjects.Container; open: boolean }>();
-  private levers = new Map<string, { handle: Phaser.GameObjects.Graphics }>();
-  private safe = { x: 0, y: 0 };
+  coins!: Coins;
+  stash!: Stash;
+  levers!: Levers;
+  movers!: MovingPlatforms;
+  crumbling!: Crumbling;
+  traps!: Traps;
+  helpers!: Helpers;
+
+  private background!: Background;
+  private stepHooks: ((dt: number) => void)[] = [];
+  private hurtHandler: (() => void) | null = null;
+  private controlEnabled = true;
   private sampleMs = 0;
   private hurtMs = 0;
   private overMs = 0;
+  private alertMs = 0;
+  private levelMs = 0;
+  private playMs = 0;
   private atFlag = false;
-  private background: { sprite: Phaser.GameObjects.TileSprite; factor: number }[] = [];
-  private sky!: Phaser.GameObjects.Image;
+  private leaving = false;
 
   constructor() {
     super('Level');
   }
 
+  init(data: { levelId?: string }): void {
+    this.levelId = data?.levelId && getLevel(data.levelId) ? data.levelId : 'practice';
+    this.level = getLevel(this.levelId) ?? practiceYard;
+  }
+
+  // ----- Hooks for other stages (races) -----
+
+  /** Runs once per physics step, before the player moves. Cleared when the level restarts. */
+  addStepHook(hook: (dt: number) => void): void {
+    this.stepHooks.push(hook);
+  }
+
+  /** Freeze or release the player, for countdowns and alerts. */
+  setControlEnabled(enabled: boolean): void {
+    this.controlEnabled = enabled;
+    ui.frozen = !enabled;
+    this.playerBody.moves = enabled;
+    this.playerBody.setVelocity(0, 0);
+    input.clearEdges();
+    if (!enabled) {
+      ui.nearLadder = false;
+      ui.canInteract = false;
+    }
+  }
+
+  /** Replace what happens on a fall or a hit (for example, a race that only costs time). */
+  setHurtHandler(handler: (() => void) | null): void {
+    this.hurtHandler = handler;
+  }
+
   create(): void {
     const level = this.level;
-    this.coins = [];
-    this.helpers = [];
-    this.bridges.clear();
-    this.levers.clear();
-    this.background = [];
+    const easy = session.state.easyMode;
+    this.stepHooks = [];
+    this.hurtHandler = null;
+    this.controlEnabled = true;
     this.invulnerableMs = 0;
     this.hurtMs = 0;
     this.overMs = 0;
+    this.alertMs = 0;
+    this.levelMs = 0;
+    this.playMs = 0;
     this.sampleMs = 0;
     this.atFlag = false;
+    this.leaving = false;
     ui.outOfLives = false;
+    ui.frozen = false;
+    ui.paused = false;
     ui.nearLadder = false;
     ui.canInteract = false;
-    this.safe = { ...level.spawn };
 
-    this.buildBackground();
-    this.buildScenery();
+    ensureLevelTextures(this, level.theme);
+    this.background = new Background(this, level);
 
-    const solids = this.physics.add.staticGroup();
-    for (const p of level.platforms) solids.add(this.buildPlatform(p));
-    const oneWays = this.physics.add.staticGroup();
-    for (const p of level.oneWay) oneWays.add(this.buildPlatform(p));
-    this.buildLadders(oneWays);
-    this.buildBridges(oneWays);
-    this.buildObjects();
+    const ctx: LevelContext = {
+      scene: this,
+      level,
+      solids: this.physics.add.staticGroup(),
+      oneWays: this.physics.add.staticGroup(),
+    };
+    buildScenery(ctx);
+    buildDecor(ctx);
+    buildHouses(ctx);
+    buildPlatforms(ctx);
+    buildClimbables(ctx);
+    this.levers = new Levers(ctx);
+    buildSpikes(ctx);
+    this.crumbling = new Crumbling(ctx);
+    this.movers = new MovingPlatforms(ctx);
+    this.traps = new Traps(ctx, easy);
+    this.helpers = new Helpers(ctx, easy);
+    this.stash = new Stash(ctx);
+
+    // Loading a saved world returns the player to their last safe ground.
+    const saved = level.kind === 'world' ? session.state.progress.safeGround : null;
+    const start = saved && saved.x > 0 && saved.x < level.width ? saved : level.spawn;
+    this.safe = { x: start.x, y: start.y };
 
     const P = CONFIG.player;
-    const zone = this.add.zone(level.spawn.x, level.spawn.y - P.height / 2, P.width, P.height);
+    const zone = this.add.zone(start.x, start.y - P.height / 2, P.width, P.height);
     this.physics.add.existing(zone);
     const body = zone.body as Phaser.Physics.Arcade.Body;
     body.setAllowGravity(false); // the controller applies gravity
     body.setCollideWorldBounds(true);
     this.physics.world.setBounds(0, -level.height, level.width, level.height * 3, true, true, false, false);
     this.playerBody = body;
-    this.controller = new PlayerController(body, level.ladders);
+    this.controller = new PlayerController(body, climbables(level));
     this.hero = new HeroView(this);
 
-    this.physics.add.collider(zone, solids);
+    this.physics.add.collider(zone, ctx.solids);
     // One-way platforms only catch a player who is falling onto them from above.
-    this.physics.add.collider(zone, oneWays, undefined, (_player, other) => {
+    this.physics.add.collider(zone, ctx.oneWays, undefined, (_player, other) => {
       const top = ((other as Phaser.Types.Physics.Arcade.GameObjectWithBody).body as Phaser.Physics.Arcade.StaticBody).top;
       return !this.controller.onLadder && body.velocity.y >= 0 && body.prev.y + body.height <= top + 2;
     });
 
-    this.physics.world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, this.fixedUpdate, this);
-    this.cameras.main.setBounds(0, 0, level.width, level.height);
-    this.cameras.main.scrollX = 0;
+    const cam = this.cameras.main;
+    cam.setBounds(0, 0, level.width, level.height);
+    cam.scrollX = this.cameraTarget();
+    this.coins = new Coins(ctx);
+    this.coins.checkSupply();
+
+    const step = (dt: number): void => this.fixedUpdate(dt);
+    this.physics.world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, step);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.physics.world?.off(Phaser.Physics.Arcade.Events.WORLD_STEP, step));
+
+    if (!this.scene.isActive(SCENE.hud) && !this.scene.isPaused(SCENE.hud)) this.scene.launch(SCENE.hud);
+    ui.levelSerial += 1;
+    ui.levelKind = level.kind;
+    ui.levelTitle = level.kind === 'world' ? this.worldName() : '';
     this.game.events.emit(EVENTS.levelStart);
+  }
+
+  private worldName(): string {
+    const id = this.levelId.split(':')[1];
+    return (NAMES.worlds as Record<string, string>)[id] ?? this.level.name;
   }
 
   update(time: number, delta: number): void {
     const dt = Math.min(delta, CONFIG.physics.maxDeltaMs);
     this.physics.world.update(time, dt);
+    if (this.leaving) return;
     this.updateCamera(dt);
+    this.coins.update();
     const c = this.controller;
     this.hero.update(dt, {
       x: c.x,
@@ -121,17 +200,42 @@ export class LevelScene extends Phaser.Scene {
     ui.player = { x: c.x - this.cameras.main.scrollX, top: this.playerBody.top, bottom: c.feetY };
   }
 
+  private get player(): PlayerRef {
+    return { controller: this.controller, body: this.playerBody };
+  }
+
+  /** The surface under the player right now. */
+  get surface(): SurfaceKind {
+    return this.movers.riding?.surface ?? surfaceAt(this.level, this.controller.x, this.controller.feetY);
+  }
+
+  get alerting(): boolean {
+    return this.alertMs > 0;
+  }
+
   /** Game logic, once per physics step. */
   private fixedUpdate(dt: number): void {
+    if (this.leaving) return;
     const ms = dt * 1000;
-    this.moveHelpers(dt);
+    this.levelMs += ms;
+    this.countPlayTime(ms);
+
+    if (this.alertMs > 0) {
+      this.alertMs -= ms;
+      if (this.alertMs <= 0) this.startRace();
+      return;
+    }
+
+    this.helpers.update(dt);
+    this.traps.update(dt);
+    const active = this.controlEnabled && this.hurtMs <= 0 && !ui.outOfLives;
+    this.movers.update(dt, this.player, active);
+    this.crumbling.update(dt, this.player);
+    for (const hook of this.stepHooks) hook(dt);
 
     if (ui.outOfLives) {
       this.overMs -= ms;
-      if (this.overMs <= 0) {
-        session.restartAfterGameOver();
-        this.scene.restart();
-      }
+      if (this.overMs <= 0) this.restartAfterGameOver();
       return;
     }
     if (this.hurtMs > 0) {
@@ -140,15 +244,16 @@ export class LevelScene extends Phaser.Scene {
       return;
     }
     this.invulnerableMs = Math.max(0, this.invulnerableMs - ms);
+    if (!this.controlEnabled) return;
 
     const c = this.controller;
-    const result = c.step(dt, input);
+    const result = c.step(dt, input, surfaceFeel(this.surface));
     if (result.landedSpeed >= CONFIG.player.landDustMinSpeed) {
       this.hero.land();
-      this.puff(c.x, c.feetY);
+      burst(this, 'dust', c.x, c.feetY - 4, 6, 26, 0.15);
     }
 
-    this.collectCoins();
+    this.coins.collectTouching(this.playerRect);
     this.handleInteraction();
     this.handleHints();
     this.handleFlag();
@@ -156,66 +261,77 @@ export class LevelScene extends Phaser.Scene {
 
     if (c.feetY > this.level.height + CONFIG.player.fallOutMargin) this.hurt();
     else if (this.invulnerableMs <= 0 && this.touchingDanger()) this.hurt();
+    else this.checkTarget();
   }
 
-  private get playerRect(): Rect {
+  private countPlayTime(ms: number): void {
+    this.playMs += ms;
+    if (this.playMs >= 1000) {
+      session.addPlayTime(this.playMs);
+      this.playMs = 0;
+    }
+  }
+
+  private checkTarget(): void {
+    if (this.level.kind !== 'world' || this.levelMs < CONFIG.world.alertGraceMs || !session.reachedTarget()) return;
+    this.alertMs = CONFIG.world.alertMs;
+    this.setControlEnabled(false);
+    showThiefAlert(this);
+  }
+
+  private startRace(): void {
+    session.startRace();
+    this.leaving = true;
+    go(this);
+  }
+
+  private restartAfterGameOver(): void {
+    session.restartAfterGameOver();
+    this.leaving = true;
+    // A real world or its race goes through the flow, back to the world. Practice and test levels just start again.
+    if (this.levelId.startsWith('world:') || this.levelId.startsWith('race:')) go(this);
+    else this.scene.restart({ levelId: this.levelId });
+  }
+
+  get playerRect(): Rect {
     const b = this.playerBody;
     return { x: b.x, y: b.y, w: b.width, h: b.height };
   }
 
-  private collectCoins(): void {
-    const me = this.playerRect;
-    const r = CONFIG.effects.coinRadius;
-    this.coins = this.coins.filter((coin) => {
-      const { x, y } = coin.data;
-      if (!overlaps(me, { x: x - r, y: y - r, w: r * 2, h: r * 2 })) return true;
-      this.tweens.add({
-        targets: coin.image,
-        y: y - 30,
-        scale: 1.7,
-        alpha: 0,
-        duration: 260,
-        onComplete: () => coin.image.destroy(),
-      });
-      this.burst('spark', x, y, 5, 24);
-      session.collectCoins(1);
-      return false;
-    });
-  }
-
   private handleInteraction(): void {
     const c = this.controller;
-    const reach = CONFIG.player.interactReach;
-    const lever = this.level.levers.find(
-      (l) => !this.bridges.get(l.opens)?.open && Math.abs(c.x - l.x) <= reach && Math.abs(c.feetY - l.y) <= reach,
-    );
-    ui.canInteract = lever !== undefined;
+    const lever = this.levers.within(c.x, c.feetY);
+    const chest = this.stash.within(c.x, c.feetY);
+    ui.canInteract = lever !== undefined || chest;
     const pressed = input.interactPressed();
-    if (!lever || !pressed) return;
-    const bridge = this.bridges.get(lever.opens);
-    if (!bridge) return;
-    bridge.open = true;
-    bridge.body.enable = true;
-    bridge.view.setVisible(true);
-    bridge.view.scaleX = 0;
-    this.tweens.add({ targets: bridge.view, scaleX: 1, duration: 450, ease: 'Sine.easeOut' });
-    const handle = this.levers.get(lever.id)?.handle;
-    if (handle) this.tweens.add({ targets: handle, angle: 70, duration: 200 });
-    ui.canInteract = false;
-    this.game.events.emit(EVENTS.toast, 'A bridge slides out!');
+    if (!pressed) return;
+    if (chest) {
+      this.stash.open();
+      ui.canInteract = false;
+    } else if (lever && this.levers.pull(lever.id, lever.opens)) {
+      ui.canInteract = false;
+      this.game.events.emit(EVENTS.toast, 'A bridge slides out!');
+    }
   }
 
   private handleHints(): void {
     const c = this.controller;
-    for (const zone of this.level.hints) if (c.x >= zone.x) this.game.events.emit(EVENTS.hint, zone.id);
+    const hint = (id: string): boolean => this.game.events.emit(EVENTS.hint, id);
+    for (const zone of this.level.hints) if (c.x >= zone.x) hint(zone.id);
     ui.nearLadder = c.onLadder !== null || c.nearestLadder(CONFIG.player.ladderNearDistance) !== null;
-    if (ui.nearLadder) this.game.events.emit(EVENTS.hint, 'climb');
-    if (ui.canInteract) this.game.events.emit(EVENTS.hint, 'interact');
+    if (ui.nearLadder) hint('climb');
+    if (this.stash.within(c.x, c.feetY)) hint('stash');
+    else if (ui.canInteract) hint('interact');
+    if (c.onGround && this.surface === 'ice') hint('ice');
+    if (this.crumbling.near(c.x, c.feetY)) hint('crumble');
   }
 
   private handleFlag(): void {
-    const here = Math.abs(this.controller.x - this.level.flag.x) < 30;
-    if (here && !this.atFlag) this.game.events.emit(EVENTS.toast, 'End of the practice yard. Thanks for testing!');
+    const flag = this.level.flag;
+    const here = !!flag && Math.abs(this.controller.x - flag.x) < 30;
+    if (here && !this.atFlag && this.level.kind === 'practice') {
+      this.game.events.emit(EVENTS.toast, 'End of the practice yard. Thanks for testing!');
+    }
     this.atFlag = here;
   }
 
@@ -223,24 +339,13 @@ export class LevelScene extends Phaser.Scene {
   private sampleSafeGround(ms: number): void {
     this.sampleMs += ms;
     const c = this.controller;
-    const P = CONFIG.player;
-    if (this.sampleMs < P.safeGroundSampleMs || !c.onGround) return;
+    if (this.sampleMs < CONFIG.player.safeGroundSampleMs || !c.onGround || this.movers.riding) return;
     this.sampleMs = 0;
     const x = c.x;
     const y = c.feetY;
-    // Bridges and ladder tops are not listed, so they never count as safe ground.
-    const solid = [...this.level.platforms, ...this.level.oneWay].some(
-      (p) => Math.abs(p.y - y) < 2 && x >= p.x + P.safeGroundEdgeMargin && x <= p.x + p.w - P.safeGroundEdgeMargin,
-    );
-    if (!solid) return;
-    const nearHazard = this.level.hazards.some(
-      (h) => x > h.x - P.safeGroundHazardMargin && x < h.x + h.w + P.safeGroundHazardMargin && Math.abs(h.y + h.h - y) < 80,
-    );
-    // Keep clear of a helper's whole route, not only where it is right now.
-    const nearHelper = this.level.helpers.some(
-      (h) => x > h.x1 - P.safeGroundHelperMargin && x < h.x2 + P.safeGroundHelperMargin && Math.abs(h.y - y) < 80,
-    );
-    if (!nearHazard && !nearHelper) this.safe = { x, y };
+    if (!isSafeSpot(this.level, x, y) || (x === this.safe.x && y === this.safe.y)) return;
+    this.safe = { x, y };
+    if (this.level.kind === 'world') session.setSafeGround({ x, y });
   }
 
   private touchingDanger(): boolean {
@@ -248,14 +353,18 @@ export class LevelScene extends Phaser.Scene {
     const me = this.playerRect;
     const hit = (r: Rect): boolean =>
       overlaps(me, { x: r.x + inset, y: r.y + inset, w: r.w - inset * 2, h: r.h - inset });
-    const { width: w, height: h } = CONFIG.helper;
-    return this.level.hazards.some(hit) || this.helpers.some((e) => hit({ x: e.x - w / 2, y: e.route.y - h, w, h }));
+    return this.level.hazards.some(hit) || this.helpers.dangers().some(hit) || this.traps.dangers().some(hit);
   }
 
-  private hurt(): void {
+  hurt(): void {
+    if (this.hurtHandler) {
+      this.hurtHandler();
+      return;
+    }
     session.loseLife();
     this.cameras.main.flash(220, 255, 90, 90);
     this.hero.setTint(0xff8080);
+    this.movers.release();
     this.playerBody.setVelocity(0, 0);
     this.playerBody.moves = false;
     ui.nearLadder = false;
@@ -266,6 +375,7 @@ export class LevelScene extends Phaser.Scene {
       this.game.events.emit(EVENTS.outOfLives);
     } else {
       this.hurtMs = CONFIG.player.hurtPauseMs;
+      this.coins.checkSupply();
     }
   }
 
@@ -273,6 +383,7 @@ export class LevelScene extends Phaser.Scene {
     this.hurtMs = 0;
     this.hero.setTint(null);
     this.playerBody.moves = true;
+    this.movers.release();
     this.controller.place(this.safe.x, this.safe.y);
     this.invulnerableMs = CONFIG.lives.respawnProtectionMs;
     input.clearEdges();
@@ -283,171 +394,26 @@ export class LevelScene extends Phaser.Scene {
     this.playerBody.moves = true;
     this.hurtMs = 0;
     this.hero.setTint(null);
+    this.movers.release();
     this.controller.place(x, feetY);
   }
 
   isBridgeOpen(id: string): boolean {
-    return this.bridges.get(id)?.open ?? false;
+    return this.levers.bridges.get(id)?.open ?? false;
   }
 
-  private moveHelpers(dt: number): void {
-    for (const h of this.helpers) {
-      h.x += h.dir * CONFIG.helper.speed * dt;
-      if (h.x >= h.route.x2) h.dir = -1;
-      else if (h.x <= h.route.x1) h.dir = 1;
-      h.x = Phaser.Math.Clamp(h.x, h.route.x1, h.route.x2);
-      h.image.setPosition(h.x, h.route.y - Math.abs(Math.sin(h.x / 9)) * 3).setFlipX(h.dir < 0);
-    }
+  private cameraTarget(): number {
+    const cam = this.cameras.main;
+    return Phaser.Math.Clamp(
+      this.controller.x + this.controller.facing * CONFIG.camera.lookAhead - cam.width / 2,
+      0,
+      Math.max(0, this.level.width - cam.width),
+    );
   }
 
   private updateCamera(dt: number): void {
     const cam = this.cameras.main;
-    const C = CONFIG.camera;
-    const target = Phaser.Math.Clamp(
-      this.controller.x + this.controller.facing * C.lookAhead - cam.width / 2,
-      0,
-      Math.max(0, this.level.width - cam.width),
-    );
-    cam.scrollX += (target - cam.scrollX) * (1 - Math.exp((-C.followPerSecond * dt) / 1000));
-    this.sky.setDisplaySize(cam.width + BLEED * 2, CONFIG.view.height);
-    for (const layer of this.background) {
-      layer.sprite.width = cam.width + BLEED * 2;
-      layer.sprite.tilePositionX = cam.scrollX * layer.factor;
-    }
-  }
-
-  private buildBackground(): void {
-    const V = CONFIG.view;
-    const C = CONFIG.camera;
-    // The background bleeds past the edges so no seam shows when the canvas is scaled.
-    this.sky = this.add.image(-BLEED, 0, 'sky').setOrigin(0).setScrollFactor(0).setDepth(-30);
-    const layer = (key: string, y: number, factor: number, depth: number): void => {
-      const sprite = this.add.tileSprite(-BLEED, y, this.scale.width + BLEED * 2, 256, key).setOrigin(0).setScrollFactor(0).setDepth(depth);
-      this.background.push({ sprite, factor });
-    };
-    for (let x = 80; x < this.level.width * C.cloudParallax + V.maxWidth; x += 270) {
-      this.add.image(x, 80 + ((x * 7) % 90), 'cloud').setScrollFactor(C.cloudParallax, 1).setDepth(-25).setAlpha(0.95);
-    }
-    layer('hills-far', 200, C.hillsParallax[0], -22);
-    layer('hills-near', 250, C.hillsParallax[1], -21);
-    // Fill below the near hills so pits show greenery, not sky.
-    this.add.rectangle(-BLEED, 505, V.maxWidth + BLEED * 2, V.height - 505, 0x6cc47e).setOrigin(0).setScrollFactor(0).setDepth(-21);
-  }
-
-  private buildScenery(): void {
-    const g = this.add.graphics().setDepth(-5);
-    // Supports under the raised stone structures.
-    for (const p of this.level.oneWay.filter((q) => q.style === 'stone')) {
-      const ground = this.level.spawn.y;
-      for (const x of [p.x + 50, p.x + p.w - 30]) {
-        g.fillStyle(0x97a1b5).fillRect(x - 9, p.y + p.h, 18, ground - p.y - p.h);
-        g.lineStyle(2, INK, 0.6).strokeRect(x - 9, p.y + p.h, 18, ground - p.y - p.h);
-      }
-    }
-    const { x, y } = this.level.flag;
-    g.lineStyle(6, INK).lineBetween(x, y, x, y - 120);
-    g.fillStyle(0xffd23f).fillCircle(x, y - 122, 7);
-    g.fillStyle(0xe5484d).fillTriangle(x + 3, y - 116, x + 58, y - 98, x + 3, y - 80);
-    g.lineStyle(2, INK).strokeTriangle(x + 3, y - 116, x + 58, y - 98, x + 3, y - 80);
-    this.add
-      .text(this.level.spawn.x + 40, 210, this.level.name, {
-        fontFamily: FONT,
-        fontSize: '30px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-        stroke: '#1d2433',
-        strokeThickness: 6,
-      })
-      .setDepth(-4);
-  }
-
-  /** Draws a platform and returns the object that gets its static body. */
-  private buildPlatform(p: Platform): Phaser.GameObjects.Zone {
-    const texture = p.style === 'slab' ? 'wood' : p.style === 'stone' || p.style === 'block' ? 'stone' : 'dirt';
-    const height = Math.min(p.h, this.level.height - p.y + 8);
-    this.add.tileSprite(p.x, p.y, p.w, height, texture).setOrigin(0).setDepth(p.style === 'ground' ? 0 : 1);
-    if (p.style === 'ground') this.add.tileSprite(p.x, p.y, p.w, 16, 'grass').setOrigin(0).setDepth(2);
-    this.add.graphics().setDepth(3).lineStyle(2, INK).strokeRect(p.x, p.y, p.w, height);
-    const zone = this.add.zone(p.x + p.w / 2, p.y + p.h / 2, p.w, p.h);
-    this.physics.add.existing(zone, true);
-    return zone;
-  }
-
-  private buildLadders(oneWays: Phaser.Physics.Arcade.StaticGroup): void {
-    const g = this.add.graphics().setDepth(5);
-    for (const l of this.level.ladders) {
-      const top = l.topY - 26; // rails stick up past the landing
-      g.lineStyle(7, INK).lineBetween(l.x - 14, top, l.x - 14, l.bottomY).lineBetween(l.x + 14, top, l.x + 14, l.bottomY);
-      g.lineStyle(4, 0xe0a458).lineBetween(l.x - 14, top, l.x - 14, l.bottomY).lineBetween(l.x + 14, top, l.x + 14, l.bottomY);
-      for (let y = l.bottomY - 12; y > l.topY - 8; y -= 18) {
-        g.lineStyle(6, INK).lineBetween(l.x - 14, y, l.x + 14, y);
-        g.lineStyle(3, 0xf3c27b).lineBetween(l.x - 13, y, l.x + 13, y);
-      }
-      // The player can stand on the top of a ladder.
-      const cap = this.add.zone(l.x, l.topY + 5, 36, 10);
-      this.physics.add.existing(cap, true);
-      oneWays.add(cap);
-    }
-  }
-
-  private buildBridges(oneWays: Phaser.Physics.Arcade.StaticGroup): void {
-    for (const data of this.level.bridges) {
-      const planks = this.add.tileSprite(0, 0, data.w, data.h, 'wood').setOrigin(0);
-      const outline = this.add.graphics().lineStyle(2, INK).strokeRect(0, 0, data.w, data.h);
-      const view = this.add.container(data.x, data.y, [planks, outline]).setDepth(4).setVisible(false);
-      const zone = this.add.zone(data.x + data.w / 2, data.y + data.h / 2, data.w, data.h);
-      this.physics.add.existing(zone, true);
-      oneWays.add(zone);
-      const body = zone.body as Phaser.Physics.Arcade.StaticBody;
-      body.enable = false;
-      this.bridges.set(data.id, { data, body, view, open: false });
-    }
-  }
-
-  private buildObjects(): void {
-    for (const data of this.level.coins) {
-      this.coins.push({ data, image: this.add.image(data.x, data.y, 'coin').setDepth(10) });
-    }
-    for (const h of this.level.hazards) {
-      const count = Math.round(h.w / 24);
-      for (let i = 0; i < count; i++) {
-        this.add.image(h.x + i * (h.w / count), h.y + h.h, 'spikes').setOrigin(0, 1).setDepth(6);
-      }
-    }
-    for (const route of this.level.helpers) {
-      const image = this.add.image(route.x2, route.y, 'helper').setOrigin(0.5, 1).setDepth(15);
-      this.helpers.push({ route, image, x: route.x2, dir: -1 });
-    }
-    for (const lever of this.level.levers) {
-      const handle = this.add.graphics({ x: lever.x, y: lever.y - 10 }).setDepth(8);
-      handle.lineStyle(6, INK).lineBetween(0, 0, 0, -26);
-      handle.fillStyle(0xe5484d).fillCircle(0, -30, 8);
-      handle.lineStyle(2, INK).strokeCircle(0, -30, 8);
-      handle.setAngle(-35);
-      this.levers.set(lever.id, { handle });
-      const base = this.add.graphics().setDepth(9);
-      base.fillStyle(0x8b95a8).fillRoundedRect(lever.x - 18, lever.y - 14, 36, 14, 5);
-      base.lineStyle(2, INK).strokeRoundedRect(lever.x - 18, lever.y - 14, 36, 14, 5);
-    }
-  }
-
-  private puff(x: number, y: number): void {
-    this.burst('dust', x, y - 4, 6, 26, 0.15);
-  }
-
-  private burst(key: string, x: number, y: number, count: number, spread: number, vertical = 1): void {
-    for (let i = 0; i < count; i++) {
-      const angle = (i / count) * Math.PI * 2 + 0.3;
-      const dot = this.add.image(x, y, key).setDepth(19);
-      this.tweens.add({
-        targets: dot,
-        x: x + Math.cos(angle) * spread,
-        y: y + Math.sin(angle) * spread * vertical - 4,
-        alpha: 0,
-        scale: 0.3,
-        duration: 320,
-        onComplete: () => dot.destroy(),
-      });
-    }
+    cam.scrollX += (this.cameraTarget() - cam.scrollX) * (1 - Math.exp((-CONFIG.camera.followPerSecond * dt) / 1000));
+    this.background.update(dt);
   }
 }

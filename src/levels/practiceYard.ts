@@ -63,6 +63,8 @@ const coins: CoinData[] = coinPoints.map(([x, y], i) => ({ id: `c${i}`, x, y }))
 
 export const practiceYard: LevelData = {
   name: 'Practice Yard',
+  kind: 'practice',
+  theme: 'meadow',
   width: 4200,
   height: 540,
   spawn: { x: 90, y: GROUND },
@@ -91,6 +93,17 @@ export const practiceYard: LevelData = {
   levers: [{ id: 'lever1', x: 3260, y: GROUND, opens: 'bridge1' }],
   bridges: [{ id: 'bridge1', x: 3430, y: 300, w: 270, h: 16 }],
   pits: [{ x: 1410, w: 120 }],
+  decor: [
+    { kind: 'tree', x: 40, y: GROUND },
+    { kind: 'bush', x: 420, y: GROUND },
+    { kind: 'tree', x: 1080, y: GROUND, scale: 0.85 },
+    { kind: 'bush', x: 1680, y: GROUND },
+    { kind: 'birch', x: 2090, y: GROUND },
+    { kind: 'sign', x: 2600, y: GROUND },
+    { kind: 'tree', x: 3110, y: GROUND },
+    { kind: 'bush', x: 3900, y: GROUND, scale: 1.2 },
+    { kind: 'tree', x: 4170, y: GROUND },
+  ],
   flag: { x: 4100, y: GROUND },
   hints: [
     { id: 'move', x: 0 },

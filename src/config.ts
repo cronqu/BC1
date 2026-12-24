@@ -44,6 +44,49 @@ export const CONFIG = {
     storageKeyPrefix: 'coin-chase-slot-',
   },
 
+  // Ground feel: multipliers on ground acceleration and braking.
+  surfaces: {
+    ice: { accelMultiplier: 0.35, decelMultiplier: 0.15 }, // stops in about 80 px from full speed
+  },
+
+  crumble: {
+    crackMs: 750, // from first step to breaking
+    brokenMs: 2600, // how long it stays broken
+    returnMargin: 70, // the player must be this far away before it comes back
+    height: 18,
+    shakePx: 2.5,
+    fallPx: 220,
+    nearHintPx: 130,
+  },
+
+  trap: {
+    warnMs: 900, // warning before a trap turns on
+    easyWarnMultiplier: 1.5,
+    idleMs: 1800, // default rest between activations
+    activeMs: 900, // default time a trap stays on
+    icicleFallMs: 420,
+    icicleWidth: 22,
+    icicleHeight: 44,
+    burstWidth: 40,
+    burstHeight: 76,
+    wobbleDegrees: 9,
+  },
+
+  // Rules of a world level.
+  world: {
+    alertMs: 2500, // "the thief has spotted you" before the race
+    alertGraceMs: 800, // never alert in the first moment of a level
+    minCoinValue: 150, // coins plus stash a world level must hold
+    respawnViewMargin: 80, // returning coins appear at least this far outside the view
+  },
+
+  house: {
+    wallWidth: 16,
+    doorHeight: 70,
+    roofHeight: 26,
+    roofOverhang: 18,
+  },
+
   // Screen: the logical height is fixed and the width follows the device shape.
   view: {
     height: 540,
@@ -78,6 +121,7 @@ export const CONFIG = {
     hurtPauseMs: 420, // short freeze and flash before returning to safe ground
     blinkMs: 100,
     landDustMinSpeed: 260,
+    regrabMs: 260, // after jumping off a rope or ladder, before it can be grabbed again
   },
 
   helper: {
@@ -85,6 +129,18 @@ export const CONFIG = {
     easySpeedMultiplier: 0.7,
     width: 36,
     height: 32,
+  },
+
+  // Title, menus and cutscenes. Times are milliseconds, sizes logical pixels.
+  menu: {
+    buttonHeight: 68, // stays at least 48 CSS px on an 844 by 390 phone
+    nameMaxLength: 12,
+    introMs: 14_500, // the opening scene stays under 20 seconds
+    introSkipAfterMs: 1000, // any key or tap skips after this
+    rideMs: 2600,
+    blinkEveryMs: 3200,
+    blinkForMs: 130,
+    bobMs: 1400,
   },
 
   touch: {
@@ -104,6 +160,10 @@ export const CONFIG = {
     toastY: 134,
     coveringAlpha: 0.25, // message opacity while it would hide the player
     outOfLivesMs: 2200,
+    noteMs: 2400, // "Progress saved" and similar small notes
+    bannerMs: 2400, // world name on entering
+    bannerY: 190,
+    desktopPauseSize: 40,
   },
 
   physics: {
@@ -121,6 +181,8 @@ export const CONFIG = {
   effects: {
     hazardInset: 6, // forgiving hit boxes for spikes and helpers
     coinRadius: 11,
+    snowSpeed: 26, // drifting snowflakes, pixels per second
+    stashCoinCount: 24,
     squashMs: 140,
     squashAmount: 0.22,
     stretchAmount: 0.12,
