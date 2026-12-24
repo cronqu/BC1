@@ -10,6 +10,8 @@ import { PALETTES, STYLE } from '../art/style';
 import type { LevelContext, PlayerRef } from './context';
 
 const THICKNESS = 22;
+/** A rider over a ledge this little above their feet steps onto it (a swing dips below its landings). */
+const STEP_UP = 24;
 
 interface Carrier {
   id: string;
@@ -113,6 +115,15 @@ export class MovingPlatforms {
     this.riding = null;
   }
 
+  /** Top of a fixed ledge under the player that is level with, or just above, these feet. */
+  private ledgeUnder(x: number, feetY: number): number | undefined {
+    const half = CONFIG.player.width / 2;
+    const { platforms, oneWay } = this.ctx.level;
+    return [...platforms, ...oneWay].find(
+      (p) => x + half > p.x && x - half < p.x + p.w && feetY > p.y && feetY <= p.y + STEP_UP,
+    )?.y;
+  }
+
   /** Call once per physics step, before the player controller. */
   update(dt: number, player: PlayerRef, playerActive: boolean): void {
     this.timeMs += dt * 1000;
@@ -136,12 +147,14 @@ export class MovingPlatforms {
       const previousFeet = body.prev.y + body.height;
       const landing = previousFeet <= oldY + 3 && controller.feetY >= c.y - 0.5;
       if (!riding && !landing) continue;
+      // Without this a swing would pull its rider down through the ledge they are walking onto.
+      const ledge = riding ? this.ledgeUnder(x, c.y) : undefined;
       body.position.x += riding ? dx : 0;
-      body.position.y = c.y - body.height;
+      body.position.y = (ledge ?? c.y) - body.height;
       body.updateCenter();
       body.velocity.y = 0;
       body.blocked.down = true;
-      stillOn = c;
+      if (ledge === undefined) stillOn = c;
     }
     this.riding = stillOn;
   }
