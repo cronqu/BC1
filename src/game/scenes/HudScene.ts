@@ -88,6 +88,16 @@ export class HudScene extends Phaser.Scene {
     return this.race.boxes;
   }
 
+  /** Where the messages are on screen now, for the development test hooks. */
+  get messageBoxes(): { name: string; x: number; y: number; w: number; h: number; alpha: number }[] {
+    const list = { note: this.note, banner: this.banner, toast: this.toast, hint: this.hint };
+    return Object.entries(list).flatMap(([name, m]) => {
+      if (!m || !m.box.visible) return [];
+      const b = m.box.getBounds();
+      return [{ name, x: b.x, y: b.y, w: b.width, h: b.height, alpha: m.box.alpha }];
+    });
+  }
+
   /** Text of the small notes and banner showing now, for the development test hooks. */
   get messages(): { note: string; banner: string; toast: string; hint: string } {
     const text = (m: Message | null): string =>
@@ -189,13 +199,17 @@ export class HudScene extends Phaser.Scene {
     // The lever and stash hints go away as soon as there is nothing left to use.
     if ((this.hint?.id === 'interact' || this.hint?.id === 'stash') && !ui.canInteract) this.hint.msLeft = 0;
     for (const message of shown) if (message) this.fadeOverPlayer(message.box);
+    // A race result panel takes the middle of the screen.
+    for (const message of [this.hint, this.toast]) message?.box.setVisible(!ui.race?.banner);
+    this.placeNote();
     for (const key of ['hint', 'toast', 'note', 'banner'] as const) {
       if (this[key] && this[key]!.msLeft <= 0) {
         this[key]!.box.destroy();
         this[key] = null;
       }
     }
-    const next = !this.hint ? this.hintQueue.shift() : undefined;
+    // Hints wait while the world name has their place, or the big countdown is up.
+    const next = !this.hint && !this.banner && !ui.race?.count ? this.hintQueue.shift() : undefined;
     if (next) {
       const text = HINTS[next][this.isTouch ? 'touch' : 'keys'];
       this.hint = { box: this.pill(text, CONFIG.hud.hintY, 0xffffff), msLeft: CONFIG.hud.hintMs, id: next };
@@ -236,7 +250,17 @@ export class HudScene extends Phaser.Scene {
     if (!this.note) return;
     const pause = this.buttons.find((b) => b.name === 'pause')!;
     const bounds = this.note.box.getBounds();
-    this.note.box.setPosition(this.scale.width - 14 - bounds.width / 2, pause.y + pause.r + 12 + bounds.height / 2);
+    const x = this.scale.width - 14 - bounds.width / 2;
+    let y = pause.y + pause.r + 12 + bounds.height / 2;
+    // Drop below any centred message the note would run into (highest first).
+    for (const message of [this.banner, this.hint, this.toast]) {
+      if (!message?.box.visible) continue;
+      const other = message.box.getBounds();
+      const across = x - bounds.width / 2 < other.right && x + bounds.width / 2 > other.left;
+      const down = y - bounds.height / 2 < other.bottom && y + bounds.height / 2 > other.top;
+      if (across && down) y = other.bottom + 6 + bounds.height / 2;
+    }
+    this.note.box.setPosition(x, y);
   }
 
   private fadeOverPlayer(box: Phaser.GameObjects.Container): void {
@@ -391,12 +415,13 @@ export class HudScene extends Phaser.Scene {
     const menu = this.makeOverlay('Paused', 'Take a breather.');
     const { width, height } = this.scale;
     this.menuFaces = this.menuItems().map((item, i) => {
-      const y = height / 2 - 6 + i * 66;
+      // 68 tall stays at least 48 CSS px on an 844 by 390 phone.
+      const y = height / 2 - 6 + i * 76;
       const face = this.add.graphics();
       const label = this.add
         .text(width / 2, y, item.label, { fontFamily: FONT, fontSize: '28px', fontStyle: 'bold', color: '#ffffff' })
         .setOrigin(0.5);
-      const hit = this.add.zone(width / 2, y, 260, 58).setInteractive({ useHandCursor: true });
+      const hit = this.add.zone(width / 2, y, 260, 68).setInteractive({ useHandCursor: true });
       hit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => item.run());
       hit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => {
         this.menuIndex = i;
@@ -405,14 +430,14 @@ export class HudScene extends Phaser.Scene {
       menu.add([face, label, hit]);
       const draw = (selected: boolean): void => {
         face.clear();
-        face.fillStyle(selected ? 0x45b649 : 0x3b465c).fillRoundedRect(width / 2 - 130, y - 29, 260, 58, 16);
-        face.lineStyle(selected ? 4 : 2, 0xffffff, selected ? 1 : 0.5).strokeRoundedRect(width / 2 - 130, y - 29, 260, 58, 16);
+        face.fillStyle(selected ? 0x45b649 : 0x3b465c).fillRoundedRect(width / 2 - 130, y - 34, 260, 68, 16);
+        face.lineStyle(selected ? 4 : 2, 0xffffff, selected ? 1 : 0.5).strokeRoundedRect(width / 2 - 130, y - 34, 260, 68, 16);
       };
       draw(i === this.menuIndex);
       return draw;
     });
     this.menuStatus = this.add
-      .text(width / 2, height / 2 + 190, '', { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#ffe27a' })
+      .text(width / 2, height / 2 + 200, '', { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#ffe27a' })
       .setOrigin(0.5);
     menu.add(this.menuStatus);
     return menu;

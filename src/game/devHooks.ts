@@ -98,6 +98,9 @@ export function installDevHooks(game: Phaser.Game): void {
     },
     session: () => ({ hasGame: session.hasGame, slot: session.slot, state: session.state }),
     messages: () => hud().messages,
+    /** Where messages, the countdown, the progress bar and the player are, in game pixels. */
+    layout: () =>
+      game.scene.isActive('Hud') ? { boxes: hud().messageBoxes, race: hud().raceBoxes, player: ui.player } : null,
     menu: () => hud().menu,
     teleport: (x: number, y: number) => level().teleport(x, y),
     setScore: (score: number) => session.override({ score }),

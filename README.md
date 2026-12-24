@@ -5,7 +5,9 @@ BC1 game few shot
 
 A 2D side-scrolling platform game for the browser, built with Phaser 3.90.0, TypeScript and Vite. The full design is in `coin-chase-game-prompt.md`.
 
-**Status: phase 1 of 7 (core).** A practice level tests movement, keyboard and touch controls, coins, lives and the score display. The title screen, worlds, thief, portal, saving and sound arrive in later phases.
+**Status: phase 2 of 7 (first full loop).** You can play from the title screen to the end of World 1 (Ice): title, save slots, your hero, the intro, the opening race, the waterslides, the Ice world, the thief's house and the race against the thief. The other worlds, the portal, sound, settings and the victory scene arrive in later phases.
+
+The flow: Title → Slots → Customize → Intro → opening race → Slides → Ice world (reach 100 points) → thief race → "To be continued". The game saves to the chosen slot by itself.
 
 ### Run
 
@@ -37,11 +39,23 @@ npm test
 
 Runs the rules tests (points, lives, slides, portal, world order, mansion, saving) with Vitest. These modules do not import Phaser.
 
+Browser playtests run with Playwright against a dev server that is already running on port 5173 (`npm run dev` in another terminal). Playwright is not a project dependency; install it yourself if it is not already on your machine.
+
 ```bash
-npm run playtest
+npm run playtest:all
 ```
 
-Runs a Playwright browser playtest against a dev server that is already running on port 5173. It presses real keys, uses touch at phone size, checks for console errors and saves screenshots to `playtest-shots/`. Playwright is not a project dependency; install it yourself if it is not already on your machine.
+Runs these five in order and stops at the first failure. Screenshots go to `playtest-shots/`.
+
+| Script (`scripts/`) | What it covers |
+|---|---|
+| `playtest.cjs` (also `npm run playtest`) | Practice yard, engine, controls, touch |
+| `playtest-menus.cjs` | Menus, hero, intro, slides, save slots |
+| `playtest-race.cjs` | Both races |
+| `playtest-ice.cjs` | The Ice world |
+| `playtest-full.cjs` | The whole loop with real keys, saving and resuming, losing, and a touch pass |
+
+Development shortcuts (dev server only, not in builds): `?level=practice`, `?level=openingRace`, `?level=world:ice&score=64&lives=3`, `?level=race:ice`, `?scene=Slides` (also `Intro`, `Customize`, `ComingSoon`). Games started this way are not saved.
 
 ### Build and host
 
@@ -63,6 +77,8 @@ Packs the build into one file, `dist/coin-chase.html`, that opens straight from 
 |---|---|
 | Every tunable number (points, lives, speeds, timers, costs) | `src/config.ts` |
 | Names (title, town, thief, racers, helpers, worlds) | `src/names.ts` |
-| Level layouts | `src/levels/` |
+| Level layouts (`ice.ts`, `openingRace.ts`, `iceRace.ts`) | `src/levels/` |
+| Art style (colours, outlines, world palettes) | `src/game/art/style.ts` |
+| Which screen comes next | `src/game/flow.ts` |
 | Rules (points, lives, world order, portal, saving), no Phaser | `src/rules/` |
 | Game scenes, input and player movement | `src/game/` |

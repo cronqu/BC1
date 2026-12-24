@@ -54,7 +54,11 @@ export class IntroScene extends MenuScene {
   }
 
   protected handleKey(event: KeyboardEvent): boolean {
-    if (!event.repeat) this.lateSkip();
+    if (event.repeat) return true;
+    // Choosing the Skip button is deliberate, so it works at once. Other keys wait a moment.
+    const press = event.code === 'Enter' || event.code === 'NumpadEnter' || event.code === 'Space';
+    if (press && this.focusId === 'skip') this.goNext();
+    else this.lateSkip();
     return true;
   }
 

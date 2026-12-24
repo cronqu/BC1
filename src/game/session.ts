@@ -103,7 +103,10 @@ class Session {
   }
 
   finishOpeningRace(won: boolean): void {
-    this.set(R.finishOpeningRace(this.current, won));
+    const next = R.finishOpeningRace(this.current, won);
+    // The race is over, so the coins it remembered are no longer needed.
+    const collectedCoinIds = next.progress.collectedCoinIds.filter((id) => !id.startsWith('race:openingRace:'));
+    this.set({ ...next, progress: { ...next.progress, collectedCoinIds } });
     this.save('event');
   }
 

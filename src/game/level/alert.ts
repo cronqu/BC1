@@ -33,7 +33,7 @@ export function showThiefAlert(scene: Phaser.Scene): void {
       wordWrap: { width: w - 40 },
     })
     .setOrigin(0.5);
-  const box = scene.add.container(width / 2, height / 2 - 60, [panel, thief, mark, text]).setScrollFactor(0).setDepth(50);
+  const box = scene.add.container(width / 2, height / 2 - 30, [panel, thief, mark, text]).setScrollFactor(0).setDepth(50);
   box.setScale(0.6);
   scene.tweens.add({ targets: box, scale: 1, duration: 260, ease: 'Back.easeOut' });
   scene.tweens.add({ targets: mark, alpha: 0.15, duration: 180, yoyo: true, repeat: -1 });

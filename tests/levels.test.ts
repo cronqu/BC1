@@ -41,19 +41,19 @@ describe('race levels', () => {
     return total / runs;
   }
 
-  it('gives the rivals finish times between about 70 and 95 seconds', () => {
+  it('gives the rivals finish times a new player can beat (about 84 to 109 seconds)', () => {
     const times = CONFIG.race.rivals.map((r, i) => typical('openingRace', i, CONFIG.race.openingBaseSpeed, r));
     console.log('opening race, typical rival seconds:', times.map((t) => t.toFixed(1)).join(', '));
-    expect(Math.min(...times)).toBeGreaterThan(66);
-    expect(Math.min(...times)).toBeLessThan(76);
-    expect(Math.max(...times)).toBeGreaterThan(88);
-    expect(Math.max(...times)).toBeLessThan(100);
+    expect(Math.min(...times)).toBeGreaterThan(78);
+    expect(Math.min(...times)).toBeLessThan(90);
+    expect(Math.max(...times)).toBeGreaterThan(100);
+    expect(Math.max(...times)).toBeLessThan(115);
   });
 
   it('gives the thief a time a competent run can beat', () => {
     const time = typical('race:ice', 0, CONFIG.race.thiefBaseSpeed, CONFIG.race.thief);
     console.log('ice race, typical thief seconds:', time.toFixed(1));
-    expect(time).toBeGreaterThan(60);
-    expect(time).toBeLessThan(110);
+    expect(time).toBeGreaterThan(98);
+    expect(time).toBeLessThan(116);
   });
 });

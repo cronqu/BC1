@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const BASE = process.argv[2] || 'http://localhost:5174';
+const BASE = process.argv[2] || 'http://localhost:5173';
 const SHOTS = path.join(__dirname, '..', 'playtest-shots');
 const G = 420;
 const results = [];
@@ -70,9 +70,10 @@ async function driver(page, context, touch) {
     if (!held.has(name)) return;
     held.delete(name);
     if (!touch) return page.keyboard.up(keys[name]);
+    const lifted = points.get(name);
     points.delete(name);
-    // Lifting one finger of several is a move that no longer lists it.
-    await cdp.send('Input.dispatchTouchEvent', { type: points.size ? 'touchMove' : 'touchEnd', touchPoints: [...points.values()] });
+    // A touchEnd lifts the fingers it lists and leaves the others down.
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [lifted] });
   };
   const releaseAll = async () => {
     for (const name of [...held]) await release(name);
@@ -648,47 +649,51 @@ async function strip(d, level, tag, step) {
   }
 }
 
-(async () => {
-  fs.mkdirSync(SHOTS, { recursive: true });
-  const browser = await chromium.launch();
+module.exports = { driver };
 
-  const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
-  const run = async (name, fn) => {
-    if (only && !only.includes(name)) return;
-    console.log(`--- ${name}`);
-    try {
-      await fn();
-    } catch (e) {
-      check(`${name} ran to the end`, false, e.message);
-    }
-  };
+if (require.main === module) {
+  (async () => {
+    fs.mkdirSync(SHOTS, { recursive: true });
+    const browser = await chromium.launch();
 
-  const desk = await open(browser, 'desktop', { viewport: { width: 1280, height: 720 } });
-  const d = await driver(desk.page, desk.context, false);
-  const level = await dataChecks(d, desk.page);
-  await run('basics', () => basics(d, 'desktop'));
-  await run('mover', () => mover(d));
-  await run('icicle', () => icicle(d));
-  await run('forest', () => forest(d, 'desktop'));
-  await run('combinations', () => combinations(d));
-  await run('high', () => highPlaces(d));
-  await run('portals', () => portalSpots(d, level));
-  await run('stuck', () => neverStuck(d, level));
-  await run('route', () => route(d));
-  await run('alert', () => restartAndAlert(d, desk.page));
-  await run('strip', () => strip(d, level, 'desktop', 900));
-  await desk.context.close();
+    const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
+    const run = async (name, fn) => {
+      if (only && !only.includes(name)) return;
+      console.log(`--- ${name}`);
+      try {
+        await fn();
+      } catch (e) {
+        check(`${name} ran to the end`, false, e.message);
+      }
+    };
 
-  const phone = await open(browser, 'phone', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
-  const p = await driver(phone.page, phone.context, true);
-  await run('phone-basics', () => basics(p, 'phone'));
-  await run('phone-forest', () => forest(p, 'phone'));
-  await run('phone-strip', () => strip(p, level, 'phone', 3300));
-  await phone.context.close();
+    const desk = await open(browser, 'desktop', { viewport: { width: 1280, height: 720 } });
+    const d = await driver(desk.page, desk.context, false);
+    const level = await dataChecks(d, desk.page);
+    await run('basics', () => basics(d, 'desktop'));
+    await run('mover', () => mover(d));
+    await run('icicle', () => icicle(d));
+    await run('forest', () => forest(d, 'desktop'));
+    await run('combinations', () => combinations(d));
+    await run('high', () => highPlaces(d));
+    await run('portals', () => portalSpots(d, level));
+    await run('stuck', () => neverStuck(d, level));
+    await run('route', () => route(d));
+    await run('alert', () => restartAndAlert(d, desk.page));
+    await run('strip', () => strip(d, level, 'desktop', 900));
+    await desk.context.close();
 
-  await browser.close();
-  check('no console or page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
-  const failed = results.filter((ok) => !ok).length;
-  console.log(`\n${results.length - failed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+    const phone = await open(browser, 'phone', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+    const p = await driver(phone.page, phone.context, true);
+    await run('phone-basics', () => basics(p, 'phone'));
+    await run('phone-forest', () => forest(p, 'phone'));
+    await run('phone-strip', () => strip(p, level, 'phone', 3300));
+    await phone.context.close();
+
+    await browser.close();
+    check('no console or page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
+    const failed = results.filter((ok) => !ok).length;
+    console.log(`\n${results.length - failed} passed, ${failed} failed`);
+    process.exit(failed ? 1 : 0);
+  })();
+}

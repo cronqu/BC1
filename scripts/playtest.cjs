@@ -652,7 +652,7 @@ async function world(browser, { tag, options }) {
       const data = await info();
       const box = await page.locator('canvas').boundingBox();
       const k = box.width / data.view.width;
-      await page.touchscreen.tap(box.x + box.width / 2, box.y + (data.view.height / 2 - 6 + index * 66) * k);
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + (data.view.height / 2 - 6 + index * 76) * k);
     } else {
       const now = (await hook(() => window.__coinChase.menu())).index;
       for (let i = now; i < index; i++) await page.keyboard.press('ArrowDown');

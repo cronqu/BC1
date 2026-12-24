@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "playtest": "node scripts/playtest.cjs",
+    "playtest:all": "node scripts/playtest.cjs && node scripts/playtest-menus.cjs && node scripts/playtest-race.cjs && node scripts/playtest-ice.cjs && node scripts/playtest-full.cjs",
     "build:single": "npm run build && node scripts/singlefile.cjs"
   },
   "dependencies": {

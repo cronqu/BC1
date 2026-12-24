@@ -494,32 +494,36 @@ async function pictures(browser, tag, query, name, storeys) {
   await t.context.close();
 }
 
-(async () => {
-  fs.mkdirSync(SHOTS, { recursive: true });
-  const browser = await chromium.launch();
-  const step = async (label, fn) => {
-    try {
-      await fn();
-    } catch (e) {
-      check(`${label} ran to the end`, false, e.message);
+module.exports = { helpers, bot, openingSteps, iceSteps };
+
+if (require.main === module) {
+  (async () => {
+    fs.mkdirSync(SHOTS, { recursive: true });
+    const browser = await chromium.launch();
+    const step = async (label, fn) => {
+      try {
+        await fn();
+      } catch (e) {
+        check(`${label} ran to the end`, false, e.message);
+      }
+    };
+    if (ONLY !== 'runs') {
+      for (const tag of Object.keys(SIZES)) {
+        await step(`${tag} opening`, () => opening(browser, tag));
+        await step(`${tag} ice`, () => thief(browser, tag));
+        await step(`${tag} opening pictures`, () => pictures(browser, tag, '?level=openingRace', 'opening', [[0, 800], [1, 700], [2, 640], [3, 760], [4, 700], [5, 300], [6, 700], [7, 500]]));
+        await step(`${tag} ice pictures`, () => pictures(browser, tag, '?level=race:ice&score=100', 'ice', [[0, 1050], [1, 850], [2, 700], [3, 700], [4, 560], [5, 400], [6, 650], [7, 750], [8, 800]]));
+      }
     }
-  };
-  if (ONLY !== 'runs') {
-    for (const tag of Object.keys(SIZES)) {
-      await step(`${tag} opening`, () => opening(browser, tag));
-      await step(`${tag} ice`, () => thief(browser, tag));
-      await step(`${tag} opening pictures`, () => pictures(browser, tag, '?level=openingRace', 'opening', [[0, 800], [1, 700], [2, 640], [3, 760], [4, 700], [5, 300], [6, 700], [7, 500]]));
-      await step(`${tag} ice pictures`, () => pictures(browser, tag, '?level=race:ice&score=100', 'ice', [[0, 1050], [1, 850], [2, 700], [3, 700], [4, 560], [5, 400], [6, 650], [7, 750], [8, 800]]));
+    if (ONLY !== 'checks') {
+      await Promise.resolve();
+      if (ONLY !== 'ice') await step('opening run', () => fullRun(browser, 'opening', '?level=openingRace', openingSteps, 170, [0, 2, 5]));
+      await step('ice run', () => fullRun(browser, 'ice', '?level=race:ice&score=100', iceSteps, 170, [1, 5, 7]));
     }
-  }
-  if (ONLY !== 'checks') {
-    await Promise.resolve();
-    if (ONLY !== 'ice') await step('opening run', () => fullRun(browser, 'opening', '?level=openingRace', openingSteps, 170, [0, 2, 5]));
-    await step('ice run', () => fullRun(browser, 'ice', '?level=race:ice&score=100', iceSteps, 170, [1, 5, 7]));
-  }
-  await browser.close();
-  check('no console or page errors', errors.length === 0, errors.join(' | '));
-  const failed = results.filter((ok) => !ok).length;
-  console.log(`\n${results.length - failed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+    await browser.close();
+    check('no console or page errors', errors.length === 0, errors.join(' | '));
+    const failed = results.filter((ok) => !ok).length;
+    console.log(`\n${results.length - failed} passed, ${failed} failed`);
+    process.exit(failed ? 1 : 0);
+  })();
+}

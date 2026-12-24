@@ -202,7 +202,7 @@ export const CONFIG = {
     outOfLivesMs: 2200,
     noteMs: 2400, // "Progress saved" and similar small notes
     bannerMs: 2400, // world name on entering
-    bannerY: 190,
+    bannerY: 86, // top slot, clear of hazard warnings; hints wait until it has gone
     desktopPauseSize: 40,
   },
 

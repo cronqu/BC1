@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
-const BASE = process.argv[2] || 'http://localhost:5174';
+const BASE = process.argv[2] || 'http://localhost:5173';
 const SHOTS = path.join(__dirname, '..', 'playtest-shots');
 const KEY = 'coin-chase-slot-';
 const VALUES = [5, 10, 15, 20, 25, 30, 35, 40];
@@ -300,26 +300,30 @@ async function artSheets(browser) {
   await t.context.close();
 }
 
-(async () => {
-  fs.mkdirSync(SHOTS, { recursive: true });
-  const browser = await chromium.launch();
-  try {
-    for (const size of Object.keys(SIZES)) {
-      for (const run of [newGameAndSave, skipIntro, slides, comingSoon, blockedStorage]) {
-        try {
-          await run(browser, size);
-        } catch (error) {
-          check(`${size}: ${run.name} finished`, false, error.message.split('\n')[0]);
+module.exports = { open, errors, small };
+
+if (require.main === module) {
+  (async () => {
+    fs.mkdirSync(SHOTS, { recursive: true });
+    const browser = await chromium.launch();
+    try {
+      for (const size of Object.keys(SIZES)) {
+        for (const run of [newGameAndSave, skipIntro, slides, comingSoon, blockedStorage]) {
+          try {
+            await run(browser, size);
+          } catch (error) {
+            check(`${size}: ${run.name} finished`, false, error.message.split('\n')[0]);
+          }
         }
       }
+      await turning(browser);
+      await artSheets(browser);
+    } finally {
+      await browser.close();
     }
-    await turning(browser);
-    await artSheets(browser);
-  } finally {
-    await browser.close();
-  }
-  check('every button is at least 48 CSS px on the phone', small.size === 0, [...small].join(', '));
-  check('no console or page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
-  console.log(`${results.filter(Boolean).length}/${results.length} passed`);
-  process.exit(results.every(Boolean) ? 0 : 1);
-})();
+    check('every button is at least 48 CSS px on the phone', small.size === 0, [...small].join(', '));
+    check('no console or page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
+    console.log(`${results.filter(Boolean).length}/${results.length} passed`);
+    process.exit(results.every(Boolean) ? 0 : 1);
+  })();
+}

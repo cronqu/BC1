@@ -10,6 +10,8 @@ const BAR = { top: 162, bottom: 420, fromRight: 30 };
 const BUTTON = { w: 260, h: 70 };
 const INK = STYLE.ink;
 
+const box = (r: Phaser.Geom.Rectangle) => ({ x: r.x, y: r.y, w: r.width, h: r.height });
+
 export class RaceOverlay {
   private bar: Phaser.GameObjects.Graphics;
   private faces = new Map<string, Phaser.GameObjects.Image>();
@@ -42,11 +44,12 @@ export class RaceOverlay {
   }
 
   /** Where things are, for the development test hooks. */
-  get boxes(): { bar: { x: number; y: number; w: number; h: number } | null; count: string; button: { x: number; y: number; w: number; h: number } | null } {
+  get boxes(): { bar: { x: number; y: number; w: number; h: number } | null; count: string; countBox: { x: number; y: number; w: number; h: number } | null; button: { x: number; y: number; w: number; h: number } | null } {
     const { width, height } = this.scene.scale;
     return {
       bar: ui.race ? { x: width - BAR.fromRight - 62, y: BAR.top - 26, w: 80, h: BAR.bottom - BAR.top + 40 } : null,
       count: this.count.visible ? this.count.text : '',
+      countBox: this.count.visible ? box(this.count.getBounds()) : null,
       button: this.shown?.button ? { x: width / 2, y: height / 2 - 6, w: BUTTON.w, h: BUTTON.h } : null,
     };
   }

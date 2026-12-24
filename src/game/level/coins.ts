@@ -1,6 +1,7 @@
 /**
  * Coins. In a world, collected coins are remembered by id, and come back (never in view)
- * when too few are left to reach the target.
+ * when too few are left to reach the target. In a race they are remembered too, so losing
+ * on purpose or reloading cannot earn the same coins twice.
  */
 import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
@@ -19,11 +20,17 @@ export class Coins {
   /** Coins waiting to come back until the camera is elsewhere. */
   private pending: CoinData[] = [];
   private remembers: boolean;
+  private inWorld: boolean;
+  /** Keeps race coin ids apart from world coin ids in the save. */
+  private prefix: string;
 
   constructor(private ctx: LevelContext) {
-    this.remembers = ctx.level.kind === 'world';
+    const { kind } = ctx.level;
+    this.inWorld = kind === 'world';
+    this.remembers = kind !== 'practice';
+    this.prefix = kind === 'openingRace' || kind === 'thiefRace' ? `race:${kind}:` : '';
     for (const data of ctx.level.coins) {
-      if (!this.remembers || !session.isCoinCollected(data.id)) this.add(data);
+      if (!this.remembers || !session.isCoinCollected(this.prefix + data.id)) this.add(data);
     }
   }
 
@@ -66,7 +73,7 @@ export class Coins {
     });
     burst(scene, 'spark', x, y, 5, 24);
     if (this.remembers) {
-      session.collectCoin(id);
+      session.collectCoin(this.prefix + id);
       this.checkSupply();
     } else {
       session.collectCoins(1);
@@ -75,7 +82,7 @@ export class Coins {
 
   /** Call after a coin is collected or a life is lost. */
   checkSupply(): void {
-    if (!this.remembers) return;
+    if (!this.inWorld) return;
     const value = (this.present.length + this.pending.length) * CONFIG.points.perCoin;
     if (!session.respawnCoinsIfNeeded(value)) return;
     const here = new Set([...this.present.map((c) => c.data.id), ...this.pending.map((c) => c.id)]);

@@ -237,6 +237,14 @@ export class LevelScene extends Phaser.Scene {
       return;
     }
 
+    // A save made just as the last life went comes back with none: finish the game over.
+    if (this.level.kind === 'world' && !ui.outOfLives && session.isGameOver()) {
+      this.playerBody.setVelocity(0, 0);
+      this.playerBody.moves = false;
+      if (this.levelMs >= CONFIG.world.alertGraceMs) this.beginGameOver();
+      return;
+    }
+
     this.helpers.update(dt);
     this.traps.update(dt);
     const active = this.controlEnabled && this.hurtMs <= 0 && !ui.outOfLives;
