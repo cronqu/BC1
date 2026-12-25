@@ -1,17 +1,15 @@
 /**
  * Light and life around the play layer: scattered plants, soft glows, ground shadows,
- * coin sparkles, drifting particles, a dim foreground fringe and a gentle vignette.
+ * coin sparkles and drifting particles.
  * Everything is a small picture that is moved about; nothing is redrawn each frame.
  */
 import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import type { LevelData, Platform } from '../../levels/types';
-import { canvasTexture, css, ellipse, random } from '../art/canvas';
+import { random } from '../art/canvas';
 import { SCATTER, scatterTexture } from '../art/decorArt';
-import { mix, PALETTES, type ThemeId } from '../art/style';
+import { STYLE } from '../art/style';
 import type { LevelScene } from '../scenes/LevelScene';
-
-const FRINGE_H = 36;
 
 interface Drifter {
   image: Phaser.GameObjects.Image;
@@ -22,39 +20,11 @@ interface Drifter {
   phase: number;
 }
 
-function fringeTexture(scene: Phaser.Scene, theme: ThemeId): string {
-  const p = PALETTES[theme];
-  const dark = mix(p.close, 0x151638, 0.35);
-  return canvasTexture(scene, `fringe-${theme}`, 1024, FRINGE_H, (c) => {
-    const rand = random(theme.length * 77);
-    for (const at of [50, 340, 610, 900]) {
-      if (theme === 'ice') {
-        // Soft snow drifts in blue shadow.
-        ellipse(c, at, FRINGE_H + 8, 58 + rand() * 30, 26, css(mix(0x8fb8e0, dark, 0.45)));
-        ellipse(c, at + 44, FRINGE_H + 8, 34, 20, css(mix(0x8fb8e0, dark, 0.6)));
-        ellipse(c, at - 10, FRINGE_H - 13, 26, 3, css(0xd4ebff, 0.6));
-      } else {
-        // Rounded leaves, never anything pointed that could look like a spike.
-        for (let i = 0; i < 13; i++) {
-          const x = at - 48 + i * 8;
-          const tall = 8 + rand() * 14 + Math.sin((i / 12) * Math.PI) * 8;
-          c.save();
-          c.translate(x, FRINGE_H);
-          c.rotate((i - 6) * 0.11);
-          ellipse(c, 0, -tall * 0.55, 6, tall * 0.6, css(mix(dark, p.foliage, i % 3 ? 0.1 : 0.3)));
-          c.restore();
-        }
-      }
-    }
-  });
-}
-
 export class Atmosphere {
   private shadows: Phaser.GameObjects.Image[] = [];
   private walkers: Phaser.GameObjects.Image[] | null = null;
   private glints: { image: Phaser.GameObjects.Image; age: number }[] = [];
   private drifters: Drifter[] = [];
-  private fringe: Phaser.GameObjects.TileSprite | null = null;
   private clock = 0;
   private nextGlint = 0;
   private rand = random(4242);
@@ -67,15 +37,6 @@ export class Atmosphere {
     const E = CONFIG.effects;
     this.scatter();
     this.lights();
-    // A dim fringe along the very bottom. Tall levels would have it pass over ledges, so only flat ones.
-    if (level.height <= CONFIG.view.height) {
-      this.fringe = scene.add
-        .tileSprite(-4, CONFIG.view.height - FRINGE_H, scene.scale.width + 8, FRINGE_H, fringeTexture(scene, theme))
-        .setOrigin(0)
-        .setScrollFactor(0)
-        .setDepth(22)
-        .setAlpha(0.92);
-    }
     for (let i = 0; i < E.sparkleCount; i++) {
       this.glints.push({ image: scene.add.image(0, 0, 'glint').setDepth(11).setVisible(false), age: 1 });
     }
@@ -121,20 +82,37 @@ export class Atmosphere {
       .setDepth(depth);
   }
 
+  /** A pool of light lying on the ground. */
+  private pool(x: number, y: number, w: number, alpha: number, colour: number = STYLE.lamplight): void {
+    this.scene.add.image(x, y + 5, 'soft-glow').setDisplaySize(w, w * 0.2).setTint(colour).setAlpha(alpha).setDepth(2);
+  }
+
   private lights(): void {
     const { level } = this;
-    const warm = PALETTES[level.theme].warm;
+    const warm = STYLE.lamplight;
     for (const d of level.decor ?? []) {
       const s = d.scale ?? 1;
       if (d.kind === 'lampPost') {
-        this.glowAt(d.x, d.y - 105 * s, 110 * s, warm, 0.45, -5.5);
-        this.scene.add.image(d.x, d.y, 'soft-glow').setDisplaySize(90 * s, 18).setTint(warm).setAlpha(0.45).setDepth(2);
+        this.glowAt(d.x, d.y - 105 * s, 190 * s, warm, 0.62, -5.5);
+        this.pool(d.x, d.y, 190 * s, 0.6);
+      } else if (d.kind === 'tower') {
+        this.pool(d.x, d.y, 260, 0.6);
       }
     }
     for (const house of level.houses ?? []) {
-      this.glowAt(house.x + house.w * 0.22 + 22, house.y - house.h + 49, 130, warm, 0.35, -4.5);
+      this.glowAt(house.x + house.w * 0.22 + 22, house.y - house.h + 49, 170, warm, 0.45, -4.5);
+      // Light spills out of both doorways.
+      for (const x of [house.x - 14, house.x + house.w + 14]) {
+        this.glowAt(x, house.y - 34, 150, warm, 0.42, -4.6);
+        this.pool(x, house.y, 200, 0.6);
+      }
+      this.pool(house.x + house.w / 2, house.y, house.w, 0.5);
     }
-    if (level.flag) this.glowAt(level.flag.x + 20, level.flag.y - 98, 110, 0xffc0dc, 0.3, -5.5);
+    if (level.stash) this.pool(level.stash.x, level.stash.y, 130, 0.6, 0xffc070);
+    if (level.flag) {
+      this.glowAt(level.flag.x + 20, level.flag.y - 90, 210, 0xff9ab0, 0.5, -5.5);
+      this.pool(level.flag.x + 10, level.flag.y, 180, 0.5, 0xffa88a);
+    }
   }
 
   private addDrifters(key: string, count: number, vx: number, vy: number, depth: number): void {
@@ -234,10 +212,6 @@ export class Atmosphere {
     const dt = deltaMs / 1000;
     this.clock += dt;
     const cam = this.scene.cameras.main;
-    if (this.fringe) {
-      if (this.fringe.width !== cam.width + 8) this.fringe.width = cam.width + 8;
-      this.fringe.tilePositionX = cam.scrollX * CONFIG.camera.fringeParallax;
-    }
     for (const d of this.drifters) {
       d.x += d.vx * dt;
       d.y += d.vy * dt + Math.sin(this.clock * 1.7 + d.phase) * 8 * dt;

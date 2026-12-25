@@ -4,6 +4,7 @@ import { ensureHeroTextures } from '../../art/heroArt';
 import { STYLE } from '../../art/style';
 import { session } from '../../session';
 import { FONT, ui, type RaceBanner } from '../../shared';
+import { bevel, faceTexture } from '../../ui/widgets';
 
 /** The bar stays between the pause button and notes above, and the jump button below. */
 const BAR = { top: 162, bottom: 420, fromRight: 30 };
@@ -14,6 +15,7 @@ const box = (r: Phaser.Geom.Rectangle) => ({ x: r.x, y: r.y, w: r.width, h: r.he
 
 export class RaceOverlay {
   private bar: Phaser.GameObjects.Graphics;
+  private rail: Phaser.GameObjects.Image;
   private faces = new Map<string, Phaser.GameObjects.Image>();
   private count: Phaser.GameObjects.Text;
   private panel: Phaser.GameObjects.Container | null = null;
@@ -27,6 +29,8 @@ export class RaceOverlay {
   };
 
   constructor(private scene: Phaser.Scene) {
+    const long = BAR.bottom - BAR.top + 20;
+    this.rail = scene.add.image(0, 0, faceTexture(scene, 16, long, 8, 0xf4efff, { alpha: 0.95, line: INK })).setDepth(4).setVisible(false);
     this.bar = scene.add.graphics().setDepth(4);
     this.count = scene.add
       .text(0, 0, '', { fontFamily: FONT, fontSize: '110px', fontStyle: 'bold', color: '#ffffff', stroke: '#1d2433', strokeThickness: 14 })
@@ -88,13 +92,13 @@ export class RaceOverlay {
     const g = this.bar;
     g.clear();
     if (!race || !visible) {
+      this.rail.setVisible(false);
       for (const face of this.faces.values()) face.setVisible(false);
       return;
     }
     const x = this.scene.scale.width - BAR.fromRight;
     const { top, bottom } = BAR;
-    g.fillStyle(0xffffff, 0.92).fillRoundedRect(x - 8, top - 10, 16, bottom - top + 20, 8);
-    g.lineStyle(3, INK).strokeRoundedRect(x - 8, top - 10, 16, bottom - top + 20, 8);
+    this.rail.setVisible(true).setPosition(x, (top + bottom) / 2);
     // Finish flag on top: a little chequered square.
     for (let i = 0; i < 4; i++) {
       for (let j = 0; j < 3; j++) g.fillStyle((i + j) % 2 === 0 ? INK : 0xffffff).fillRect(x - 12 + i * 6, top - 28 + j * 6, 6, 6);
@@ -128,19 +132,16 @@ export class RaceOverlay {
     const w = Math.min(width - 150, 600);
     const top = height / 2 - 190;
     const h = banner.button ? 232 : 148;
+    const back = bevel(this.scene, width / 2 - w / 2, top, w, h, 22, STYLE.uiPanel, { line: INK, lineWidth: 4 });
     const g = this.scene.add.graphics();
-    g.fillStyle(STYLE.uiPanel).fillRoundedRect(width / 2 - w / 2, top, w, h, 22);
-    g.lineStyle(5, INK).strokeRoundedRect(width / 2 - w / 2, top, w, h, 22);
     g.fillStyle(banner.good ? STYLE.coinGold : 0x9fd8ff).fillRoundedRect(width / 2 - w / 2 + 10, top + 10, w - 20, 10, 5);
     const style = { fontFamily: FONT, fontStyle: 'bold', color: '#1d2433', align: 'center', wordWrap: { width: w - 40 } };
     const title = this.scene.add.text(width / 2, top + 62, banner.title, { ...style, fontSize: '34px' }).setOrigin(0.5);
     const sub = this.scene.add.text(width / 2, top + 112, banner.subtitle, { ...style, fontSize: '22px' }).setOrigin(0.5);
-    const parts: Phaser.GameObjects.GameObject[] = [g, title, sub];
+    const parts: Phaser.GameObjects.GameObject[] = [back, g, title, sub];
     if (banner.button) {
       const y = height / 2 - 6;
-      const face = this.scene.add.graphics();
-      face.fillStyle(0x2f9e55).fillRoundedRect(width / 2 - BUTTON.w / 2, y - BUTTON.h / 2, BUTTON.w, BUTTON.h, 18);
-      face.lineStyle(4, INK).strokeRoundedRect(width / 2 - BUTTON.w / 2, y - BUTTON.h / 2, BUTTON.w, BUTTON.h, 18);
+      const face = bevel(this.scene, width / 2 - BUTTON.w / 2, y - BUTTON.h / 2, BUTTON.w, BUTTON.h, 18, 0x2f9e55, { line: INK, gloss: true });
       const label = this.scene.add
         .text(width / 2, y, banner.button, { ...style, fontSize: '30px', color: '#ffffff' })
         .setOrigin(0.5);

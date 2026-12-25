@@ -2,17 +2,21 @@
 import Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import { largeCoin } from '../art/propArt';
-import { PALETTES, STYLE, lighten, shade } from '../art/style';
+import { canvasTexture } from '../art/canvas';
+import { STYLE, edge, lighten, shade } from '../art/style';
+import { paintTerrain } from '../art/terrain';
 import { audio, type TrackId } from '../audio';
 import { SCENE } from '../flow';
 import { drawHeroPreview, type HeroPreview } from '../player/HeroView';
 import { session } from '../session';
 import { MenuScene } from '../ui/MenuScene';
-import { sky } from '../ui/scenery';
-import { BUTTON, panel, text } from '../ui/widgets';
+import { ground, hills, sky } from '../ui/scenery';
+import { BUTTON, bevel, panel, text } from '../ui/widgets';
 
 const COLOURS = [0x3d9bd9, 0x2fb8ac, 0x8a6fd6, 0xf27ea9, 0x5cb85c, 0x4f7ee0, 0xf2853f, 0x9bbf3b];
 const ROOF = 252;
+/** Words with nothing but scenery behind them. */
+const OVER_SKY = { color: '#ffffff', stroke: '#1a1c4a', strokeThickness: 6 };
 const WATER = 0x6fd3f2;
 
 type Phase = 'pick' | 'ride' | 'reveal';
@@ -59,7 +63,11 @@ export class SlidesScene extends MenuScene {
   protected build(): void {
     this.hero = null;
     this.curve = null;
+    const { width } = this.scale;
     sky(this, 'town');
+    hills(this, 'town', this.phase === 'ride' ? 470 : 330, 0, width, [
+      { id: 'clockTower', x: 90, scale: 0.8 }, { id: 'rooftops', x: width - 130, scale: 0.8 }, { id: 'balloon', x: width * 0.3, scale: 0.7, up: 190 },
+    ]);
     if (this.phase === 'ride') this.buildRide();
     else this.buildRow();
   }
@@ -69,23 +77,21 @@ export class SlidesScene extends MenuScene {
   }
 
   private buildRow(): void {
-    const { width, height } = this.scale;
-    const p = PALETTES.town;
+    const { width } = this.scale;
+    ground(this, 'town', ROOF);
+    const { x, w } = this.columns();
+    x.forEach((cx, i) => bevel(this, cx - (w - 12) / 2, ROOF + 10, w - 12, 190, 18, COLOURS[i % COLOURS.length]));
     const g = this.add.graphics();
-    g.fillStyle(p.stone).fillRect(0, ROOF, width, height - ROOF);
-    g.fillStyle(p.block).fillRect(0, ROOF, width, 18);
-    g.lineStyle(STYLE.outline, STYLE.ink).lineBetween(0, ROOF, width, ROOF);
     const reveal = this.phase === 'reveal';
     const values = session.state.slides;
-    const { x, w } = this.columns();
 
     if (reveal) {
       this.heading(`+${values[this.chosen]} points!`);
-      text(this, width / 2, 104, `Your score: ${session.state.score}. Here is what every slide held.`, 21);
+      text(this, width / 2, 104, `Your score: ${session.state.score}. Here is what every slide held.`, 21, OVER_SKY);
     } else {
       this.heading('Pick a waterslide!');
       const how = navigator.maxTouchPoints > 0 ? 'Tap a slide.' : 'Click a slide, or use the arrow keys and Enter.';
-      text(this, width / 2, 104, how, 22);
+      text(this, width / 2, 104, how, 22, OVER_SKY);
     }
 
     x.forEach((cx, i) => {
@@ -93,12 +99,11 @@ export class SlidesScene extends MenuScene {
       const tube = w - 12;
       const mine = reveal && i === this.chosen;
       // The chute and the water running down it.
-      g.fillStyle(colour).fillRoundedRect(cx - tube / 2, ROOF + 10, tube, 190, 18);
-      g.fillStyle(shade(colour)).fillRoundedRect(cx + tube / 2 - 14, ROOF + 24, 10, 164, 5);
+      g.fillStyle(0xffffff, 0.4).fillRoundedRect(cx - tube / 2 + 7, ROOF + 26, 5, 150, 2);
+      g.fillStyle(shade(colour, 0.4)).fillRoundedRect(cx - tube / 4 - 4, ROOF + 24, tube / 2 + 8, 168, 14);
       g.fillStyle(WATER).fillRoundedRect(cx - tube / 4, ROOF + 26, tube / 2, 162, 12);
       g.lineStyle(3, lighten(WATER, 0.6)).lineBetween(cx - 6, ROOF + 48, cx - 6, ROOF + 92).lineBetween(cx + 6, ROOF + 108, cx + 6, ROOF + 166);
-      g.lineStyle(STYLE.outline, STYLE.ink).strokeRoundedRect(cx - tube / 2, ROOF + 10, tube, 190, 18);
-      this.add.circle(cx, ROOF + 40, 22, STYLE.white).setStrokeStyle(STYLE.outline, STYLE.ink);
+      this.add.circle(cx, ROOF + 40, 22, STYLE.white).setStrokeStyle(STYLE.outline, edge(colour, 0.7));
       text(this, cx, ROOF + 40, `${i + 1}`, 26);
       if (reveal) {
         const y = mine ? 188 : 200;
@@ -153,18 +158,25 @@ export class SlidesScene extends MenuScene {
     this.curve = new Phaser.Curves.Spline(bends.map(([dx, y]) => new Phaser.Math.Vector2(cx + dx * swing, y)));
     const points = this.curve.getSpacedPoints(90);
     const g = this.add.graphics();
-    g.fillStyle(PALETTES.town.stone).fillRect(cx - 60, 130, 120, 410);
+    const tower = canvasTexture(this, 'slide-tower', 150, 420, (c) => {
+      paintTerrain(c, 'town', { style: 'ground', surface: 'normal' }, 150, 400, true, true);
+    });
+    this.children.moveBelow(this.add.image(cx, 126, tower).setOrigin(0.5, 0), g);
     const pipe = (thickness: number, paint: number, offset: number): void => {
       g.fillStyle(paint);
       for (const point of this.curve!.getSpacedPoints(260)) g.fillCircle(point.x, point.y + offset, thickness / 2);
     };
-    pipe(70, STYLE.ink, 0);
-    pipe(64, colour, 0);
+    pipe(76, 0x0e1038, 5);
+    pipe(68, shade(colour, 0.45), 1);
+    pipe(60, colour, -1);
+    pipe(46, lighten(colour, 0.22), -4);
+    pipe(36, shade(colour, 0.35), -5);
     pipe(30, WATER, -4);
     g.lineStyle(4, lighten(WATER, 0.6));
     for (let i = 4; i < points.length - 4; i += 12) g.lineBetween(points[i].x, points[i].y - 4, points[i + 3].x, points[i + 3].y - 4);
     g.fillStyle(WATER).fillEllipse(cx, 492, 300, 70);
-    g.lineStyle(STYLE.outline, STYLE.ink).strokeEllipse(cx, 492, 300, 70);
+    g.fillStyle(lighten(WATER, 0.5), 0.7).fillEllipse(cx - 20, 484, 210, 34);
+    g.lineStyle(STYLE.outline, edge(WATER, 0.7)).strokeEllipse(cx, 492, 300, 70);
     this.heading(`Wheee! Slide ${this.chosen + 1}`);
     this.hero = drawHeroPreview(this, session.state.hero, points[0].x, points[0].y, 2);
     this.moveRider();

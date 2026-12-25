@@ -6,7 +6,7 @@ import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import type { MoverData, SurfaceKind, SwingData } from '../../levels/types';
 import { addPlatformImages } from '../art/levelArt';
-import { PALETTES, STYLE } from '../art/style';
+import { edge, lighten, PALETTES, STYLE } from '../art/style';
 import type { LevelContext, PlayerRef } from './context';
 
 const THICKNESS = 22;
@@ -56,7 +56,7 @@ export class MovingPlatforms {
     const dx = m.toX - m.x;
     const dy = m.toY - m.y;
     const length = Math.hypot(dx, dy);
-    track.fillStyle(STYLE.ink, 0.28);
+    track.fillStyle(lighten(PALETTES[this.ctx.level.theme].stone, 0.3), 0.45);
     for (let d = 0; d <= length; d += 16) {
       track.fillCircle(m.x + m.w / 2 + (dx * d) / length, m.y + THICKNESS / 2 + (dy * d) / length, 3);
     }
@@ -89,12 +89,12 @@ export class MovingPlatforms {
     const view = this.makeView(s.w, 'slab', surface);
     const redraw = (): void => {
       ropes.clear();
-      for (const [colour, width] of [[STYLE.ink, 6], [wood, 3]] as const) {
+      for (const [colour, width] of [[edge(wood, 0.78), 6], [lighten(wood, 0.3), 3]] as const) {
         ropes.lineStyle(width, colour);
         for (const dx of [8, s.w - 8]) ropes.lineBetween(s.pivotX, s.pivotY, view.x + dx, view.y + 4);
       }
       ropes.fillStyle(wood).fillCircle(s.pivotX, s.pivotY, 10);
-      ropes.lineStyle(STYLE.outline, STYLE.ink).strokeCircle(s.pivotX, s.pivotY, 10);
+      ropes.lineStyle(STYLE.outline, edge(wood, 0.78)).strokeCircle(s.pivotX, s.pivotY, 10);
     };
     this.push({
       id: s.id,

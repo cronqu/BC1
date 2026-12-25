@@ -51,7 +51,7 @@ export class SlotsScene extends MenuScene {
   protected build(): void {
     const { width, height } = this.scale;
     sky(this, 'meadow');
-    hills(this, 'meadow', 500);
+    hills(this, 'meadow', 500, 0, width, [{ id: 'treeHouse', x: 40 }, { id: 'cliff', x: width - 60 }, { id: 'isle', x: width * 0.66, scale: 0.6, up: 260 }]);
     this.button({ id: 'back', label: 'Back', x: 70, y: 42, w: 116, onPress: () => this.back() });
     text(this, width / 2, 40, 'Choose a game', 38, { color: '#ffffff', stroke: '#1d2433', strokeThickness: 8 });
 
@@ -112,7 +112,9 @@ export class SlotsScene extends MenuScene {
         });
       }
     });
-    text(this, width / 2, height - 23, PRIVACY, 16, { wordWrap: { width: width - 24 }, color: '#1d2433' });
+    text(this, width / 2, height - 23, PRIVACY, 16, {
+      wordWrap: { width: width - 24 }, color: '#ffffff', stroke: '#0c2f38', strokeThickness: 5,
+    });
   }
 
   private newGame(slot: number): void {

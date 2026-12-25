@@ -101,7 +101,7 @@ export class CustomizeScene extends MenuScene {
   protected build(): void {
     const { width } = this.scale;
     sky(this, 'meadow');
-    hills(this, 'meadow', 520);
+    hills(this, 'meadow', 520, 0, width, [{ id: 'treeHouse', x: 30, scale: 1.05 }, { id: 'cliff', x: width - 40 }]);
 
     const left = Math.min(340, width * 0.41);
     const row = Math.min(440, width - left - 32);

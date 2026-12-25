@@ -1,96 +1,121 @@
 /** Scenery and props only the story scenes need, drawn in code. Stage coordinates. */
 import type Phaser from 'phaser';
+import { cottage } from '../art/backdrop';
+import { canvasTexture } from '../art/canvas';
+import { decorTexture } from '../art/decorArt';
 import { PALETTES, STYLE, lighten, shade } from '../art/style';
-import { ground, hills, sky } from '../ui/scenery';
+import { ground, hills, sky, type Piece } from '../ui/scenery';
 import { GROUND, SLIDE, STAGE_WIDTH, type Story } from './data';
 
 const WATER = 0x6fd3f2;
 /** Backgrounds carry on this far past the stage, for wide screens. */
 const EDGE = 280;
 
-/** A waterslide mouth: a tube that the runners dive into. */
-function slideMouth(scene: Phaser.Scene, x: number, y: number, colour: number): void {
-  const g = scene.add.graphics();
-  g.fillStyle(colour).fillRoundedRect(x - 56, y - 104, 112, 118, { tl: 56, tr: 56, bl: 6, br: 6 });
-  g.lineStyle(STYLE.outline, STYLE.ink).strokeRoundedRect(x - 56, y - 104, 112, 118, { tl: 56, tr: 56, bl: 6, br: 6 });
-  g.fillStyle(shade(colour, 0.5)).fillRoundedRect(x - 38, y - 84, 76, 96, { tl: 38, tr: 38, bl: 4, br: 4 });
-  g.fillStyle(WATER).fillEllipse(x, y + 8, 82, 18);
-  g.lineStyle(3, lighten(WATER, 0.6)).lineBetween(x - 22, y + 6, x + 4, y + 6).lineBetween(x + 14, y + 11, x + 28, y + 11);
-}
+/** Set pieces that stand behind each kind of scene, by theme. They keep clear of the middle, where the story plays. */
+const PIECES: Record<Story['theme'], readonly Piece[]> = {
+  ice: [
+    { id: 'cabinRock', x: 40, scale: 0.95 }, { id: 'crystals', x: 330, scale: 0.72 }, { id: 'frostTree', x: 700 },
+    { id: 'iceArch', x: -210 }, { id: 'crystals', x: 950, flip: true },
+  ],
+  town: [
+    { id: 'balloon', x: 230, scale: 0.8, up: 230 }, { id: 'clockTower', x: 60 }, { id: 'rooftops', x: 360, scale: 0.8 },
+    { id: 'domeHall', x: 690 }, { id: 'rooftops', x: -200 }, { id: 'clockTower', x: 930, scale: 0.9 },
+  ],
+  meadow: [
+    { id: 'isle', x: 350, scale: 0.7, up: 180 }, { id: 'treeHouse', x: 40, scale: 0.95 }, { id: 'cliff', x: 720, scale: 0.95 },
+    { id: 'treeHouse', x: 960, flip: true }, { id: 'cliff', x: -240 },
+  ],
+};
 
-function tower(scene: Phaser.Scene, theme: Story['theme']): void {
-  const p = PALETTES[theme];
-  const g = scene.add.graphics();
-  g.fillStyle(p.stone).fillRect(470, 40, 180, GROUND - 40);
-  g.fillStyle(shade(p.stone)).fillRect(618, 40, 32, GROUND - 40);
-  g.lineStyle(STYLE.outline, shade(p.stone, 0.45)).strokeRect(470, 40, 180, GROUND - 40);
-  g.fillStyle(p.block).fillRoundedRect(454, 26, 212, 26, 8);
-  g.fillStyle(p.accent);
-  for (let y = 76; y < GROUND - 110; y += 62) for (let x = 488; x < 610; x += 46) g.fillRoundedRect(x, y, 24, 34, 10);
-  g.fillStyle(shade(p.wood)).fillRoundedRect(512, GROUND - 76, 56, 76, { tl: 26, tr: 26, bl: 0, br: 0 });
-}
-
-function rooftops(scene: Phaser.Scene): void {
-  const g = scene.add.graphics();
-  const p = PALETTES.town;
-  for (let x = -EDGE, i = 0; x < STAGE_WIDTH + EDGE; x += 118, i++) {
-    const top = 320 + ((i * 47) % 60);
-    g.fillStyle(lighten(p.stone, 0.25)).fillRect(x, top, 100, GROUND - top);
-    g.fillStyle(lighten(p.block, 0.3)).fillTriangle(x - 8, top, x + 108, top, x + 50, top - 36);
+/** A round, glossy tube drawn as strokes from dark to light, with a soft shadow. */
+function tube(g: Phaser.GameObjects.Graphics, x0: number, y0: number, x1: number, y1: number, width: number, colour: number): void {
+  const strokes: [number, number, number][] = [
+    [width + 6, shade(colour, 0.68), 0], [width, shade(colour, 0.4), 0], [width * 0.84, shade(colour, 0.16), -width * 0.05],
+    [width * 0.62, colour, -width * 0.11], [width * 0.36, lighten(colour, 0.24), -width * 0.19], [width * 0.1, lighten(colour, 0.72), -width * 0.27],
+  ];
+  for (const [w, paint, lift] of strokes) {
+    g.lineStyle(w, paint).lineBetween(x0, y0 + lift, x1, y1 + lift);
+    g.fillStyle(paint).fillCircle(x1, y1 + lift, w / 2);
   }
 }
 
-function roofFloor(scene: Phaser.Scene, theme: Story['theme']): void {
-  const p = PALETTES[theme];
+/** A waterslide mouth: a tube that the runners dive into. */
+function slideMouth(scene: Phaser.Scene, x: number, y: number, colour: number): void {
+  scene.add.image(x, y - 40, 'soft-glow').setDisplaySize(300, 260).setTint(0x7fe0ff).setAlpha(0.4);
   const g = scene.add.graphics();
-  const height = scene.scale.height;
-  g.fillStyle(p.stone).fillRect(-EDGE, GROUND, STAGE_WIDTH + EDGE * 2, height - GROUND);
-  g.fillStyle(p.block).fillRect(-EDGE, GROUND, STAGE_WIDTH + EDGE * 2, 18);
-  g.lineStyle(STYLE.outline, STYLE.ink).lineBetween(-EDGE, GROUND, STAGE_WIDTH + EDGE, GROUND);
-  g.lineStyle(3, shade(p.stone, 0.2));
-  for (let x = -EDGE + 30; x < STAGE_WIDTH + EDGE; x += 90) g.lineBetween(x, GROUND + 44, x + 50, GROUND + 44);
+  const arch = (half: number, top: number, paint: number, low = 14): void => {
+    g.fillStyle(paint).fillRoundedRect(x - half, y - top, half * 2, top + low, { tl: half, tr: half, bl: 6, br: 6 });
+  };
+  g.fillStyle(0x0e1038, 0.35).fillEllipse(x, y + 14, 150, 20);
+  arch(59, 107, shade(colour, 0.68), 16);
+  arch(56, 104, shade(colour, 0.3));
+  arch(52, 101, colour);
+  arch(46, 96, lighten(colour, 0.3));
+  arch(42, 90, shade(colour, 0.45));
+  arch(38, 85, shade(colour, 0.78), 10);
+  g.fillStyle(0xffffff, 0.65).fillEllipse(x - 34, y - 72, 9, 26);
+  g.fillStyle(shade(WATER, 0.25)).fillEllipse(x, y + 8, 86, 20);
+  g.fillStyle(WATER).fillEllipse(x, y + 6, 78, 14);
+  g.lineStyle(3, lighten(WATER, 0.6)).lineBetween(x - 22, y + 5, x + 4, y + 5).lineBetween(x + 14, y + 9, x + 28, y + 9);
+}
+
+/** The tall building, with its door and lamplight at the foot. */
+function tower(scene: Phaser.Scene, theme: Story['theme']): void {
+  scene.add.image(560, GROUND + 5, decorTexture(scene, theme, 'tower')).setOrigin(0.5, 1).setScale(1.04);
+  lightPool(scene, 540, GROUND + 6, 260);
+}
+
+function lightPool(scene: Phaser.Scene, x: number, y: number, w: number): void {
+  scene.add.image(x, y, 'soft-glow').setDisplaySize(w, w * 0.2).setTint(STYLE.lamplight).setAlpha(0.6);
 }
 
 /** Draws the background of a story. */
 export function drawSet(scene: Phaser.Scene, story: Story): void {
   const { theme, set } = story;
+  const high = set === 'rooftop' || set === 'summit';
   sky(scene, theme, -EDGE, STAGE_WIDTH + EDGE);
-  if (set === 'rooftop') rooftops(scene);
-  else hills(scene, theme, set === 'summit' ? 450 : 390, -EDGE, STAGE_WIDTH + EDGE);
+  // A big building needs clear sky behind it.
+  const pieces = set === 'towerFoot' ? PIECES[theme].filter((q) => Math.abs(q.x - 580) > 200) : PIECES[theme];
+  hills(scene, theme, high ? 470 : 400, -EDGE, STAGE_WIDTH + EDGE, pieces);
+  ground(scene, theme, GROUND, -EDGE, STAGE_WIDTH + EDGE, high);
   if (set === 'towerFoot') tower(scene, theme);
-  if (set === 'rooftop' || set === 'summit') {
-    roofFloor(scene, set === 'rooftop' ? 'town' : theme);
+  if (high) {
+    // Lamp posts light the roof.
+    for (const x of [-90, 250, 840]) {
+      scene.add.image(x, GROUND + 2, decorTexture(scene, theme, 'lampPost')).setOrigin(0.5, 1);
+      scene.add.image(x, GROUND - 105, 'soft-glow').setDisplaySize(180, 180).setTint(STYLE.lamplight).setAlpha(0.55);
+      lightPool(scene, x, GROUND + 5, 190);
+    }
     slideMouth(scene, SLIDE.x, SLIDE.y, set === 'rooftop' ? 0x3d9bd9 : 0x8a6fd6);
-  } else ground(scene, theme, GROUND, -EDGE, STAGE_WIDTH + EDGE);
+  }
   if (set === 'snow') {
     // The end of the waterslide the hero rode in on.
     const g = scene.add.graphics();
-    g.lineStyle(58, STYLE.ink).lineBetween(-EDGE, 40, 68, 196);
-    g.lineStyle(50, 0x3d9bd9).lineBetween(-EDGE, 40, 68, 196);
-    g.fillStyle(0x3d9bd9).fillCircle(68, 196, 27);
-    g.lineStyle(STYLE.outline, STYLE.ink).strokeCircle(68, 196, 28);
-    g.fillStyle(shade(0x3d9bd9, 0.5)).fillCircle(74, 199, 19);
+    tube(g, -EDGE, 40, 68, 196, 52, 0x3d9bd9);
+    g.fillStyle(shade(0x3d9bd9, 0.68)).fillEllipse(78, 199, 46, 56);
+    g.fillStyle(lighten(0x3d9bd9, 0.35)).fillEllipse(79, 199, 41, 51);
+    g.fillStyle(shade(0x3d9bd9, 0.76)).fillEllipse(81, 200, 32, 42);
+    g.fillStyle(WATER).fillEllipse(83, 214, 24, 12);
   }
 }
 
 /** A trail of footprints leading to the right from x, y. */
 export function prints(scene: Phaser.Scene): Phaser.GameObjects.Container {
   const g = scene.add.graphics();
-  g.fillStyle(0x2c4a75);
+  g.fillStyle(0x3f6fb8);
   for (let i = 0; i < 9; i++) g.fillEllipse(i * 34, (i % 2) * 8, 20, 9);
   return scene.add.container(0, 0, [g]);
 }
 
 /** A little house far away, with smoke. */
 export function house(scene: Phaser.Scene): Phaser.GameObjects.Container {
-  const g = scene.add.graphics();
-  g.fillStyle(0x8a5a2b).fillRect(-30, -40, 60, 40);
-  g.fillStyle(0xf4f8ff).fillTriangle(-40, -38, 40, -38, 0, -70);
-  g.lineStyle(3, STYLE.ink).strokeRect(-30, -40, 60, 40).strokeTriangle(-40, -38, 40, -38, 0, -70);
-  g.fillStyle(0xffe27a).fillRect(-20, -30, 14, 14);
-  g.fillStyle(0x6b4a2b).fillRect(16, -68, 10, 18);
-  g.fillStyle(0xffffff, 0.85).fillCircle(24, -82, 9).fillCircle(34, -96, 12).fillCircle(48, -110, 15);
-  return scene.add.container(0, 0, [g]);
+  const p = PALETTES.ice;
+  const key = canvasTexture(scene, 'story-house', 130, 120, (c) => {
+    cottage(c, 34, 116, 62, 42, { wall: 0x7a4c44, roof: 0x39306a, warm: p.warm, rim: 0x9ac4ee, snow: 0xe6f2ff, lit: 1 }, 6);
+  });
+  const smoke = [[14, -86, 0.6], [26, -102, 0.8], [42, -120, 1]].map(([x, y, k]) => scene.add.image(x, y, 'smoke').setScale(k).setAlpha(0.7));
+  const light = scene.add.image(0, -22, 'soft-glow').setDisplaySize(170, 130).setTint(STYLE.lamplight).setAlpha(0.5);
+  return scene.add.container(0, 0, [light, ...smoke, scene.add.image(0, 4, key).setOrigin(0.5, 1)]);
 }
 
 /** Drifting snowflakes, redrawn each frame from the time passed. */
@@ -105,7 +130,7 @@ export function snow(g: Phaser.GameObjects.Graphics, t: number, width: number): 
 
 /** Short lines trailing someone who is dashing. */
 export function speedLines(g: Phaser.GameObjects.Graphics, x: number, y: number, climbing: boolean, facing: number): void {
-  g.lineStyle(5, STYLE.ink, 0.45);
+  g.lineStyle(5, 0xffffff, 0.55);
   for (let i = 0; i < 3; i++) {
     if (climbing) g.lineBetween(x - 22 + i * 22, y + 8, x - 22 + i * 22, y + 40 + i * 6);
     else g.lineBetween(x - facing * 44, y - 20 - i * 22, x - facing * (80 + i * 8), y - 20 - i * 22);

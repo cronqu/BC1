@@ -1,6 +1,7 @@
 /** Shared menu widgets: text, panels, buttons and the rotate-your-phone notice. */
 import Phaser from 'phaser';
 import { CONFIG } from '../../config';
+import { canvasTexture, css, gradient, roundRect } from '../art/canvas';
 import { STYLE, edge, lighten, shade } from '../art/style';
 import { FONT } from '../shared';
 
@@ -26,18 +27,64 @@ export function text(
     .setOrigin(0.5);
 }
 
+const DEEP = 0x0e1038;
+/** Room around a face for its shadow. */
+const SHADOW = 10;
+
+interface FaceLook {
+  alpha?: number;
+  line?: number;
+  lineWidth?: number;
+  gloss?: boolean; // a bright band along the top, for things to press
+}
+
+/** The baked picture of a raised face. Baking keeps its curves smooth and costs nothing to draw again. */
+export function faceTexture(scene: Phaser.Scene, w: number, h: number, radius: number, colour: number, look: FaceLook = {}): string {
+  const { alpha = 1, line = edge(colour, 0.75), lineWidth = STYLE.outline, gloss = false } = look;
+  const key = `face-${Math.round(w)}x${Math.round(h)}-${radius}-${colour}-${alpha}-${line}-${lineWidth}-${gloss ? 1 : 0}`;
+  return canvasTexture(scene, key, w + SHADOW * 2, h + SHADOW * 2, (c) => {
+    const [x, y] = [SHADOW, SHADOW];
+    for (let i = 4; i > 0; i--) {
+      roundRect(c, x - i + 1, y - i + 5, w + i * 2 - 2, h + i * 2 - 1, radius + i);
+      c.fillStyle = css(DEEP, 0.1);
+      c.fill();
+    }
+    const face = h - Math.min(6, h * 0.1);
+    c.save();
+    c.globalAlpha = alpha;
+    roundRect(c, x, y, w, h, radius);
+    c.fillStyle = css(shade(colour, 0.34));
+    c.fill();
+    roundRect(c, x, y, w, face, radius);
+    c.fillStyle = gradient(c, 0, y, 0, y + face, [[0, lighten(colour, 0.3)], [0.35, colour], [1, shade(colour, 0.12)]]);
+    c.fill();
+    if (gloss) {
+      roundRect(c, x + 7, y + 5, w - 14, (h - 6) * 0.36, 10);
+      c.fillStyle = gradient(c, 0, y, 0, y + h * 0.4, [[0, 0xffffff, 0.42], [1, 0xffffff, 0.1]]);
+      c.fill();
+    }
+    c.restore();
+    roundRect(c, x + 3, y + 3, w - 6, face - 5, Math.max(2, radius - 3));
+    c.strokeStyle = css(lighten(colour, 0.75), 0.9);
+    c.lineWidth = 2;
+    c.stroke();
+    roundRect(c, x, y, w, h, radius);
+    c.strokeStyle = css(line);
+    c.lineWidth = lineWidth;
+    c.stroke();
+  });
+}
+
+/** Adds a raised face with its top left corner at (x, y). */
+export function bevel(scene: Phaser.Scene, x: number, y: number, w: number, h: number, radius: number, colour: number, look?: FaceLook): Phaser.GameObjects.Image {
+  return scene.add.image(x - SHADOW, y - SHADOW, faceTexture(scene, w, h, radius, colour, look)).setOrigin(0);
+}
+
 /** A rounded panel. x and y are the centre. */
 export function panel(
   scene: Phaser.Scene, x: number, y: number, w: number, h: number, colour: number = STYLE.uiPanel,
-): Phaser.GameObjects.Graphics {
-  const g = scene.add.graphics();
-  g.fillStyle(0x151638, 0.14).fillRoundedRect(x - w / 2 + 2, y - h / 2 + 10, w + 2, h, 20);
-  g.fillStyle(0x151638, 0.2).fillRoundedRect(x - w / 2 + 3, y - h / 2 + 5, w, h, 18);
-  g.fillStyle(shade(colour, 0.14)).fillRoundedRect(x - w / 2, y - h / 2, w, h, 18);
-  g.fillStyle(colour).fillRoundedRect(x - w / 2, y - h / 2, w, h - 6, 18);
-  g.lineStyle(2, lighten(colour, 0.8)).strokeRoundedRect(x - w / 2 + 3, y - h / 2 + 3, w - 6, h - 10, 15);
-  g.lineStyle(STYLE.outline, edge(colour, 0.72)).strokeRoundedRect(x - w / 2, y - h / 2, w, h, 18);
-  return g;
+): Phaser.GameObjects.Image {
+  return bevel(scene, x - w / 2, y - h / 2, w, h, 18, colour);
 }
 
 export interface ButtonSpec {
@@ -63,18 +110,13 @@ const textColourOn = (colour: number): string => {
 export function makeButton(scene: Phaser.Scene, spec: ButtonSpec): Focusable {
   const { x, y, w, colour = BUTTON.plain } = spec;
   const h = spec.h ?? CONFIG.menu.buttonHeight;
-  const g = scene.add.graphics();
+  const looks = [colour, lighten(colour, 0.15)].map((base) => faceTexture(scene, w, h, 16, base, { line: edge(colour, 0.72), gloss: true }));
+  const face = scene.add.image(0, 0, looks[0]);
   const label = text(scene, 0, 0, spec.label, spec.size ?? 26, { color: textColourOn(colour) });
-  const view = scene.add.container(x, y, [g, label]);
+  const view = scene.add.container(x, y, [face, label]);
   const draw = (hover: boolean): void => {
-    const base = hover ? lighten(colour, 0.15) : colour;
-    g.clear();
-    g.fillStyle(shade(colour, 0.35)).fillRoundedRect(-w / 2, -h / 2, w, h, 16);
-    g.fillStyle(base).fillRoundedRect(-w / 2, -h / 2, w, h - 6, 16);
-    g.fillStyle(lighten(base, 0.22)).fillRoundedRect(-w / 2 + 6, -h / 2 + 5, w - 12, (h - 6) * 0.36, 11);
-    g.lineStyle(STYLE.outline, edge(colour, 0.68)).strokeRoundedRect(-w / 2, -h / 2, w, h, 16);
+    face.setTexture(looks[hover ? 1 : 0]);
   };
-  draw(false);
   label.y = -3;
   const zone = scene.add.zone(x, y, w, h).setInteractive({ useHandCursor: true });
   let down = false;

@@ -246,10 +246,9 @@ export const CONFIG = {
     followPerSecond: 8,
     lookAhead: 70,
     feetAt: 0.62, // in tall levels the player's feet sit this far down the screen
-    hillsParallax: [0.15, 0.3],
-    cloudParallax: 0.06,
-    layerParallax: [0.07, 0.14, 0.28, 0.44], // background layers, far to near
-    fringeParallax: 1.25, // the dim tufts along the bottom edge
+    landmarkParallax: 0.7, // big set pieces behind the play layer
+    floatParallax: 0.5, // islets and balloons
+    fringeParallax: 1.18, // dark leaves and boughs framing the view
   },
 
   effects: {
@@ -267,7 +266,7 @@ export const CONFIG = {
     moteCount: 10,
     birdCount: 5,
     smokeCount: 9,
-    snowClusters: 20, // small pictures of a few flakes each
+    snowflakes: 20, // single soft flakes
   },
 } as const;
 

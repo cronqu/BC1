@@ -3,7 +3,7 @@ import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import type { Rect, TrapData } from '../../levels/types';
 import { burstTexture, burstVentTexture, icicleTexture } from '../art/levelArt';
-import { PALETTES, STYLE } from '../art/style';
+import { edge, PALETTES, STYLE } from '../art/style';
 import { FONT } from '../shared';
 import type { LevelContext } from './context';
 
@@ -36,7 +36,8 @@ export class Traps {
         const ledge = scene.add.graphics().setDepth(7);
         ledge.fillStyle(p.stone).fillRoundedRect(data.x - 30, data.y - 18, 60, 20, 8);
         ledge.fillStyle(0xffffff).fillRoundedRect(data.x - 30, data.y - 18, 60, 8, 4);
-        ledge.lineStyle(STYLE.outline, STYLE.ink).strokeRoundedRect(data.x - 30, data.y - 18, 60, 20, 8);
+        ledge.fillStyle(0x8fb8ea).fillRoundedRect(data.x - 30, data.y - 12, 60, 4, 2);
+        ledge.lineStyle(STYLE.outline, edge(p.stone, 0.8)).strokeRoundedRect(data.x - 30, data.y - 18, 60, 20, 8);
         image = scene.add.image(data.x, data.y, icicleTexture(scene, level.theme)).setOrigin(0.5, 0).setDepth(6);
         alarmY = data.y - 34;
       } else {

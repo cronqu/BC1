@@ -1,13 +1,13 @@
 /** Decor textures: feet on the bottom edge, centred. Toned outlines, softer than play objects. */
 import type Phaser from 'phaser';
 import type { DecorKind } from '../../levels/types';
-import { canvasTexture, circle, css, ellipse, glow, gradient, path, random, roundRect, type C } from './canvas';
+import { canvasTexture, circle, css, ellipse, fir, foliage, glow, gradient, grain, lampString, path, random, roundRect, type C } from './canvas';
 import { edge, mix, PALETTES, type Palette, type ThemeId } from './style';
 
 const WHITE = 0xffffff;
-const DEEP = 0x151638;
-const SNOW = 0xf2f9ff;
-const SNOW_SHADE = 0xb4d2ee;
+const DEEP = 0x0e1038;
+const SNOW = 0xe6f2ff;
+const SNOW_SHADE = 0x88b0e8;
 
 /** Fills and outlines the current path. */
 function finish(c: C, fill: string | CanvasGradient, line: number, width = 1.6): void {
@@ -19,27 +19,17 @@ function finish(c: C, fill: string | CanvasGradient, line: number, width = 1.6):
   c.stroke();
 }
 
-const shadow = (c: C, x: number, y: number, rx: number): void => ellipse(c, x, y, rx, 3, css(DEEP, 0.24));
+const shadow = (c: C, x: number, y: number, rx: number): void => ellipse(c, x, y, rx, 3.4, css(DEEP, 0.42));
 
-/** A clustered canopy shaded in three tones, speckled with leaves. */
-function canopy(c: C, circles: [number, number, number][], colour: number, seed: number): void {
-  for (const [x, y, r] of circles) circle(c, x, y, r + 1.5, css(edge(colour, 0.5)));
-  for (const [x, y, r] of circles) circle(c, x, y, r, css(mix(colour, DEEP, 0.24)));
-  for (const [x, y, r] of circles) circle(c, x - r * 0.12, y - r * 0.18, r * 0.8, css(colour));
-  for (const [x, y, r] of circles) circle(c, x - r * 0.3, y - r * 0.38, r * 0.42, css(mix(colour, 0xe9ffb0, 0.24)));
-  const rand = random(seed);
-  for (const [x, y, r] of circles) {
-    for (let i = 0; i < r / 2; i++) {
-      const a = rand() * Math.PI * 2;
-      const d = rand() * r * 0.85;
-      ellipse(c, x + Math.cos(a) * d, y + Math.sin(a) * d, 2.6, 1.6, css(Math.sin(a) < 0 ? mix(colour, WHITE, 0.25) : mix(colour, DEEP, 0.35), 0.75));
-    }
-  }
+/** A leafy canopy in four tones, lit from the upper right. */
+function canopy(c: C, circles: [number, number, number][], colour: number, seed: number, light = 0xd8ec70): void {
+  for (const [x, y, r] of circles) circle(c, x, y, r + 1.2, css(mix(colour, DEEP, 0.72)));
+  foliage(c, circles, [mix(colour, DEEP, 0.52), mix(colour, DEEP, 0.16), mix(colour, light, 0.26), mix(colour, light, 0.66)], seed, 3.1);
 }
 
 function trunk(c: C, x: number, y: number, w: number, h: number, colour: number): void {
   path(c, [[x, y], [x + w, y], [x + w + 1, y + h - 6], [x + w + 6, y + h], [x - 6, y + h], [x - 1, y + h - 6]]);
-  finish(c, gradient(c, x, 0, x + w, 0, [[0, mix(colour, WHITE, 0.2)], [0.45, colour], [1, mix(colour, DEEP, 0.4)]]), colour);
+  finish(c, gradient(c, x, 0, x + w, 0, [[0, mix(colour, DEEP, 0.5)], [0.55, colour], [1, mix(colour, 0xffd8a0, 0.35)]]), colour);
 }
 
 function snowCap(c: C, x: number, y: number, rx: number, ry: number): void {
@@ -48,26 +38,10 @@ function snowCap(c: C, x: number, y: number, rx: number, ry: number): void {
 }
 
 function pineTree(c: C, p: Palette, snowy: boolean): void {
-  shadow(c, 40, 127, 26);
-  trunk(c, 34, 100, 12, 28, p.trunk);
-  const tiers: [number, number, number][] = [[113, 62, 37], [84, 36, 30], [56, 3, 23]];
-  for (const [base, top, half] of tiers) {
-    const shape: [number, number][] = [
-      [40 - half, base], [40 - half * 0.45, base - (base - top) * 0.45], [40, top],
-      [40 + half * 0.45, base - (base - top) * 0.45], [40 + half, base],
-      [40 + half * 0.5, base - 4], [40 + half * 0.12, base + 2], [40 - half * 0.3, base - 4], [40 - half * 0.66, base + 1],
-    ];
-    path(c, shape);
-    finish(c, gradient(c, 40 - half, 0, 40 + half, 0, [[0, mix(p.foliage, WHITE, 0.16)], [0.5, p.foliage], [1, mix(p.foliage, DEEP, 0.38)]]), p.foliage);
-    if (snowy) {
-      const h = (base - top) * 0.42;
-      const w = half * 0.46;
-      path(c, [[40 - w, top + h], [40, top + 1], [40 + w, top + h], [40 + w * 0.45, top + h - 3], [40 + w * 0.15, top + h + 4], [40 - w * 0.3, top + h - 3], [40 - w * 0.62, top + h + 3]]);
-      c.fillStyle = css(SNOW);
-      c.fill();
-      for (const dx of [-half * 0.72, half * 0.62]) ellipse(c, 40 + dx, base - 4, 6, 2.6, css(SNOW_SHADE));
-    }
-  }
+  shadow(c, 40, 127, 28);
+  trunk(c, 35, 104, 10, 24, p.trunk);
+  fir(c, 41, 119, 117, mix(p.foliage, DEEP, 0.74), mix(p.foliage, DEEP, 0.7), 12, undefined, 0.325);
+  fir(c, 40, 117, 114, mix(p.foliage, DEEP, 0.42), mix(p.foliage, 0x8fe0d0, 0.3), 12, snowy ? SNOW : undefined, 0.32);
 }
 
 function lantern(c: C, x: number, y: number, warm: number): void {
@@ -106,8 +80,9 @@ function paintDecor(c: C, theme: ThemeId, kind: DecorKind): void {
     canopy(
       c,
       birch ? [[44, 26, 21], [33, 46, 17], [56, 47, 17], [44, 45, 16]] : [[44, 30, 26], [24, 50, 20], [65, 49, 20], [45, 56, 19]],
-      birch ? mix(p.foliage, 0xb6e58a, 0.25) : p.foliage,
+      birch ? mix(p.foliage, snowy ? 0x6fb0d8 : 0xb6e58a, 0.25) : p.foliage,
       birch ? 7 : 3,
+      snowy ? 0xb8dcf0 : undefined,
     );
     if (snowy) {
       snowCap(c, 44, birch ? 9 : 8, 17, 6);
@@ -116,7 +91,7 @@ function paintDecor(c: C, theme: ThemeId, kind: DecorKind): void {
     }
   } else if (kind === 'bush') {
     shadow(c, 36, 38, 32);
-    canopy(c, [[20, 27, 13], [36, 21, 16], [52, 28, 12]], p.foliage, 11);
+    canopy(c, [[20, 27, 13], [36, 21, 16], [52, 28, 12]], p.foliage, 11, snowy ? 0xa8d4e8 : undefined);
     for (const [x, y] of [[26, 24], [47, 30], [39, 13], [15, 30]]) {
       circle(c, x, y, 3, css(p.accent));
       circle(c, x - 0.8, y - 0.8, 1.1, css(0xfff0f6));
@@ -176,35 +151,25 @@ function paintDecor(c: C, theme: ThemeId, kind: DecorKind): void {
     circle(c, 33, 66, 2.5, css(0x2b3a5c));
   } else if (kind === 'grove') {
     // A wall of dusky pines that deepens the forest without competing with anything in play.
-    const trees: [number, number, number][] = [[40, 230, 40], [96, 286, 48], [160, 204, 38], [214, 262, 46]];
-    const back = mix(mix(p.foliage, DEEP, 0.18), p.haze, 0.18);
-    for (const [x, h, half] of trees) {
-      c.fillStyle = css(mix(p.trunk, DEEP, 0.3));
-      c.fillRect(x - 5, 264, 10, 26);
-      for (let tier = 0; tier < 4; tier++) {
-        const base = 270 - (tier * h) / 5.5;
-        const top = base - h * 0.4;
-        const w = half * (1 - tier * 0.17);
-        path(c, [[x - w, base], [x, top], [x + w, base], [x + w * 0.4, base - 5], [x, base + 3], [x - w * 0.5, base - 5]]);
-        c.fillStyle = gradient(c, x - w, 0, x + w, 0, [[0, mix(back, WHITE, 0.14)], [0.55, back], [1, mix(back, DEEP, 0.3)]]);
-        c.fill();
-        path(c, [[x - w * 0.34, top + h * 0.13], [x, top], [x + w * 0.34, top + h * 0.13], [x + w * 0.08, top + h * 0.1], [x - w * 0.1, top + h * 0.15]]);
-        c.fillStyle = css(mix(snowy ? SNOW : mix(back, WHITE, 0.3), p.haze, 0.25));
-        c.fill();
-      }
+    const back = mix(mix(p.foliage, DEEP, 0.5), p.hillNear, 0.35);
+    for (const [x, h, i] of [[128, 285, 3], [30, 232, 1], [222, 262, 4], [84, 200, 2], [176, 190, 5]] as const) {
+      fir(c, x, 290, h, mix(back, DEEP, 0.25), mix(back, 0x5fc0c8, 0.28), i * 9, snowy ? 0x7fa2d6 : undefined, 0.31);
     }
-    c.strokeStyle = css(mix(back, DEEP, 0.3), 0.8);
-    c.lineWidth = 1.5;
-    c.beginPath();
-    c.moveTo(40, 208);
-    c.quadraticCurveTo(100, 240, 160, 214);
-    c.stroke();
-    for (const [x, y] of [[66, 224], [102, 229], [134, 224]]) lantern(c, x, y, p.warm);
+    lampString(c, 24, 196, 130, 206, 22, p.warm, 0x1a2350, 25);
+    lampString(c, 130, 206, 236, 190, 22, p.warm, 0x1a2350, 25);
   } else if (kind === 'tower') {
     // The tall building that leads on to the next world.
     shadow(c, 120, 397, 108);
     roundRect(c, 30, 66, 180, 332, 10);
-    finish(c, gradient(c, 30, 0, 210, 0, [[0, mix(p.stone, WHITE, 0.28)], [0.4, p.stone], [1, mix(p.stone, DEEP, 0.4)]]), p.stone, 3);
+    const wall = mix(p.stone, DEEP, 0.28);
+    finish(c, gradient(c, 30, 0, 210, 0, [[0, mix(wall, DEEP, 0.5)], [0.6, wall], [1, mix(wall, p.sunGlow, 0.45)]]), p.stone, 3);
+    for (let y = 68, row = 0; y < 394; y += 13, row++) {
+      for (let x = 34 + (row % 2) * 11; x < 184; x += 22) {
+        const tone = (x * 3 + row * 7) % 5;
+        c.fillStyle = css(tone < 2 ? DEEP : p.sunGlow, tone < 2 ? 0.14 : 0.08);
+        c.fillRect(x + 1, y + 1, 20, 11);
+      }
+    }
     c.strokeStyle = css(mix(p.stone, DEEP, 0.35), 0.55);
     c.lineWidth = 2;
     for (let y = 94, row = 0; y < 390; y += 26, row++) {
@@ -230,7 +195,7 @@ function paintDecor(c: C, theme: ThemeId, kind: DecorKind): void {
     c.fill();
     for (const y of [96, 170, 244]) {
       for (const x of [56, 148]) {
-        glow(c, x + 18, y + 24, 36, p.warm, 0.4);
+        glow(c, x + 18, y + 24, 46, 0xff8a42, 0.6);
         roundRect(c, x, y, 36, 48, 16);
         finish(c, gradient(c, 0, y, 0, y + 48, [[0, 0xfff3d6], [1, p.warm]]), 0x5a4a6a, 3);
         c.fillStyle = css(0x6a4f6a);
@@ -248,7 +213,7 @@ function paintDecor(c: C, theme: ThemeId, kind: DecorKind): void {
     circle(c, 129, 362, 3, css(0xfff0d0));
   } else {
     shadow(c, 22, 128, 14);
-    glow(c, 22, 22, 22, p.warm, 0.7);
+    glow(c, 22, 22, 22, 0xff9a4a, 0.8);
     const iron = 0x3d4466;
     roundRect(c, 19, 30, 6, 92, 2);
     finish(c, gradient(c, 19, 0, 25, 0, [[0, mix(iron, WHITE, 0.3)], [1, iron]]), iron, 1.2);
@@ -263,7 +228,10 @@ function paintDecor(c: C, theme: ThemeId, kind: DecorKind): void {
 
 export function decorTexture(scene: Phaser.Scene, theme: ThemeId, kind: DecorKind): string {
   const [w, h] = SIZES[kind];
-  return canvasTexture(scene, `decor-${theme}-${kind}`, w, h, (c) => paintDecor(c, theme, kind));
+  return canvasTexture(scene, `decor-${theme}-${kind}`, w, h, (c) => {
+    paintDecor(c, theme, kind);
+    grain(c, w, h, 0.09);
+  });
 }
 
 /** The snowman's hat, drawn on its own so he can tip it. */
@@ -332,7 +300,7 @@ export function scatterTexture(scene: Phaser.Scene, theme: ThemeId, variant: num
       }
     } else if (variant === 4) {
       // A low shrub.
-      canopy(c, [[22, 38, 11], [36, 33, 14], [52, 39, 10]], mix(green, p.haze, 0.1), 31);
+      canopy(c, [[22, 38, 11], [36, 33, 14], [52, 39, 10]], mix(green, p.haze, 0.1), 31, snowy ? 0xa8d4e8 : undefined);
       if (snowy) snowCap(c, 36, 20, 11, 3.5);
     } else {
       // A small post lantern.

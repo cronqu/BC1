@@ -6,11 +6,10 @@ import { defaultHero } from '../../rules/newGame';
 import { CHARACTER_KEYS, largeCharacter } from '../art/characters';
 import { largeCoin } from '../art/propArt';
 import { effectsLabel, muteLabel, musicLabel, useSoundControl, type SoundControlId } from '../audio/controls';
-import { PALETTES, shade } from '../art/style';
 import { SCENE } from '../flow';
 import { drawHeroPreview, type HeroPreview } from '../player/HeroView';
 import { MenuScene } from '../ui/MenuScene';
-import { ground, hills, sky } from '../ui/scenery';
+import { ground, hills, knoll, sky } from '../ui/scenery';
 import { BUTTON, panel, text } from '../ui/widgets';
 
 const GROUND = 430;
@@ -39,16 +38,16 @@ export class TitleScene extends MenuScene {
   protected build(): void {
     const { width } = this.scale;
     sky(this, 'meadow');
-    hills(this, 'meadow', GROUND);
-    const g = this.add.graphics();
-    g.fillStyle(PALETTES.meadow.groundTop).fillEllipse(width / 2, GROUND + 40, width * 0.75, 210);
-    g.fillStyle(shade(PALETTES.meadow.groundTop, 0.08)).fillEllipse(width / 2 + 40, GROUND + 70, width * 0.55, 160);
+    hills(this, 'meadow', GROUND, 0, width, [
+      { id: 'isle', x: width - 150, scale: 0.72, up: 165 },
+      { id: 'treeHouse', x: 120, scale: 0.92 },
+      { id: 'cliff', x: width - 110, scale: 0.66 },
+    ]);
+    knoll(this, width / 2, GROUND + 40, width * 0.75, 210);
     ground(this, 'meadow', GROUND);
 
-    text(this, width / 2, 100, NAMES.gameTitle, 92, {
-      color: '#ffffff', stroke: '#1d2433', strokeThickness: 14,
-    }).setShadow(0, 8, '#1d2433', 0, true, false);
-    text(this, width / 2, 172, `Win back ${NAMES.town}'s coins!`, 27);
+    this.logo(width / 2, 100);
+    text(this, width / 2, 176, `Win back ${NAMES.town}'s coins!`, 27, { color: '#ffffff', stroke: '#1a1c4a', strokeThickness: 7 });
 
     const coinKey = largeCoin(this, 1.5);
     this.coins = [0, 1, 2].map(() => this.add.image(0, 0, coinKey));
@@ -64,6 +63,17 @@ export class TitleScene extends MenuScene {
     this.button({ id: 'sound', label: 'Sound', x: 90, y: 486, w: 148, onPress: () => this.showSound(true) });
     text(this, width - 12, CONFIG.view.height - 14, 'Made with shapes and code', 15, { color: '#ffffff' }).setOrigin(1, 0.5);
     if (this.soundOpen) this.buildSound();
+  }
+
+  /** The game's name in warm, shining letters with a soft light behind them. */
+  private logo(x: number, y: number): void {
+    this.add.image(x, y + 4, 'soft-glow').setDisplaySize(760, 250).setTint(0xffd080).setAlpha(0.7);
+    const title = text(this, x, y, NAMES.gameTitle, 92, { color: '#ffffff', stroke: '#2a1a5e', strokeThickness: 16 });
+    const h = title.height;
+    const fill = title.context.createLinearGradient(0, h * 0.2, 0, h * 0.82);
+    // A bright upper half with a crisp turn in the middle, like polished enamel.
+    for (const [at, colour] of [[0, '#ffffff'], [0.42, '#ffeaa8'], [0.52, '#ffb04a'], [0.8, '#ff7a4a'], [1, '#ffb27a']] as const) fill.addColorStop(at, colour);
+    title.setFill(fill as unknown as string).setShadow(0, 8, '#150f3a', 6, true, false);
   }
 
   private showSound(open: boolean): void {

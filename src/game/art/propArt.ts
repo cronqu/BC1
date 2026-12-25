@@ -13,7 +13,18 @@ function coin(c: C): void {
   circle(c, m, m, r, gradient(c, m - r, m - r, m + r, m + r, [[0, STYLE.coinLight], [0.35, STYLE.coinGold], [1, STYLE.coinShade]]));
   circle(c, m, m, r - 3.6, css(STYLE.coinShade));
   circle(c, m, m, r - 5, gradient(c, m, m - r + 5, m, m + r - 5, [[0, STYLE.coinShade], [1, STYLE.coinGold]]));
-  ellipse(c, m - 4, m - 5, 2.8, 1.8, css(STYLE.coinLight));
+  // Light caught inside the lower rim, and a bright streak on the upper left.
+  c.strokeStyle = css(STYLE.coinLight, 0.75);
+  c.lineWidth = 1.3;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.arc(m, m, r - 1.6, 0.35, 1.5);
+  c.stroke();
+  c.strokeStyle = css(0xffffff, 0.95);
+  c.lineWidth = 2;
+  c.beginPath();
+  c.arc(m, m, r - 2.1, Math.PI * 1.02, Math.PI * 1.42);
+  c.stroke();
   // A four point sparkle.
   path(c, [[m + 4, m - 8.5], [m + 5.2, m - 4.7], [m + 9, m - 3.5], [m + 5.2, m - 2.3], [m + 4, m + 1.5], [m + 2.8, m - 2.3], [m - 1, m - 3.5], [m + 2.8, m - 4.7]]);
   c.fillStyle = css(STYLE.white);
@@ -68,10 +79,10 @@ export function paintAtmosphereTextures(scene: Phaser.Scene): void {
   canvasTexture(scene, 'soft-glow', 128, 128, (c) => glow(c, 64, 64, 64, 0xffffff, 0.9));
   canvasTexture(scene, 'ground-shadow', 40, 12, (c) => {
     c.scale(1, 0.3);
-    glow(c, 20, 20, 20, 0x151638, 0.75);
+    glow(c, 20, 20, 20, 0x0e1038, 0.95);
   });
   canvasTexture(scene, 'glint', 14, 14, (c) => {
-    glow(c, 7, 7, 7, 0xffffff, 0.6);
+    glow(c, 7, 7, 7, 0xffe9a8, 0.8);
     path(c, [[7, 0], [8.2, 5.8], [14, 7], [8.2, 8.2], [7, 14], [5.8, 8.2], [0, 7], [5.8, 5.8]]);
     c.fillStyle = css(0xffffff);
     c.fill();

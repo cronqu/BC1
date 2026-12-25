@@ -25,7 +25,7 @@ export class ComingSoonScene extends MenuScene {
     const { width } = this.scale;
     const s = session.state;
     sky(this, 'meadow');
-    hills(this, 'meadow', 450);
+    hills(this, 'meadow', 450, 0, width, [{ id: 'treeHouse', x: 90, scale: 0.95 }, { id: 'isle', x: width - 70, scale: 0.8, up: 130 }]);
     ground(this, 'meadow', 470);
     const w = Math.min(520, width - 200);
     const x = width / 2 + 70;

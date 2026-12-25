@@ -1,10 +1,14 @@
 /**
  * Sky, sun, clouds and the four parallax layers of each theme. Used by levels and menu scenes.
- * Layers are LAYER_W wide and repeat: every shape is drawn three times so it wraps without a seam.
+ * Layers are LAYER_W wide and repeat: shapes near an edge are drawn again on the other side, so there is no seam.
+ * Light rule: a bright sky and a glowing mist low down, with deep, saturated shapes standing in front of it.
  */
 import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
-import { canvasTexture, circle, ellipse, glow, gradient, path, random, roundRect, css, type C } from './canvas';
+import {
+  canvasTexture, circle, css, ellipse, fir, foliage, glow, gradient, grain, litWindow, path, random, roundRect, sheet, softly,
+  type C,
+} from './canvas';
 import { mix, PALETTES, type Palette, type ThemeId } from './style';
 
 export const LAYER_W = 1024;
@@ -18,12 +22,14 @@ export const LAYERS = [
 ] as const;
 
 const WHITE = 0xffffff;
+const DEEP = 0x0e1038;
 
-/** Draws `shape` at x and at both wrapped copies. */
-const wrap = (c: C, shape: (c: C) => void): void => {
+/** Draws `shape` around x = 0 at `x`, and again across the join when it reaches past an edge. */
+const put = (c: C, x: number, reach: number, shape: (c: C) => void): void => {
   for (const dx of [-LAYER_W, 0, LAYER_W]) {
+    if (x + dx + reach < 0 || x + dx - reach > LAYER_W) continue;
     c.save();
-    c.translate(dx, 0);
+    c.translate(x + dx, 0);
     shape(c);
     c.restore();
   }
@@ -35,291 +41,404 @@ const ridgeY = (x: number, base: number, amp: number, waves: number, phase = 0):
   return base - Math.sin(t * waves + phase) * amp - Math.sin(t * (waves * 2 + 1) + phase * 2) * amp * 0.35;
 };
 
-/** Fills below a ridge, fading towards the haze at the foot, with a soft lit edge on the crest. */
-function land(c: C, colour: number, haze: number, base: number, amp: number, waves: number, phase = 0): void {
-  c.beginPath();
-  c.moveTo(0, LAYER_H);
-  for (let x = 0; x <= LAYER_W; x += 4) c.lineTo(x, ridgeY(x, base, amp, waves, phase));
-  c.lineTo(LAYER_W, LAYER_H);
-  c.closePath();
-  c.fillStyle = gradient(c, 0, base - amp, 0, LAYER_H, [[0, colour], [0.75, mix(colour, haze, 0.22)]]);
-  c.fill();
-  c.strokeStyle = css(mix(colour, WHITE, 0.3), 0.7);
-  c.lineWidth = 2;
-  c.beginPath();
-  for (let x = 0; x <= LAYER_W; x += 4) {
-    const y = ridgeY(x, base, amp, waves, phase) + 1;
-    if (x === 0) c.moveTo(x, y);
-    else c.lineTo(x, y);
+/** Fills below a ridge: lit along the crest, dropping quickly into shade. */
+function land(c: C, crest: number, foot: number, base: number, amp: number, waves: number, phase = 0): void {
+  for (const [drop, colour] of [[0, crest], [5, mix(crest, foot, 0.45)], [13, mix(crest, foot, 0.75)]] as const) {
+    c.beginPath();
+    c.moveTo(0, LAYER_H);
+    for (let x = 0; x <= LAYER_W; x += 4) c.lineTo(x, ridgeY(x, base, amp, waves, phase) + drop + (drop ? Math.sin((x / LAYER_W) * Math.PI * 34) * 2 : 0));
+    c.lineTo(LAYER_W, LAYER_H);
+    c.closePath();
+    c.fillStyle = drop === 13 ? gradient(c, 0, base - amp, 0, LAYER_H, [[0, colour], [0.8, foot]]) : css(colour);
+    c.fill();
   }
-  c.stroke();
 }
 
-/** A layered conifer with a lit left side. */
-function pine(c: C, x: number, base: number, h: number, colour: number, snow?: number): void {
-  const half = h * 0.3;
-  for (let tier = 0; tier < 3; tier++) {
-    const foot = base - tier * h * 0.24;
-    const top = foot - h * 0.52;
-    const w = half * (1 - tier * 0.2);
-    path(c, [[x - w, foot], [x, top], [x + w, foot], [x, foot - h * 0.05]]);
-    c.fillStyle = css(colour);
+/** A glowing mist along the foot of a layer, so what stands in front of it reads clearly. */
+function mist(c: C, colour: number, top: number, alpha: number): void {
+  c.save();
+  c.globalCompositeOperation = 'source-atop';
+  c.fillStyle = gradient(c, 0, top, 0, LAYER_H, [[0, colour, 0], [0.6, colour, alpha], [1, colour, alpha]]);
+  c.fillRect(0, top, LAYER_W, LAYER_H - top);
+  c.restore();
+}
+
+/** A craggy peak with a lit right-hand face and side ridges. */
+function mountain(c: C, x: number, top: number, half: number, base: number, dark: number, light: number, seed: number, snow?: number): void {
+  put(c, x, half + 4, (c) => {
+    const rand = random(seed);
+    const h = base - top;
+    const edgeOf = (side: number): [number, number][] => {
+      const list: [number, number][] = [];
+      for (let i = 1; i <= 9; i++) {
+        const t = i / 9;
+        list.push([side * half * (t ** 1.25) + (rand() - 0.5) * half * 0.07, top + h * t ** (0.82 + rand() * 0.1)]);
+      }
+      return list;
+    };
+    const left = edgeOf(-1);
+    const right = edgeOf(1);
+    const spine: [number, number][] = [];
+    for (let i = 1; i <= 8; i++) spine.push([half * ((i % 2 ? 0.1 : -0.04) + i * 0.012), top + (h * i) / 8]);
+    path(c, [[0, top], ...right, ...[...left].reverse()]);
+    c.fillStyle = gradient(c, 0, top, 0, base, [[0, dark], [1, mix(dark, light, 0.25)]]);
     c.fill();
-    path(c, [[x - w, foot], [x, top], [x - w * 0.1, foot - h * 0.05]]);
-    c.fillStyle = css(mix(colour, WHITE, 0.14));
+    path(c, [[0, top], ...right, ...[...spine].reverse()]);
+    c.fillStyle = gradient(c, 0, top, 0, base, [[0, light], [1, mix(dark, light, 0.4)]]);
     c.fill();
-    if (snow !== undefined) {
-      path(c, [[x - w * 0.42, top + h * 0.22], [x, top], [x + w * 0.42, top + h * 0.22], [x + w * 0.1, top + h * 0.17], [x - w * 0.12, top + h * 0.24]]);
-      c.fillStyle = css(snow);
+    // Buttresses that break up both faces.
+    for (let i = 0; i < 7; i++) {
+      const t = 0.25 + rand() * 0.6;
+      const side = i % 2 ? 1 : -1;
+      const rx = side * half * t * (0.25 + rand() * 0.5);
+      const ry = top + h * t;
+      const s = half * (0.1 + rand() * 0.12);
+      path(c, [[rx, ry - s * 0.9], [rx + s * 0.8, ry + s * 1.6], [rx + s * 0.1, ry + s * 1.1], [rx - s * 0.5, ry + s * 1.8]]);
+      c.fillStyle = css(side > 0 ? dark : light, 0.28);
       c.fill();
     }
-  }
+    if (snow === undefined) return;
+    const cap = 3;
+    const jag: [number, number][] = [];
+    for (let i = 0; i <= 8; i++) {
+      const u = i / 8;
+      const l = left[cap - 1];
+      const r = right[cap - 1];
+      jag.push([l[0] + (r[0] - l[0]) * u, l[1] + (r[1] - l[1]) * u + (i % 2 ? h * 0.12 : -h * 0.05) * (0.6 + rand() * 0.6)]);
+    }
+    path(c, [[0, top], ...right.slice(0, cap), ...jag.reverse(), ...left.slice(0, cap).reverse()]);
+    c.save();
+    c.clip();
+    c.fillStyle = css(mix(snow, dark, 0.42));
+    c.fillRect(-half, top, half * 2, h);
+    path(c, [[0, top], ...right.slice(0, cap + 1), ...[...spine].slice(0, 5).reverse()]);
+    c.fillStyle = css(snow);
+    c.fill();
+    c.restore();
+  });
 }
 
-/** A round leafy tree in three tones. */
-function puff(c: C, x: number, base: number, r: number, colour: number): void {
-  c.fillStyle = css(mix(colour, 0x151638, 0.3));
-  c.fillRect(x - r * 0.12, base - r * 0.8, r * 0.24, r * 0.8);
-  const cy = base - r * 1.2;
-  const dark = css(mix(colour, 0x0a3550, 0.34));
-  circle(c, x, cy, r, dark);
-  circle(c, x - r * 0.55, cy + r * 0.35, r * 0.62, dark);
-  circle(c, x + r * 0.6, cy + r * 0.3, r * 0.6, dark);
-  circle(c, x - r * 0.12, cy - r * 0.12, r * 0.82, css(colour));
-  circle(c, x - r * 0.32, cy - r * 0.34, r * 0.45, css(mix(colour, 0xe6f27a, 0.3)));
+interface HouseLook {
+  wall: number;
+  roof: number;
+  warm: number;
+  rim: number;
+  snow?: number;
+  /** Share of windows with a light on. */
+  lit: number;
 }
 
-/** A small far-off house with a pitched roof and a lit window or two. */
-function house(c: C, p: Palette, x: number, base: number, w: number, h: number, wall: number, roof: number, snow: boolean): void {
-  c.fillStyle = css(wall);
-  c.fillRect(x, base - h, w, h + 40);
-  path(c, [[x - 4, base - h + 1], [x + w / 2, base - h - w * 0.45], [x + w + 4, base - h + 1]]);
-  c.fillStyle = css(roof);
+/** A house with a tiled roof, a chimney and rows of windows, some of them glowing. x is the left side. */
+export function cottage(c: C, x: number, base: number, w: number, h: number, look: HouseLook, seed: number, below = 0): void {
+  const rand = random(seed);
+  const { wall, roof, warm, rim, snow } = look;
+  const top = base - h;
+  const rise = w * (0.42 + rand() * 0.25);
+  // Chimney.
+  const cx = x + w * (rand() > 0.5 ? 0.18 : 0.68);
+  c.fillStyle = css(mix(roof, DEEP, 0.2));
+  c.fillRect(cx, top - rise * 0.85, w * 0.11, rise * 0.8);
+  if (snow !== undefined) ellipse(c, cx + w * 0.055, top - rise * 0.85, w * 0.08, 2.4, css(snow));
+  c.fillStyle = gradient(c, x, 0, x + w, 0, [[0, mix(wall, DEEP, 0.3)], [0.8, wall], [1, mix(wall, rim, 0.35)]]);
+  c.fillRect(x, top, w, h + below);
+  // Beams and brick flecks.
+  c.fillStyle = css(DEEP, 0.16);
+  for (let i = 0; i < (w * h) / 90; i++) c.fillRect(x + rand() * (w - 7), top + rand() * h, 6, 2);
+  const eave = w * 0.1 + 2;
+  path(c, [[x - eave, top + 3], [x + w * 0.5, top - rise], [x + w + eave, top + 3]]);
+  c.fillStyle = gradient(c, 0, top - rise, 0, top, [[0, mix(roof, rim, 0.3)], [1, mix(roof, DEEP, 0.25)]]);
   c.fill();
-  if (snow) {
-    path(c, [[x - 4, base - h + 1], [x + w / 2, base - h - w * 0.45], [x + w + 4, base - h + 1], [x + w / 2, base - h - w * 0.3]]);
-    c.fillStyle = css(0xf2f8ff);
+  c.save();
+  c.clip();
+  c.strokeStyle = css(DEEP, 0.24);
+  c.lineWidth = 1;
+  for (let y = top - rise + 6; y < top + 3; y += 5) {
+    c.beginPath();
+    for (let px = x - eave; px < x + w + eave; px += 6) {
+      c.moveTo(px, y);
+      c.arc(px + 3, y, 3, Math.PI, 0, true);
+    }
+    c.stroke();
+  }
+  if (snow !== undefined) {
+    path(c, [[x - eave, top + 4], [x + w * 0.5, top - rise - 1], [x + w + eave, top + 4], [x + w * 0.8, top - rise * 0.18], [x + w * 0.64, top - rise * 0.36], [x + w * 0.5, top - rise * 0.52], [x + w * 0.3, top - rise * 0.22], [x + w * 0.16, top - rise * 0.2]]);
+    c.fillStyle = gradient(c, x, 0, x + w, 0, [[0, mix(snow, wall, 0.45)], [0.6, snow]]);
     c.fill();
   }
-  for (const at of w > 30 ? [0.22, 0.62] : [0.38]) {
-    glow(c, x + w * at + 3, base - h * 0.55, 11, p.warm, 0.45);
-    c.fillStyle = css(mix(p.warm, WHITE, 0.45));
-    c.fillRect(x + w * at, base - h * 0.55 - 4, 6, 8);
+  c.restore();
+  c.strokeStyle = css(rim, 0.55);
+  c.lineWidth = 1.4;
+  c.beginPath();
+  c.moveTo(x + w * 0.5, top - rise);
+  c.lineTo(x + w + eave, top + 3);
+  c.stroke();
+  c.fillStyle = css(DEEP, 0.3);
+  c.fillRect(x, top + 3, w, 3);
+  const ww = Math.max(4, Math.min(w > 100 ? 17 : 11, w * 0.17));
+  const wh = ww * 1.35;
+  const across = Math.max(1, Math.floor(w / (ww * 2.5)));
+  for (let y = top + 9; y + wh < base - 2; y += wh * 1.9) {
+    for (let i = 0; i < across; i++) {
+      const wx = x + (w * (i + 0.5)) / across - ww / 2;
+      if (rand() < look.lit) litWindow(c, wx, y, ww, wh, warm, mix(wall, DEEP, 0.5));
+      else {
+        roundRect(c, wx, y, ww, wh, ww * 0.4);
+        c.fillStyle = css(mix(wall, DEEP, 0.45));
+        c.fill();
+      }
+    }
   }
-}
-
-/** A haze band along the foot of a layer, so the next layer stands in front of it. */
-function mist(c: C, haze: number, top: number, alpha: number): void {
-  c.fillStyle = gradient(c, 0, top, 0, LAYER_H, [[0, haze, 0], [1, haze, alpha]]);
-  c.globalCompositeOperation = 'source-atop';
-  c.fillRect(0, top, LAYER_W, LAYER_H - top);
-  c.globalCompositeOperation = 'source-over';
 }
 
 type Painter = (c: C, p: Palette) => void;
 
-/** Peaks for the far layer: [x, top, half width]. */
-function peaks(c: C, p: Palette, list: [number, number, number][], base: number, snowy: number): void {
-  for (const [x, top, half] of list) {
-    wrap(c, (c) => {
-      const body: [number, number][] = [
-        [x - half, base], [x - half * 0.55, base - (base - top) * 0.55], [x - half * 0.3, base - (base - top) * 0.6],
-        [x, top], [x + half * 0.28, base - (base - top) * 0.7], [x + half * 0.5, base - (base - top) * 0.62], [x + half, base],
-      ];
-      path(c, body);
-      c.fillStyle = gradient(c, 0, top, 0, base, [[0, p.hillFar], [1, mix(p.hillFar, p.haze, 0.7)]]);
-      c.fill();
-      path(c, [[x, top], [x + half * 0.28, base - (base - top) * 0.7], [x + half * 0.5, base - (base - top) * 0.62], [x + half, base], [x + half * 0.15, base]]);
-      c.fillStyle = css(mix(p.hillFar, 0x2a3a86, 0.35), 0.35);
-      c.fill();
-      const h = (base - top) * snowy;
-      const w = half * snowy * 0.62;
-      path(c, [[x, top], [x + w, top + h * 0.85], [x + w * 0.45, top + h * 0.7], [x + w * 0.1, top + h * 1.15], [x - w * 0.35, top + h * 0.75], [x - w * 1.15, top + h]]);
-      c.fillStyle = css(mix(0xf6fbff, p.haze, 0.15));
-      c.fill();
-    });
-  }
-}
-
 const ICE: Painter[] = [
   (c, p) => {
-    peaks(c, p, [[90, 74, 150], [300, 24, 190], [520, 96, 140], [700, 40, 180], [910, 82, 160]], 226, 0.3);
-    land(c, mix(p.hillFar, p.haze, 0.5), p.haze, 214, 10, 3);
+    const dark = p.hillFar;
+    const light = mix(p.hillFar, 0x8fd0f0, 0.42);
+    const snow = 0xa9c8f0;
+    [[60, 96, 150], [250, 60, 170], [430, 104, 130], [610, 78, 170], [820, 52, 180], [965, 112, 130]].forEach(([x, top, half], i) =>
+      mountain(c, x, top, half, 238, mix(dark, p.haze, 0.5), mix(light, p.haze, 0.45), 40 + i, mix(snow, p.haze, 0.45)));
+    [[150, 66, 180], [520, 34, 210], [900, 76, 190]].forEach(([x, top, half], i) =>
+      mountain(c, x, top, half, 246, dark, light, 9 + i * 7, snow));
+    land(c, mix(p.hillFar, p.haze, 0.55), p.haze, 226, 8, 3);
+    mist(c, 0x6fc3cf, 150, 0.55);
   },
   (c, p) => {
-    const colour = p.ridge;
-    const snow = mix(0xf2f8ff, p.haze, 0.35);
-    for (let i = 0; i < 46; i++) {
-      const x = i * 22.4 + 6;
-      if ((x > 150 && x < 350) || (x > 690 && x < 830)) continue; // room for the village
-      wrap(c, (c) => pine(c, x, ridgeY(x, 172, 22, 2) + 6, 40 + ((i * 29) % 34), mix(colour, p.haze, 0.2), snow));
+    const dark = mix(p.ridge, p.haze, 0.12);
+    const light = mix(p.ridge, 0x6fc0d8, 0.3);
+    const snow = 0x8fb6de;
+    for (let i = 0; i < 52; i++) {
+      const x = i * 19.7 + ((i * 31) % 11);
+      if ((x > 150 && x < 345) || (x > 690 && x < 835)) continue; // room for the village
+      put(c, x, 30, (c) => fir(c, 0, ridgeY(x, 172, 20, 2) + 8, 42 + ((i * 29) % 46), dark, light, i + 3, snow));
     }
-    const wall = mix(0x4a5f92, p.haze, 0.25);
-    const roof = mix(0x364675, p.haze, 0.2);
-    // A frozen village with a little clock spire.
-    for (const [x, w, h] of [[165, 34, 30], [208, 26, 24], [280, 40, 34], [326, 26, 22], [705, 38, 30], [780, 30, 26]] as const) {
-      wrap(c, (c) => house(c, p, x, ridgeY(x, 172, 22, 2) + 16, w, h, wall, roof, true));
-    }
-    wrap(c, (c) => {
-      const base = ridgeY(250, 172, 22, 2) + 10;
-      c.fillStyle = css(wall);
-      c.fillRect(240, base - 74, 22, 100);
-      path(c, [[236, base - 74], [251, base - 112], [266, base - 74]]);
-      c.fillStyle = css(snow);
+    const look: HouseLook = { wall: 0x2f4584, roof: 0x24356e, warm: p.warm, rim: 0x86c6e6, snow: 0xb9d4f2, lit: 0.8 };
+    // A frozen village with a clock spire.
+    ([[165, 34, 30], [206, 28, 40], [284, 40, 34], [326, 24, 24], [700, 38, 32], [745, 30, 44], [790, 32, 28]] as const).forEach(([x, w, h], i) =>
+      put(c, x, 70, (c) => cottage(c, 0, ridgeY(x, 172, 20, 2) + 16, w, h, look, i + 2, 60)));
+    put(c, 258, 50, (c) => {
+      const base = ridgeY(258, 172, 20, 2) + 12;
+      c.fillStyle = gradient(c, -11, 0, 11, 0, [[0, mix(look.wall, DEEP, 0.3)], [1, mix(look.wall, look.rim, 0.25)]]);
+      c.fillRect(-11, base - 82, 22, 110);
+      path(c, [[-16, base - 80], [0, base - 126], [16, base - 80]]);
+      c.fillStyle = gradient(c, -16, 0, 16, 0, [[0, 0x6d8fc6], [1, 0xd0e4f8]]);
       c.fill();
-      glow(c, 251, base - 60, 14, p.warm, 0.5);
-      circle(c, 251, base - 60, 5, css(0xfff0d0));
+      litWindow(c, -6, base - 72, 12, 12, p.warm, 0x1c2a5c, true);
+      litWindow(c, -3.5, base - 46, 7, 12, p.warm, 0x1c2a5c);
     });
-    land(c, mix(colour, p.haze, 0.3), p.haze, 184, 22, 2);
+    land(c, 0x5f93c4, mix(p.ridge, p.haze, 0.2), 184, 20, 2);
+    mist(c, 0x4fa6bf, 160, 0.42);
   },
   (c, p) => {
-    for (let i = 0; i < 24; i++) {
-      const x = i * 43 + 14 + ((i * 17) % 20);
-      wrap(c, (c) => pine(c, x, ridgeY(x, 176, 16, 3, 1) + 12, 48 + ((i * 41) % 46), p.hillNear, mix(0xeaf5ff, p.haze, 0.15)));
+    for (let i = 0; i < 30; i++) {
+      const x = i * 34 + 8 + ((i * 17) % 20);
+      put(c, x, 40, (c) => fir(c, 0, ridgeY(x, 176, 16, 3, 1) + 12, 54 + ((i * 41) % 66), mix(p.hillNear, 0x1a5a70, 0.25), mix(p.hillNear, 0x3f9fb4, 0.35), i * 5 + 2, 0x7ea4d4));
     }
-    land(c, mix(p.haze, p.hillNear, 0.35), p.haze, 176, 16, 3, 1);
-    mist(c, p.haze, 190, 0.2);
+    land(c, 0x5484bd, mix(p.hillNear, p.haze, 0.18), 178, 16, 3, 1);
+    mist(c, 0x3b8eac, 165, 0.34);
   },
   (c, p) => {
-    const r = random(91);
-    for (const [start, count] of [[40, 4], [330, 2], [560, 3], [880, 2]] as const) {
+    const rand = random(91);
+    for (const [start, count] of [[20, 4], [300, 3], [560, 3], [840, 4]] as const) {
       for (let i = 0; i < count; i++) {
-        const x = start + i * 34 + r() * 14;
-        const h = 58 + r() * 40;
-        wrap(c, (c) => pine(c, x, ridgeY(x, 156, 12, 2, 2) + 10, h, p.close, mix(0xdcecff, p.close, 0.12)));
+        const x = start + i * 36 + rand() * 18;
+        const h = 72 + rand() * 62;
+        put(c, x, 46, (c) => fir(c, 0, ridgeY(x, 160, 10, 2, 2) + 10, h, mix(p.close, 0x0f3a50, 0.35), mix(p.close, 0x2f8496, 0.35), Math.round(x) + 5, 0x6d92c8));
       }
     }
-    land(c, mix(p.hillNear, p.haze, 0.35), p.haze, 156, 12, 2, 2);
-    // Snow drifts catch the light.
-    for (let x = 30; x < LAYER_W; x += 128) {
-      wrap(c, (c) => ellipse(c, x, ridgeY(x, 156, 12, 2, 2) + 12, 46, 9, css(0xeaf6ff, 0.45)));
+    // Snow banks under blue shadow, with the moon along their backs.
+    land(c, 0x6b96d0, mix(p.close, 0x2a5a90, 0.4), 160, 10, 2, 2);
+    for (let i = 0; i < 26; i++) {
+      const x = rand() * LAYER_W;
+      const y = ridgeY(x, 160, 10, 2, 2) + 12 + rand() * 50;
+      const w = 20 + rand() * 40;
+      put(c, x, w, (c) => ellipse(c, 0, y, w, 2 + rand() * 3, css(0x7fb0e0, 0.16)));
     }
-    mist(c, p.haze, 205, 0.2);
   },
 ];
 
 const TOWN: Painter[] = [
   (c, p) => {
-    peaks(c, p, [[180, 120, 230], [560, 96, 260], [860, 134, 220]], 228, 0);
-    land(c, mix(p.hillFar, p.haze, 0.25), p.haze, 196, 20, 2);
-    for (let i = 0; i < 30; i++) {
-      const x = i * 34 + 8;
-      wrap(c, (c) => puff(c, x, ridgeY(x, 196, 20, 2) + 6, 9 + ((i * 7) % 6), mix(p.hillFar, p.haze, 0.1)));
+    const dark = p.hillFar;
+    [[120, 128, 200], [420, 108, 240], [760, 122, 230], [980, 140, 170]].forEach(([x, top, half], i) =>
+      mountain(c, x, top, half, 236, mix(dark, p.haze, 0.3), mix(0xff9a86, p.haze, 0.35), 21 + i * 3));
+    // A far-off skyline standing against the glow.
+    const rand = random(64);
+    for (let i = 0; i < 44; i++) {
+      const x = i * 23.3;
+      const h = 20 + rand() * 46 + (i % 11 === 4 ? 46 : 0);
+      const w = 14 + rand() * 14;
+      put(c, x, 30, (c) => {
+        c.fillStyle = gradient(c, 0, 214 - h, 0, 256, [[0, mix(dark, 0xc45a8c, 0.3)], [1, p.haze]]);
+        c.fillRect(0, 214 - h, w, h + 60);
+        if (i % 3 === 0) path(c, [[-2, 215 - h], [w / 2, 215 - h - w * 0.9], [w + 2, 215 - h]]);
+        else path(c, [[w * 0.3, 215 - h], [w * 0.3, 209 - h], [w * 0.7, 209 - h], [w * 0.7, 215 - h]]);
+        c.fill();
+      });
     }
+    mist(c, 0xffa37c, 160, 0.5);
   },
   (c, p) => {
-    const wall = mix(p.ridge, p.haze, 0.14);
-    const roof = mix(0x6d4f80, p.haze, 0.3);
-    for (let i = 0; i < 22; i++) {
-      const x = i * 47 + 4;
-      const h = 30 + ((i * 37) % 50);
-      wrap(c, (c) => house(c, p, x, 188, 34 + ((i * 5) % 14), h, wall, roof, false));
+    const look: HouseLook = { wall: mix(p.ridge, p.haze, 0.1), roof: 0x53306e, warm: p.warm, rim: 0xff9f8a, lit: 0.5 };
+    const rand = random(15);
+    for (let i = 0; i < 25; i++) {
+      const x = i * 41 + rand() * 12;
+      const h = 34 + rand() * 56;
+      put(c, x, 70, (c) => cottage(c, 0, 194, 32 + ((i * 5) % 14), h, look, i + 40, 60));
     }
-    // A clock tower, a dome and two tall chimneys.
-    wrap(c, (c) => {
-      c.fillStyle = css(wall);
-      c.fillRect(300, 66, 40, 200);
-      path(c, [[294, 68], [320, 16], [346, 68]]);
-      c.fillStyle = css(roof);
+    put(c, 330, 60, (c) => {
+      // A clock tower.
+      c.fillStyle = gradient(c, -20, 0, 20, 0, [[0, mix(look.wall, DEEP, 0.3)], [0.8, look.wall], [1, 0xd8748a]]);
+      c.fillRect(-20, 66, 40, 200);
+      c.fillRect(-25, 104, 50, 5);
+      path(c, [[-27, 68], [0, 6], [27, 68]]);
+      c.fillStyle = gradient(c, -27, 0, 27, 0, [[0, look.roof], [1, 0xb0587c]]);
       c.fill();
-      glow(c, 320, 92, 24, p.warm, 0.55);
-      circle(c, 320, 92, 11, css(0xfff0d6));
-      c.strokeStyle = css(roof);
-      c.lineWidth = 2;
-      c.beginPath();
-      c.moveTo(320, 84);
-      c.lineTo(320, 92);
-      c.lineTo(326, 95);
-      c.stroke();
-      circle(c, 690, 132, 34, css(roof));
-      c.fillStyle = css(wall);
-      c.fillRect(656, 132, 68, 130);
-      c.fillRect(686, 82, 8, 20);
-      c.fillRect(880, 92, 16, 160);
-      c.fillRect(912, 110, 12, 140);
+      litWindow(c, -10, 78, 20, 20, p.warm, 0x3a2358, true, 1.3);
+      for (const y of [118, 146]) litWindow(c, -5, y, 10, 15, p.warm, 0x3a2358);
     });
-    mist(c, p.haze, 170, 0.34);
+    put(c, 720, 60, (c) => {
+      // A round hall with a dome.
+      c.fillStyle = gradient(c, -36, 0, 36, 0, [[0, 0x4c2c68], [1, 0xb8587e]]);
+      c.beginPath();
+      c.ellipse(0, 128, 36, 42, 0, Math.PI, 0);
+      c.fill();
+      c.fillRect(-1.5, 66, 3, 22);
+      c.fillStyle = gradient(c, -36, 0, 36, 0, [[0, mix(look.wall, DEEP, 0.3)], [1, 0xc0688a]]);
+      c.fillRect(-34, 126, 68, 130);
+      for (let i = -2; i <= 2; i++) litWindow(c, i * 13 - 4, 138, 8, 18, p.warm, 0x3a2358);
+    });
+    mist(c, 0xe8708a, 165, 0.42);
   },
   (c, p) => {
-    for (let i = 0; i < 11; i++) {
-      const x = i * 93 + 6;
-      const h = 34 + ((i * 53) % 40);
-      wrap(c, (c) => house(c, p, x, 182, 60 + ((i * 11) % 22), h, p.hillNear, mix(0x4d3a68, p.haze, 0.1), false));
-      if (i % 3 === 1) wrap(c, (c) => puff(c, x + 82, 186, 17, mix(0x3f7d80, p.haze, 0.15)));
+    const rand = random(82);
+    const roofs = [0x34245e, 0x2b3a66, 0x4a2560];
+    for (let i = 0; i < 13; i++) {
+      const x = i * 78 + rand() * 14;
+      const h = 44 + rand() * 48;
+      put(c, x, 120, (c) => cottage(c, 0, 186, 54 + rand() * 22, h, { wall: mix(p.hillNear, i % 2 ? 0x6a3a72 : 0x35406e, 0.35), roof: roofs[i % 3], warm: p.warm, rim: 0xf0788a, lit: 0.6 }, i + 9, 60));
     }
-    mist(c, p.haze, 190, 0.18);
+    mist(c, 0xb0508a, 165, 0.3);
   },
   (c, p) => {
-    for (let i = 0; i < 9; i++) {
-      const x = i * 114 + 30 + ((i * 31) % 40);
-      wrap(c, (c) => puff(c, x, 172, 18 + ((i * 13) % 14), p.close));
+    const rand = random(31);
+    const tones = [mix(p.close, DEEP, 0.4), mix(p.close, 0x1f5f68, 0.4), 0x2c7272, 0x6a7a7c];
+    for (let i = 0; i < 12; i++) {
+      const x = i * 86 + 20 + rand() * 40;
+      const r = 17 + rand() * 13;
+      put(c, x, 60, (c) => foliage(c, [[0, 140 - r * 0.4, r], [-r * 0.8, 150, r * 0.8], [r * 0.85, 151, r * 0.75]], tones, i + 4, 3.2, 0.7, -0.6));
     }
-    c.fillStyle = gradient(c, 0, 150, 0, LAYER_H, [[0, mix(p.close, p.haze, 0.18)], [1, p.close]]);
-    c.fillRect(0, 160, LAYER_W, LAYER_H - 160);
-    c.fillStyle = css(mix(p.close, p.haze, 0.45));
-    c.fillRect(0, 158, LAYER_W, 5);
-    for (let x = 0; x < LAYER_W; x += 64) c.fillRect(x + 8, 152, 12, 8);
+    c.fillStyle = gradient(c, 0, 158, 0, LAYER_H, [[0, mix(p.close, 0x7a4a78, 0.35)], [0.3, p.close], [1, mix(p.close, DEEP, 0.35)]]);
+    c.fillRect(0, 158, LAYER_W, LAYER_H - 158);
+    c.fillStyle = css(0xb0688a);
+    c.fillRect(0, 157, LAYER_W, 3);
+    c.fillStyle = css(DEEP, 0.25);
+    for (let row = 0, y = 164; y < LAYER_H; y += 12, row++) for (let x = (row % 2) * 16; x < LAYER_W; x += 32) c.fillRect(x, y, 30, 1.5);
+    grain(c, LAYER_W, LAYER_H, 0.05);
   },
 ];
 
+/** A far-off fall of water with a bright foot. */
+export function falls(c: C, x: number, top: number, w: number, h: number, colour: number, seed: number): void {
+  const rand = random(seed);
+  c.fillStyle = gradient(c, 0, top, 0, top + h, [[0, colour, 0.95], [0.75, colour, 0.7], [1, colour, 0]]);
+  path(c, [[x - w * 0.4, top], [x + w * 0.4, top], [x + w * 0.62, top + h], [x - w * 0.62, top + h]]);
+  c.fill();
+  for (let i = 0; i < w * 0.9; i++) {
+    const px = x + (rand() - 0.5) * w * 0.9;
+    const y = top + rand() * h * 0.7;
+    c.fillStyle = css(i % 2 ? WHITE : mix(colour, 0x1f6a80, 0.5), 0.4);
+    c.fillRect(px, y, 1.3, 10 + rand() * h * 0.25);
+  }
+}
+
 const MEADOW: Painter[] = [
   (c, p) => {
-    peaks(c, p, [[140, 92, 200], [430, 46, 210], [640, 120, 160], [870, 74, 220]], 226, 0.2);
-    land(c, mix(p.hillFar, p.haze, 0.35), p.haze, 204, 14, 3);
+    const dark = p.hillFar;
+    const light = mix(p.hillFar, 0xffe6a0, 0.42);
+    [[40, 110, 170], [330, 84, 190], [560, 116, 150], [790, 92, 190]].forEach(([x, top, half], i) =>
+      mountain(c, x, top, half, 240, mix(dark, 0x8fd6b0, 0.4), mix(light, 0xa8e0b0, 0.4), 61 + i));
+    [[180, 62, 200], [650, 40, 220], [960, 84, 180]].forEach(([x, top, half], i) =>
+      mountain(c, x, top, half, 246, dark, light, 77 + i * 5, 0xf6f0d2));
+    put(c, 268, 40, (c) => falls(c, 0, 142, 9, 70, 0xd8f6ea, 3));
+    put(c, 742, 40, (c) => falls(c, 0, 126, 12, 88, 0xd8f6ea, 8));
+    for (let i = 0; i < 40; i++) {
+      const x = i * 26;
+      const r = 9 + ((i * 7) % 8);
+      put(c, x, 30, (c) => foliage(c, [[0, 216, r], [r, 220, r * 0.8]], [0x3b9a8c, 0x4fac92, 0x74c090, 0xc2d88a], i + 2, 2.6));
+    }
+    c.fillStyle = css(0x5cb492);
+    c.fillRect(0, 220, LAYER_W, 40);
+    mist(c, 0xe4e79c, 150, 0.42);
   },
   (c, p) => {
-    const colour = mix(p.ridge, p.haze, 0.12);
-    for (let i = 0; i < 40; i++) {
-      const x = i * 26 + 5;
-      if (x % 340 > 200) continue;
-      wrap(c, (c) => pine(c, x, ridgeY(x, 160, 24, 2, 0.6) + 5, 24 + ((i * 17) % 20), mix(colour, 0x151638, 0.12)));
-    }
-    land(c, colour, p.haze, 160, 24, 2, 0.6);
-    // A windmill on the crest.
-    wrap(c, (c) => {
-      let x = 0;
-      for (let at = 40; at < LAYER_W - 60; at += 8) if (at % 340 > 200 && ridgeY(at, 160, 24, 2, 0.6) < ridgeY(x, 160, 24, 2, 0.6)) x = at;
-      const base = ridgeY(x, 160, 24, 2, 0.6) + 8;
-      path(c, [[x - 17, base], [x - 10, base - 66], [x + 10, base - 66], [x + 17, base]]);
-      c.fillStyle = css(mix(0xfff1dc, p.haze, 0.3));
+    const rand = random(12);
+    const tones = [mix(p.ridge, DEEP, 0.18), p.ridge, mix(p.ridge, 0x5fc07a, 0.5), 0xb9d870];
+    put(c, 300, 80, (c) => {
+      // The windmill on the crest.
+      const base = ridgeY(300, 158, 22, 2, 0.6) + 12;
+      path(c, [[-19, base], [-11, base - 70], [11, base - 70], [19, base]]);
+      c.fillStyle = gradient(c, -19, 0, 19, 0, [[0, 0x8f9a86], [0.7, 0xf0dcb0], [1, 0xfff0c4]]);
       c.fill();
-      path(c, [[x - 14, base - 64], [x, base - 84], [x + 14, base - 64]]);
-      c.fillStyle = css(mix(0xb8605a, p.haze, 0.35));
+      path(c, [[-15, base - 68], [0, base - 92], [15, base - 68]]);
+      c.fillStyle = gradient(c, -15, 0, 15, 0, [[0, 0x8a3f4a], [1, 0xd97a5c]]);
       c.fill();
-      c.save();
-      c.translate(x, base - 68);
+      litWindow(c, -4, base - 48, 8, 11, p.warm, 0x5a4a40);
+      litWindow(c, -5, base - 18, 10, 16, p.warm, 0x5a4a40);
+      c.translate(0, base - 72);
       c.rotate(0.4);
-      c.fillStyle = css(mix(0x8a6a58, p.haze, 0.35));
       for (let i = 0; i < 4; i++) {
         c.rotate(Math.PI / 2);
-        c.fillRect(-2, 0, 4, 46);
-        c.fillRect(2, 14, 9, 30);
+        c.fillStyle = css(0x6f5140);
+        c.fillRect(-1.5, 0, 3, 50);
+        c.fillStyle = css(0xe6d2a0, 0.85);
+        c.fillRect(2, 12, 10, 36);
+        c.fillStyle = css(0x6f5140, 0.7);
+        for (let y = 14; y < 48; y += 7) c.fillRect(2, y, 10, 1.2);
       }
-      c.restore();
-      circle(c, x, base - 68, 4, css(mix(0x6a4a44, p.haze, 0.2)));
+      circle(c, 0, 0, 4, css(0x5a4038));
     });
-    mist(c, p.haze, 195, 0.18);
+    for (let i = 0; i < 46; i++) {
+      const x = i * 22.4 + rand() * 8;
+      if (x > 262 && x < 338) continue;
+      const r = 11 + rand() * 11;
+      put(c, x, 34, (c) => foliage(c, [[0, ridgeY(x, 158, 22, 2, 0.6) + 2, r], [r * 0.8, ridgeY(x, 158, 22, 2, 0.6) + 8, r * 0.75]], tones, i + 90, 2.8));
+    }
+    land(c, 0x5cae6c, p.ridge, 168, 22, 2, 0.6);
+    mist(c, 0x9fd68c, 165, 0.34);
   },
   (c, p) => {
-    for (let i = 0; i < 30; i++) {
-      const x = i * 34 + 10 + ((i * 23) % 16);
-      if (x % 512 > 370) continue;
-      wrap(c, (c) => puff(c, x, ridgeY(x, 152, 14, 3, 2) + 8, 17 + ((i * 29) % 17), mix(p.hillNear, p.haze, i % 2 ? 0.05 : 0)));
+    const rand = random(44);
+    const tones = [mix(p.hillNear, DEEP, 0.25), p.hillNear, 0x1f8052, 0x74b84a];
+    for (let i = 0; i < 24; i++) {
+      const x = i * 43 + rand() * 16;
+      const r = 19 + rand() * 18;
+      const y = ridgeY(x, 156, 12, 3, 2) - r * 0.5;
+      put(c, x, 80, (c) => {
+        c.fillStyle = css(mix(p.trunk, DEEP, 0.45));
+        c.fillRect(-3, y, 6, r * 2);
+        foliage(c, [[0, y, r], [-r * 0.75, y + r * 0.45, r * 0.7], [r * 0.8, y + r * 0.4, r * 0.7]], tones, i + 7, 3.4);
+      });
     }
-    land(c, mix(p.hillNear, p.groundTop, 0.22), p.hillNear, 152, 14, 3, 2);
+    land(c, 0x4c9a48, mix(p.hillNear, 0x1c7050, 0.4), 162, 12, 3, 2);
+    mist(c, 0x4fae7c, 170, 0.32);
   },
   (c, p) => {
-    for (const [x, r] of [[60, 30], [108, 22], [420, 24], [700, 34], [752, 21], [930, 18]] as const) {
-      wrap(c, (c) => puff(c, x, ridgeY(x, 160, 10, 3) + 16, r, p.close));
+    const rand = random(23);
+    const tones = [mix(p.close, DEEP, 0.3), p.close, 0x135c48, 0x3a8a4a];
+    for (let i = 0; i < 15; i++) {
+      const x = i * 68 + rand() * 30;
+      const r = 16 + rand() * 17;
+      const y = ridgeY(x, 162, 8, 3) + 2 - r * 0.4;
+      put(c, x, 60, (c) => foliage(c, [[0, y, r], [-r * 0.9, y + r * 0.4, r * 0.75], [r * 0.9, y + r * 0.4, r * 0.7]], tones, i + 60, 3.8));
     }
-    land(c, mix(p.hillNear, p.close, 0.5), p.haze, 160, 10, 3);
-    const r = random(17);
-    for (let i = 0; i < 90; i++) {
-      const x = r() * LAYER_W;
-      const y = 170 + r() * 40;
-      wrap(c, (c) => circle(c, x, y, 1.8, css(i % 3 ? 0xfdf6e0 : 0xffb3d0, 0.55)));
+    land(c, 0x2f7d42, mix(p.close, 0x14584a, 0.4), 164, 8, 3);
+    for (let i = 0; i < 80; i++) {
+      const x = rand() * LAYER_W;
+      const y = 176 + rand() * 40;
+      put(c, x, 4, (c) => circle(c, 0, y, 1.6, css(i % 3 ? 0xfdf0c8 : 0xffa8cc, 0.5)));
     }
-    
   },
 ];
 
@@ -327,24 +446,152 @@ const PAINTERS: Record<ThemeId, Painter[]> = { ice: ICE, town: TOWN, meadow: MEA
 
 export const layerKey = (theme: ThemeId, index: number): string => `${LAYERS[index].name}-${theme}`;
 
-/** A cloud with a lit top and a shaded belly. */
-function cloudPicture(c: C, p: Palette, seed: number): void {
-  const r = random(seed);
+/** A soft bank of cloud, built from many puffs: shaded belly, warm upper side and a bright rim. */
+export function cloudBank(c: C, cx: number, cy: number, w: number, h: number, p: Palette, seed: number, alpha = 1): void {
+  const pad = h * 1.1 + 10;
+  const [canvas, s] = sheet(w + pad * 2, h * 2.2);
+  const rand = random(seed);
+  const floor = h * 1.7;
   const puffs: [number, number, number][] = [];
-  for (let i = 0; i < 7; i++) {
-    const x = 34 + i * 25;
-    const size = 16 + Math.sin((i / 6) * Math.PI) * 20 + r() * 7;
-    puffs.push([x, 66 - size * 0.45, size]);
+  // Two or three rising heads, each a heap of uneven puffs, over a long low body.
+  const heads = Math.max(2, Math.round(w / (h * 1.5)));
+  for (let k = 0; k < heads; k++) {
+    const hx = pad + w * ((k + 0.5 + (rand() - 0.5) * 0.5) / heads);
+    const tall = h * (0.5 + rand() * 0.6);
+    const wide = (w / heads) * 0.55;
+    for (let i = 0; i < 13; i++) {
+      const u = rand() * 2 - 1;
+      const v = rand() * (1 - Math.abs(u) * 0.8);
+      const r = h * (0.13 + rand() * 0.2) * (1.15 - v * 0.35);
+      puffs.push([hx + u * wide, floor - r * 0.7 - v * tall * 0.85, r]);
+    }
   }
-  for (const [x, y, s] of puffs) circle(c, x, y, s, css(p.cloudShade));
-  roundRect(c, 14, 54, 182, 20, 10);
-  c.fillStyle = css(p.cloudShade);
-  c.fill();
-  c.globalCompositeOperation = 'source-atop';
-  for (const [x, y, s] of puffs) circle(c, x - 3, y - 7, s * 0.9, css(p.cloud));
-  c.fillStyle = gradient(c, 0, 20, 0, 76, [[0, WHITE, 0.25], [0.6, WHITE, 0], [1, p.skyHorizon, 0.55]]);
-  c.fillRect(0, 0, 220, 90);
-  c.globalCompositeOperation = 'source-over';
+  for (let i = 0; i < w / (h * 0.3); i++) {
+    const t = rand();
+    const r = h * (0.08 + 0.2 * Math.sin(t * Math.PI)) * (0.7 + rand() * 0.5);
+    puffs.push([pad + t * w, floor - r * 0.45, r]);
+  }
+  puffs.sort((a, b) => a[1] - b[1]);
+  // The body, then broader and brighter masses towards the light, each with a melting edge.
+  for (const [x, y, r] of puffs) circle(s, x, y, r, css(p.cloudShade));
+  const [mask, m] = sheet(canvas.width, canvas.height);
+  m.drawImage(canvas, 0, 0);
+  s.globalCompositeOperation = 'source-atop';
+  const lit: [number, number, number][] = [[0.94, 0.1, 0.3], [0.84, 0.24, 0.55], [0.7, 0.38, 0.8], [0.5, 0.52, 1]];
+  for (const [size, lift, amount] of lit) {
+    softly(s, canvas.width, canvas.height, Math.max(1.5, h / 16), (t) => {
+      t.fillStyle = css(mix(p.cloudShade, p.cloud, amount), 0.85);
+      t.beginPath();
+      for (const [x, y, r] of puffs) {
+        t.moveTo(x + r * lift * 0.5 + r * size, y - r * lift);
+        t.arc(x + r * lift * 0.5, y - r * lift, r * size, 0, Math.PI * 2);
+      }
+      t.fill();
+    });
+  }
+  // A bright rim along the edge that faces the light.
+  const [rim, e] = sheet(canvas.width, canvas.height);
+  e.drawImage(mask, 0, 0);
+  e.globalCompositeOperation = 'destination-out';
+  e.drawImage(mask, -1.2, 2);
+  e.globalCompositeOperation = 'source-in';
+  e.fillStyle = css(mix(p.cloud, 0xffffff, 0.5));
+  e.fillRect(0, 0, canvas.width, canvas.height);
+  s.globalAlpha = 0.75;
+  s.drawImage(rim, 0, 0);
+  s.globalAlpha = 1;
+  s.globalCompositeOperation = 'destination-out';
+  s.fillStyle = gradient(s, 0, floor - h * 0.55, 0, floor + h * 0.25, [[0, 0, 0], [1, 0, 1]]);
+  s.fillRect(0, 0, canvas.width, canvas.height);
+  c.save();
+  c.globalAlpha = alpha;
+  c.drawImage(canvas, cx - canvas.width / 2, cy - h * 1.2);
+  c.restore();
+}
+
+/** Curtains of green and pink light. */
+function aurora(c: C, w: number): void {
+  softly(c, w, 330, 3, (s) => {
+    s.globalCompositeOperation = 'lighter';
+    ([[70, 34, 0.9, 150, 0x3fe0a4, 0x7a5cf0, 0.5], [128, 40, 1.35, 130, 0xe36ad0, 0x5a4ae0, 0.36], [168, 26, 1.8, 96, 0x35d6c0, 0xd860c8, 0.34]] as const).forEach(
+      ([y, amp, waves, tall, low, high, alpha], k) => {
+        for (let x = -6; x < w + 6; x += 3) {
+          const t = (x / 960) * Math.PI * 2 * waves + k * 1.7;
+          const foot = y + Math.sin(t) * amp + Math.sin(t * 2.3 + 1) * amp * 0.4 + 40;
+          const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 1.9 + k)) * (0.6 + 0.4 * Math.sin(x * 0.11 + Math.sin(x * 0.043) * 3));
+          s.fillStyle = gradient(s, 0, foot - tall, 0, foot + 10, [[0, high, 0], [0.55, high, alpha * 0.4 * pulse], [0.9, low, alpha * pulse], [1, low, 0]]);
+          s.fillRect(x, foot - tall, 3.4, tall + 10);
+        }
+      },
+    );
+  });
+}
+
+/** Where the sun or moon stands, from the left as a share of the width, and its height. */
+export const SUN: Record<ThemeId, { at: number; y: number }> = { ice: { at: 0.78, y: 104 }, town: { at: 0.7, y: 268 }, meadow: { at: 0.78, y: 92 } };
+
+/** The whole sky with its light, clouds and rays, as wide as the picture. */
+export function paintSky(c: C, theme: ThemeId, w: number, h: number): void {
+  const p = PALETTES[theme];
+  const H = CONFIG.view.height;
+  const rand = random(theme.length * 31 + 7);
+  c.fillStyle = gradient(c, 0, 0, 0, H, [[0, p.skyTop], [0.3, p.skyMid], [0.56, p.skyBottom], [0.74, p.skyHorizon], [1, p.haze]]);
+  c.fillRect(0, 0, w, h);
+  const sun = { x: w * SUN[theme].at, y: SUN[theme].y };
+  // Broad dry-brush strokes keep the sky from looking like a plain fill.
+  softly(c, w, h, 6, (s) => {
+    for (let i = 0; i < 90; i++) {
+      const y = rand() * h;
+      const near = y / H;
+      const tone = i % 2 ? mix(p.skyMid, p.skyBottom, near) : mix(p.skyTop, p.skyMid, near);
+      ellipse(s, rand() * w, y, 60 + rand() * 170, 5 + rand() * 20, css(i % 5 === 0 ? mix(tone, p.cloud, 0.35) : tone, 0.2));
+    }
+  });
+  if (theme === 'ice') {
+    for (let i = 0; i < 190; i++) {
+      const y = rand() ** 1.6 * 300;
+      const r = 0.5 + rand() ** 3 * 1.5;
+      const x = rand() * w;
+      if (r > 1.4) glow(c, x, y, r * 5, 0xbfe0ff, 0.5);
+      circle(c, x, y, r, css(i % 6 ? 0xeaf2ff : 0xffe2c4, 0.45 + rand() * 0.5));
+    }
+    aurora(c, w);
+  }
+  glow(c, sun.x, sun.y, theme === 'town' ? 360 : 300, p.sunGlow, theme === 'ice' ? 0.42 : 0.72);
+  if (theme === 'town') glow(c, sun.x, sun.y + 60, 520, 0xffb070, 0.4);
+  // The sun, or a soft moon.
+  const r = theme === 'town' ? 46 : 30;
+  glow(c, sun.x, sun.y, r * 2.4, p.sun, 0.75);
+  circle(c, sun.x, sun.y, r, gradient(c, sun.x, sun.y - r, sun.x, sun.y + r, [[0, WHITE], [1, p.sun]]));
+  if (theme === 'ice') for (const [x, y, q] of [[-9, -9, 6], [11, 5, 4.5], [-6, 12, 3], [8, -14, 2.5]] as const) circle(c, sun.x + x, sun.y + y, q, css(0xc9d8f2, 0.8));
+  const n = Math.ceil(w / 320);
+  if (theme === 'ice') {
+    for (let i = 0; i < n; i++) cloudBank(c, 150 + i * 330, 226 + (i % 2) * 24, 250, 38, p, 11 + i, 0.6);
+  } else if (theme === 'town') {
+    // Long streaks high up, then banks piled along the horizon.
+    for (let i = 0; i < n + 1; i++) cloudBank(c, 60 + i * 290, 66 + ((i * 47) % 70), 300, 26, p, 3 + i, 0.75);
+    for (let i = 0; i < n + 1; i++) cloudBank(c, 120 + i * 300, 210 + ((i * 53) % 60), 330, 88, p, 20 + i * 3, 0.95);
+  } else {
+    for (let i = 0; i < n + 1; i++) cloudBank(c, 90 + i * 300, 70 + ((i * 71) % 84), 230 + (i % 3) * 50, 58 + (i % 2) * 18, p, 30 + i * 3, 0.95);
+    for (let i = 0; i < n + 1; i++) cloudBank(c, 240 + i * 310, 226, 260, 40, p, 50 + i, 0.7);
+  }
+  // Slanting shafts of light.
+  softly(c, w, h, 4, (s) => {
+    s.globalCompositeOperation = 'lighter';
+    const strength = theme === 'meadow' ? 0.17 : theme === 'town' ? 0.1 : 0.06;
+    for (let i = 0; i < 9; i++) {
+      const x = sun.x - 520 + i * 104 + rand() * 40;
+      const wide = 16 + rand() * 46;
+      path(s, [[x + 210, -20], [x + 210 + wide, -20], [x + wide * 1.9, h], [x - wide * 0.9, h]]);
+      s.fillStyle = gradient(s, 0, 0, 0, h, [[0, p.sunGlow, strength], [0.6, p.sunGlow, strength * 0.6], [1, p.sunGlow, 0]]);
+      s.fill();
+    }
+  });
+}
+
+/** Two clouds on their own, for scenes that place them by hand. */
+function cloudPicture(c: C, p: Palette, seed: number): void {
+  cloudBank(c, 105, 48, 150, 46, p, seed);
 }
 
 /** Rows of a layer picture that matter: the first with anything in it, and the one from which all is solid. */
@@ -380,82 +627,79 @@ export function ensureBackdropTextures(scene: Phaser.Scene, theme: ThemeId): voi
   const p = PALETTES[theme];
   const H = CONFIG.view.height;
   canvasTexture(scene, `sky-${theme}`, 16, H, (c) => {
-    c.fillStyle = gradient(c, 0, 0, 0, H, [[0, p.skyTop], [0.34, p.skyMid], [0.6, p.skyBottom], [0.78, p.skyHorizon], [1, p.haze]]);
+    c.fillStyle = gradient(c, 0, 0, 0, H, [[0, p.skyTop], [0.3, p.skyMid], [0.56, p.skyBottom], [0.74, p.skyHorizon], [1, p.haze]]);
     c.fillRect(0, 0, 16, H);
   });
   canvasTexture(scene, `sun-${theme}`, 260, 260, (c) => {
     glow(c, 130, 130, 130, p.sunGlow, 0.75);
     glow(c, 130, 130, 62, p.sun, 0.8);
     circle(c, 130, 130, 30, css(p.sun));
-    if (theme === 'ice') {
-      // A soft moon.
-      for (const [x, y, r] of [[120, 120, 6], [141, 134, 4.5], [124, 143, 3]] as const) circle(c, x, y, r, css(0xd9e6fb));
-    }
   });
   canvasTexture(scene, `cloud-${theme}`, 210, 80, (c) => cloudPicture(c, p, 5));
   canvasTexture(scene, `cloud2-${theme}`, 210, 80, (c) => cloudPicture(c, p, 23));
   PAINTERS[theme].forEach((painter, i) => {
-    canvasTexture(scene, layerKey(theme, i), LAYER_W, LAYER_H, (c) => painter(c, p));
+    canvasTexture(scene, layerKey(theme, i), LAYER_W, LAYER_H, (c) => {
+      painter(c, p);
+      grain(c, LAYER_W, LAYER_H, 0.045);
+    });
   });
 }
 
 /** Colour used to fill below the nearest layer, so pits show scenery and not sky. */
-export const floorColour = (theme: ThemeId): number => mix(PALETTES[theme].close, PALETTES[theme].haze, 0.12);
+export const floorColour = (theme: ThemeId): number => mix(PALETTES[theme].close, DEEP, 0.2);
 
-/** The middle of the scenery: the ridge and the near hills, moving as one picture. */
-export const MID = { top: 208, parallax: 0.2 };
+/** The middle of the scenery: the ridge, the near hills and the closest trees, moving as one picture. */
+export const MID = { top: 190, parallax: 0.26 };
 
 export function midTexture(scene: Phaser.Scene, theme: ThemeId, horizon: number): string {
   return canvasTexture(scene, `bg-mid-${theme}`, LAYER_W, LAYER_H, (c) => {
-    for (const i of [1, 2]) {
+    for (const i of [1, 2, 3]) {
       const source = scene.textures.get(layerKey(theme, i)).getSourceImage() as HTMLCanvasElement;
       c.drawImage(source, 0, horizon - LAYERS[i].above - MID.top);
     }
+    // The foot melts into the ground colour below it. Only tall levels show this part.
+    const floor = floorColour(theme);
+    c.fillStyle = gradient(c, 0, LAYER_H - 24, 0, LAYER_H - 2, [[0, floor, 0], [1, floor]]);
+    c.fillRect(0, LAYER_H - 24, LAYER_W, 24);
   });
 }
 
-/**
- * Everything that never moves, in one picture the width of the screen: sky, sun or moon,
- * the far ridges, slanting light and a gentle shade in the top corners.
- */
+/** Everything that never moves, in one picture the width of the screen: the sky and the far ridges. */
 export function vistaTexture(scene: Phaser.Scene, theme: ThemeId, width: number, height: number, horizon: number): string {
-  const p = PALETTES[theme];
-  const image = (key: string): HTMLCanvasElement => scene.textures.get(key).getSourceImage() as HTMLCanvasElement;
   return canvasTexture(scene, `vista-${theme}-${width}x${height}`, width, height, (c) => {
-    c.drawImage(image(`sky-${theme}`), 0, 0, width, CONFIG.view.height);
-    c.drawImage(image(`sun-${theme}`), Math.round(width * 0.78) - 130, 108 - 130);
+    paintSky(c, theme, width, height);
     const far = horizon - LAYERS[0].above;
-    for (let x = 0; x < width; x += LAYER_W) c.drawImage(image(layerKey(theme, 0)), x, far);
+    const ridge = scene.textures.get(layerKey(theme, 0)).getSourceImage() as HTMLCanvasElement;
+    for (let x = -180; x < width; x += LAYER_W) c.drawImage(ridge, x, far);
     c.fillStyle = css(layerSpan(scene, theme, 0).foot);
     c.fillRect(0, far + LAYER_H - 1, width, Math.max(0, height - far - LAYER_H + 1));
-    c.globalCompositeOperation = 'lighter';
-    for (const [at, w, a] of [[260, 50, 0.022], [380, 24, 0.018], [450, 74, 0.016]]) {
-      for (let soft = 0; soft < 5; soft++) {
-        const spread = soft * 7;
-        const x = width - 640 + at;
-        path(c, [[x - spread, 0], [x + w + spread, 0], [x + w - 190 + spread * 2, 420], [x - 250 - spread * 2, 420]]);
-        c.fillStyle = gradient(c, 0, 0, 0, 420, [[0, p.sunGlow, a], [1, p.sunGlow, 0]]);
-        c.fill();
-      }
-    }
-    c.globalCompositeOperation = 'source-over';
-    for (const x of [0, width]) {
-      const g = c.createRadialGradient(x, 0, 0, x, 0, width * 0.3);
-      g.addColorStop(0, css(0x151638, 0.24));
-      g.addColorStop(0.55, css(0x151638, 0.09));
-      g.addColorStop(1, css(0x151638, 0));
+    // The sun or moon also lights the air in front of the ridges.
+    const sun = { x: width * SUN[theme].at, y: SUN[theme].y };
+    glow(c, sun.x, sun.y + (theme === 'town' ? 0 : 60), 300, PALETTES[theme].sunGlow, theme === 'ice' ? 0.12 : 0.3);
+    // The corner away from the light is deepest.
+    for (const [x, dark] of [[0, 0.46], [width, 0.2]] as const) {
+      const reach = width * (x ? 0.2 : 0.46);
+      const g = c.createRadialGradient(x, 0, 0, x, 0, reach);
+      g.addColorStop(0, css(DEEP, dark));
+      g.addColorStop(0.5, css(DEEP, dark * 0.4));
+      g.addColorStop(1, css(DEEP, 0));
       c.fillStyle = g;
       c.fillRect(0, 0, width, height);
     }
+    // In tall levels the view goes on below the moving picture: the ground there falls away into shade.
+    const end = MID.top + LAYER_H - 1;
+    if (height > end) {
+      const floor = floorColour(theme);
+      c.fillStyle = gradient(c, 0, end, 0, height, [[0, floor], [1, mix(floor, DEEP, 0.4)]]);
+      c.fillRect(0, end, width, height - end);
+    }
   });
 }
 
-/** A few snowflakes on one small picture. */
+/** A few snowflakes of different softness, one to a picture. */
 export function flakeTexture(scene: Phaser.Scene): string {
-  return canvasTexture(scene, 'snow-flakes', 96, 96, (c) => {
-    for (const [x, y, r] of [[14, 20, 2.8], [70, 9, 1.8], [46, 61, 3.2], [85, 78, 2.1]] as const) {
-      circle(c, x, y, r * 1.6, css(WHITE, 0.25));
-      circle(c, x, y, r, css(WHITE, 0.95));
-    }
+  return canvasTexture(scene, 'snow-flakes', 12, 12, (c) => {
+    glow(c, 6, 6, 6, WHITE, 0.75);
+    circle(c, 6, 6, 2.4, css(WHITE, 0.95));
   });
 }

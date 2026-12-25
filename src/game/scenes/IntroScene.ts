@@ -7,7 +7,11 @@ import { CONFIG } from '../../config';
 import { NAMES } from '../../names';
 import { CHARACTER_KEYS, largeCharacter } from '../art/characters';
 import { largeCoin } from '../art/propArt';
-import { PALETTES, STYLE, shade } from '../art/style';
+import { cottage } from '../art/backdrop';
+import { canvasTexture, grain, litWindow } from '../art/canvas';
+import { decorTexture } from '../art/decorArt';
+import { awning } from '../art/landmarks';
+import { PALETTES, STYLE } from '../art/style';
 import { audio, type TrackId } from '../audio';
 import { SCENE, nextStop, withPeek } from '../flow';
 import { drawHeroPreview, type HeroPreview } from '../player/HeroView';
@@ -75,9 +79,12 @@ export class IntroScene extends MenuScene {
   protected build(): void {
     const before = this.children.length;
     sky(this, 'town', -EDGE, STAGE + EDGE);
-    hills(this, 'town', 360, -EDGE, STAGE + EDGE);
-    this.drawTown();
+    hills(this, 'town', 360, -EDGE, STAGE + EDGE, [
+      { id: 'balloon', x: 210, scale: 0.8, up: 210 }, { id: 'clockTower', x: 470, scale: 0.8 }, { id: 'domeHall', x: 70, scale: 0.72 },
+      { id: 'rooftops', x: -190, scale: 0.85 }, { id: 'rooftops', x: 900, scale: 0.9, flip: true }, { id: 'balloon', x: 830, scale: 0.6, up: 270 },
+    ]);
     ground(this, 'town', BACK, -EDGE, STAGE + EDGE);
+    this.drawTown();
 
     this.folk = CHARACTER_KEYS.townspeople.map((key, i) =>
       this.add.image(FOLK_X[i], BACK + 6, largeCharacter(this, key, 1.6)).setOrigin(0.5, 1),
@@ -105,26 +112,24 @@ export class IntroScene extends MenuScene {
 
   private drawTown(): void {
     const p = PALETTES.town;
-    const g = this.add.graphics();
-    const house = (x: number, w: number, h: number, wall: number): void => {
-      g.fillStyle(wall).fillRect(x, BACK - h, w, h);
-      g.fillStyle(shade(p.block, 0.1)).fillTriangle(x - 14, BACK - h, x + w + 14, BACK - h, x + w / 2, BACK - h - 46);
-      g.fillStyle(shade(wall)).fillRect(x + w / 2 - 14, BACK - 46, 28, 46);
-      g.fillStyle(0xfff6e6).fillRect(x + 14, BACK - h + 18, 22, 22).fillRect(x + w - 36, BACK - h + 18, 22, 22);
+    const house = (x: number, w: number, h: number, wall: number, roof: number): void => {
+      const [pw, ph] = [w + 60, h + 110];
+      const key = canvasTexture(this, `town-house-${x}`, pw, ph, (c) => {
+        cottage(c, 30, ph, w, h, { wall, roof, warm: p.warm, rim: 0xffb08a, lit: 0.75 }, w + h);
+        awning(c, 30 + w / 2 - 26, ph - 58, 52, 11, 0xa84068, 0xe0b0a0);
+        litWindow(c, 30 + w / 2 - 13, ph - 42, 26, 50, p.warm, 0x3a2358);
+        grain(c, pw, ph, 0.1);
+      });
+      this.add.image(x - 30, BACK + 4, key).setOrigin(0, 1);
     };
-    house(-200, 120, 110, 0xf2e3c6);
-    house(-30, 110, 130, 0xf6d3b0);
-    house(150, 128, 100, 0xdfe6c8);
-    house(360, 116, 140, 0xf2e3c6);
-    house(860, 120, 110, 0xf6d3b0);
+    house(-200, 120, 110, 0x7a4f86, 0x2a6a78);
+    house(-30, 110, 130, 0x9a5a7a, 0x4a2f6e);
+    house(150, 128, 100, 0x5f5a94, 0x8a3f5e);
+    house(360, 116, 140, 0x8a5080, 0x2a6a78);
+    house(860, 120, 110, 0x7a4f86, 0x8a3f5e);
     // The tall building the thief runs to.
-    g.fillStyle(p.stone).fillRect(562, 30, 140, BACK - 30);
-    g.fillStyle(shade(p.stone)).fillRect(676, 30, 26, BACK - 30);
-    g.lineStyle(STYLE.outline, shade(p.stone, 0.45)).strokeRect(562, 30, 140, BACK - 30);
-    g.fillStyle(p.block).fillRoundedRect(548, 16, 168, 26, 8);
-    g.fillStyle(p.accent);
-    for (let y = 66; y < BACK - 90; y += 56) for (let x = 578; x < 680; x += 36) g.fillRoundedRect(x, y, 20, 30, 8);
-    g.fillStyle(shade(p.wood)).fillRoundedRect(DOOR - 24, BACK - 66, 48, 66, { tl: 22, tr: 22, bl: 0, br: 0 });
+    this.add.image(DOOR, BACK + 5, decorTexture(this, 'town', 'tower')).setOrigin(0.5, 1).setScale(0.94);
+    for (const x of [95, 214, 418, DOOR]) this.add.image(x, BACK + 6, 'soft-glow').setDisplaySize(170, 34).setTint(STYLE.lamplight).setAlpha(0.6);
   }
 
   private place(): void {

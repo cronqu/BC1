@@ -23,6 +23,21 @@ export function buildPlatforms(ctx: LevelContext): void {
   for (const p of ctx.level.oneWay) add(p, ctx.oneWays);
 }
 
+/** Draws shapes in level coordinates once, into a picture covering the given area. Smoother than live shapes, and free to redraw. */
+function bake(ctx: LevelContext, key: string, area: Rect, depth: number, draw: (g: Phaser.GameObjects.Graphics) => void): void {
+  const { scene, level } = ctx;
+  const [x, y] = [Math.floor(area.x), Math.floor(area.y)];
+  const name = `baked-${level.kind}-${level.theme}-${key}`;
+  if (!scene.textures.exists(name)) {
+    const g = scene.make.graphics({}, false);
+    g.translateCanvas(-x, -y);
+    draw(g);
+    g.generateTexture(name, Math.ceil(area.w), Math.ceil(area.h));
+    g.destroy();
+  }
+  scene.add.image(x, y, name).setOrigin(0).setDepth(depth);
+}
+
 /** Ladders and ropes as one list for the player controller. */
 export function climbables(level: LevelData): Climbable[] {
   return [
@@ -32,29 +47,31 @@ export function climbables(level: LevelData): Climbable[] {
 }
 
 export function buildClimbables(ctx: LevelContext): void {
-  const g = ctx.scene.add.graphics().setDepth(5);
   const wood = PALETTES[ctx.level.theme].wood;
-  for (const l of climbables(ctx.level)) {
-    if (l.rope) {
-      drawRope(g, l.x, l.topY - 60, l.bottomY - 6, wood);
-      // A wooden beam and post knob for the rope to hang from.
-      g.fillStyle(wood).fillRoundedRect(l.x - 24, l.topY - 72, 48, 14, 6);
-      g.lineStyle(STYLE.outline, edge(wood)).strokeRoundedRect(l.x - 24, l.topY - 72, 48, 14, 6);
-      g.fillStyle(lighten(wood, 0.4)).fillRoundedRect(l.x - 20, l.topY - 70, 40, 3, 1);
-    } else {
-      const top = l.topY - 26; // rails stick up past the landing
-      for (const dx of [-14, 14]) {
-        g.lineStyle(8, edge(wood, 0.72)).lineBetween(l.x + dx, top, l.x + dx, l.bottomY);
-        g.lineStyle(5, wood).lineBetween(l.x + dx, top, l.x + dx, l.bottomY);
-        g.lineStyle(2, lighten(wood, 0.45)).lineBetween(l.x + dx - 1, top + 2, l.x + dx - 1, l.bottomY);
+  climbables(ctx.level).forEach((l, i) => {
+    const area = { x: l.x - 28, y: l.topY - 76, w: 56, h: l.bottomY - l.topY + 84 };
+    bake(ctx, `climb-${i}`, area, 5, (g) => {
+      if (l.rope) {
+        drawRope(g, l.x, l.topY - 60, l.bottomY - 6, wood);
+        // A wooden beam and post knob for the rope to hang from.
+        g.fillStyle(wood).fillRoundedRect(l.x - 24, l.topY - 72, 48, 14, 6);
+        g.lineStyle(STYLE.outline, edge(wood)).strokeRoundedRect(l.x - 24, l.topY - 72, 48, 14, 6);
+        g.fillStyle(lighten(wood, 0.4)).fillRoundedRect(l.x - 20, l.topY - 70, 40, 3, 1);
+      } else {
+        const top = l.topY - 26; // rails stick up past the landing
+        for (const dx of [-14, 14]) {
+          g.lineStyle(8, edge(wood, 0.72)).lineBetween(l.x + dx, top, l.x + dx, l.bottomY);
+          g.lineStyle(5, wood).lineBetween(l.x + dx, top, l.x + dx, l.bottomY);
+          g.lineStyle(2, lighten(wood, 0.45)).lineBetween(l.x + dx - 1, top + 2, l.x + dx - 1, l.bottomY);
+        }
+        for (let y = l.bottomY - 12; y > l.topY - 8; y -= 18) {
+          g.lineStyle(7, edge(wood, 0.72)).lineBetween(l.x - 14, y, l.x + 14, y);
+          g.lineStyle(4, lighten(wood, 0.35)).lineBetween(l.x - 13, y, l.x + 13, y);
+        }
       }
-      for (let y = l.bottomY - 12; y > l.topY - 8; y -= 18) {
-        g.lineStyle(7, edge(wood, 0.72)).lineBetween(l.x - 14, y, l.x + 14, y);
-        g.lineStyle(4, lighten(wood, 0.35)).lineBetween(l.x - 13, y, l.x + 13, y);
-      }
-    }
+    });
     if (l.solidTop) staticBox(ctx, ctx.oneWays, { x: l.x - 18, y: l.topY, w: 36, h: 10 });
-  }
+  });
 }
 
 /** A thick twisted rope with a knot at the bottom. */
@@ -267,27 +284,34 @@ export function buildHouses(ctx: LevelContext): void {
 export function buildScenery(ctx: LevelContext): void {
   const { level, scene } = ctx;
   const p = PALETTES[level.theme];
-  const g = scene.add.graphics().setDepth(-5);
   for (const stone of level.oneWay.filter((q) => q.style === 'stone')) {
-    const ground = level.spawn.y;
-    for (const x of [stone.x + 50, stone.x + stone.w - 30]) {
-      const top = stone.y + stone.h;
-      g.fillStyle(shade(p.stone, 0.22)).fillRect(x - 9, top, 18, ground - top);
-      g.fillStyle(lighten(p.stone, 0.12)).fillRect(x - 7, top, 5, ground - top);
-      g.fillStyle(shade(p.stone, 0.45));
-      for (let y = top + 18; y < ground - 6; y += 18) g.fillRect(x - 9, y, 18, 2);
-      g.lineStyle(2, edge(p.stone, 0.6), 0.8).strokeRect(x - 9, top, 18, ground - top);
-    }
+    const top = stone.y + stone.h - 2;
+    const h = level.spawn.y - top;
+    if (h <= 0) continue;
+    // A column of blocks, dark under the slab and lit down its right side.
+    const key = canvasTexture(scene, `support-${level.theme}-${h}`, 22, h, (c) => {
+      for (let y = 0, row = 0; y < h; y += 18, row++) {
+        const tone = shade(p.stone, 0.2 + (row % 3) * 0.05);
+        roundRect(c, 1, y, 20, 17, 3);
+        c.fillStyle = gradient(c, 1, 0, 21, 0, [[0, shade(tone, 0.5)], [0.6, tone], [1, lighten(tone, 0.4)]]);
+        c.fill();
+      }
+      c.fillStyle = gradient(c, 0, 0, 0, Math.min(h, 60), [[0, 0x0e1038, 0.6], [1, 0x0e1038, 0]]);
+      c.fillRect(1, 0, 20, h);
+    });
+    for (const x of [stone.x + 50, stone.x + stone.w - 30]) scene.add.image(x, top, key).setOrigin(0.5, 0).setDepth(-5);
   }
   if (level.flag) {
     const { x, y } = level.flag;
-    g.lineStyle(7, edge(p.wood, 0.72)).lineBetween(x, y, x, y - 120);
-    g.lineStyle(3, lighten(p.wood, 0.3)).lineBetween(x - 1, y - 2, x - 1, y - 119);
-    g.fillStyle(lighten(p.wood, 0.3)).fillCircle(x, y - 122, 7);
-    g.fillStyle(p.accent).fillTriangle(x + 3, y - 116, x + 58, y - 98, x + 3, y - 80);
-    g.fillStyle(shade(p.accent, 0.25)).fillTriangle(x + 3, y - 98, x + 58, y - 98, x + 3, y - 80);
-    g.fillStyle(lighten(p.accent, 0.35)).fillTriangle(x + 6, y - 112, x + 30, y - 104, x + 6, y - 102);
-    g.lineStyle(STYLE.outline, edge(p.accent)).strokeTriangle(x + 3, y - 116, x + 58, y - 98, x + 3, y - 80);
+    bake(ctx, 'flag', { x: x - 10, y: y - 134, w: 74, h: 136 }, -5, (g) => {
+      g.lineStyle(7, edge(p.wood, 0.72)).lineBetween(x, y, x, y - 120);
+      g.lineStyle(3, lighten(p.wood, 0.3)).lineBetween(x - 1, y - 2, x - 1, y - 119);
+      g.fillStyle(lighten(p.wood, 0.3)).fillCircle(x, y - 122, 7);
+      g.fillStyle(p.accent).fillTriangle(x + 3, y - 116, x + 58, y - 98, x + 3, y - 80);
+      g.fillStyle(shade(p.accent, 0.25)).fillTriangle(x + 3, y - 98, x + 58, y - 98, x + 3, y - 80);
+      g.fillStyle(lighten(p.accent, 0.35)).fillTriangle(x + 6, y - 112, x + 30, y - 104, x + 6, y - 102);
+      g.lineStyle(STYLE.outline, edge(p.accent)).strokeTriangle(x + 3, y - 116, x + 58, y - 98, x + 3, y - 80);
+    });
   }
   if (level.kind === 'practice') {
     // The yard's name, on a signboard standing behind everything you can touch.

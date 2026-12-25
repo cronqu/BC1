@@ -10,6 +10,8 @@ import type { Button } from '../input/InputState';
 import { session, type SavedInfo } from '../session';
 import { EVENTS, FONT, ui, type HintId } from '../shared';
 import { RaceOverlay } from '../level/race/RaceOverlay';
+import { canvasTexture, circle, css, gradient, path, roundRect } from '../art/canvas';
+import { bevel, faceTexture } from '../ui/widgets';
 
 const INK = 0x1d2433;
 
@@ -41,7 +43,7 @@ const agoText = (ms: number): string => {
 interface TouchButton {
   name: Button;
   view: Phaser.GameObjects.Container;
-  face: Phaser.GameObjects.Graphics;
+  face: Phaser.GameObjects.Image;
   x: number;
   y: number;
   r: number;
@@ -51,6 +53,54 @@ interface Message {
   box: Phaser.GameObjects.Container;
   msLeft: number;
   id?: HintId;
+}
+
+const MENU_FACE = { plain: 0x3a4474, chosen: 0x2f9e55 } as const;
+
+const menuFace = (scene: Phaser.Scene, w: number, chosen: boolean): string =>
+  faceTexture(scene, w, 68, 16, chosen ? MENU_FACE.chosen : MENU_FACE.plain, { gloss: true, line: chosen ? 0xffffff : 0xa9b0d6, lineWidth: chosen ? 4 : 2 });
+
+/** A round glassy button with its sign, for touch screens. */
+function touchTexture(scene: Phaser.Scene, name: Button, r: number): string {
+  const m = r + 6;
+  return canvasTexture(scene, `touch-${name}-${Math.round(r)}`, m * 2, m * 2, (c) => {
+    c.translate(m, m);
+    const s = r * 0.45;
+    circle(c, 0, 3, r + 2, css(0x0e1038, 0.22));
+    circle(c, 0, 0, r, gradient(c, 0, -r, 0, r, [[0, 0xffffff, 0.78], [0.55, 0xe4e0f8, CONFIG.touch.opacity], [1, 0xc4bdf0, CONFIG.touch.opacity]]));
+    c.strokeStyle = css(INK, 0.85);
+    c.lineWidth = 3;
+    c.beginPath();
+    c.arc(0, 0, r, 0, Math.PI * 2);
+    c.stroke();
+    const fill = css(INK, 0.9);
+    const shape = (points: [number, number][]): void => {
+      path(c, points);
+      c.fillStyle = fill;
+      c.fill();
+    };
+    c.fillStyle = fill;
+    if (name === 'left') shape([[-s, 0], [s * 0.7, -s], [s * 0.7, s]]);
+    else if (name === 'right') shape([[s, 0], [-s * 0.7, -s], [-s * 0.7, s]]);
+    else if (name === 'up') shape([[0, -s], [-s, s * 0.7], [s, s * 0.7]]);
+    else if (name === 'down') shape([[0, s], [-s, -s * 0.7], [s, -s * 0.7]]);
+    else if (name === 'jump') {
+      shape([[0, -s * 1.1], [-s, 0], [s, 0]]);
+      c.fillRect(-s * 0.35, 0, s * 0.7, s * 0.6);
+      c.fillRect(-s, s * 0.85, s * 2, s * 0.25);
+    } else if (name === 'action') {
+      // a simple hand
+      const block = (x: number, y: number, w: number, h: number, k: number): void => {
+        roundRect(c, x, y, w, h, k);
+        c.fill();
+      };
+      block(-s * 0.7, -s * 0.2, s * 1.4, s * 1.2, s * 0.4);
+      for (let i = 0; i < 4; i++) block(-s * 0.7 + i * s * 0.36, -s, s * 0.3, s, s * 0.14);
+    } else {
+      c.fillRect(-s * 0.7, -s * 0.8, s * 0.45, s * 1.6);
+      c.fillRect(s * 0.25, -s * 0.8, s * 0.45, s * 1.6);
+    }
+  });
 }
 
 export class HudScene extends Phaser.Scene {
@@ -131,9 +181,7 @@ export class HudScene extends Phaser.Scene {
     const extra = CONFIG.touch.pointers + 1 - (this.input.manager.pointers.length - 1);
     if (extra > 0) this.input.addPointer(extra);
 
-    const panel = this.add.graphics();
-    panel.fillStyle(0xffffff, 0.92).fillRoundedRect(14, 12, 286, 46, 23);
-    panel.lineStyle(3, INK).strokeRoundedRect(14, 12, 286, 46, 23);
+    bevel(this, 14, 12, 286, 46, 23, 0xf4efff, { alpha: 0.95, line: INK });
     this.add.image(40, 35, 'coin').setScale(1.25);
     this.add.image(218, 36, 'heart');
     const style = { fontFamily: FONT, fontSize: '26px', fontStyle: 'bold', color: '#1d2433' };
@@ -321,11 +369,9 @@ export class HudScene extends Phaser.Scene {
     const label = this.add
       .text(0, 0, text, { fontFamily: FONT, fontSize, fontStyle: 'bold', color: '#1d2433' })
       .setOrigin(0.5);
-    const w = label.width + 34;
+    const w = Math.ceil(label.width) + 34;
     const h = label.height + 12;
-    const back = this.add.graphics();
-    back.fillStyle(colour, 0.94).fillRoundedRect(-w / 2, -h / 2, w, h, h / 2);
-    back.lineStyle(3, INK).strokeRoundedRect(-w / 2, -h / 2, w, h, h / 2);
+    const back = bevel(this, -w / 2, -h / 2, w, h, h / 2, colour, { alpha: 0.95, line: INK });
     return this.add.container(this.scale.width / 2, y, [back, label]).setDepth(5);
   }
 
@@ -455,7 +501,7 @@ export class HudScene extends Phaser.Scene {
     this.soundLabels = () => [musicLabel(), effectsLabel(), muteLabel()].forEach((value, i) => texts[i].setText(value));
     this.soundFaces = spots.map(([dx, w], i) => {
       const x = width / 2 + dx;
-      const face = this.add.graphics();
+      const face = bevel(this, x - w / 2, y - 34, w, 68, 16, MENU_FACE.plain);
       const sign = i < 4 ? this.add.text(x, y - 2, i % 2 === 0 ? '-' : '+', { ...style, fontSize: '36px' }).setOrigin(0.5) : null;
       const hit = this.add.zone(x, y, w, 68).setInteractive({ useHandCursor: true });
       hit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
@@ -469,9 +515,7 @@ export class HudScene extends Phaser.Scene {
       });
       menu.add(sign ? [face, sign, hit] : [face, hit]);
       return (selected: boolean): void => {
-        face.clear();
-        face.fillStyle(selected ? 0x45b649 : 0x3b465c).fillRoundedRect(x - w / 2, y - 34, w, 68, 16);
-        face.lineStyle(selected ? 4 : 2, 0xffffff, selected ? 1 : 0.5).strokeRoundedRect(x - w / 2, y - 34, w, 68, 16);
+        face.setTexture(menuFace(this, w, selected));
       };
     });
     menu.add(texts);
@@ -487,7 +531,7 @@ export class HudScene extends Phaser.Scene {
     this.menuFaces = this.menuItems().map((item, i) => {
       // 68 tall stays at least 48 CSS px on an 844 by 390 phone.
       const y = height / 2 - 6 + i * 76;
-      const face = this.add.graphics();
+      const face = bevel(this, width / 2 - 130, y - 34, 260, 68, 16, MENU_FACE.plain);
       const label = this.add
         .text(width / 2, y, item.label, { fontFamily: FONT, fontSize: '28px', fontStyle: 'bold', color: '#ffffff' })
         .setOrigin(0.5);
@@ -502,9 +546,7 @@ export class HudScene extends Phaser.Scene {
       });
       menu.add([face, label, hit]);
       const draw = (selected: boolean): void => {
-        face.clear();
-        face.fillStyle(selected ? 0x45b649 : 0x3b465c).fillRoundedRect(width / 2 - 130, y - 34, 260, 68, 16);
-        face.lineStyle(selected ? 4 : 2, 0xffffff, selected ? 1 : 0.5).strokeRoundedRect(width / 2 - 130, y - 34, 260, 68, 16);
+        face.setTexture(menuFace(this, 260, selected));
       };
       draw(i === this.menuIndex);
       return draw;
@@ -526,36 +568,14 @@ export class HudScene extends Phaser.Scene {
   private buildButtons(): void {
     const names: Button[] = ['left', 'right', 'jump', 'up', 'down', 'action', 'pause'];
     this.buttons = names.map((name) => {
-      const face = this.add.graphics();
+      const face = this.add.image(0, 0, '__DEFAULT');
       const view = this.add.container(0, 0, [face]).setVisible(false).setDepth(10);
       return { name, view, face, x: 0, y: 0, r: 0 };
     });
   }
 
   private drawButton(b: TouchButton): void {
-    const g = b.face;
-    const r = b.r;
-    const s = r * 0.45;
-    g.clear();
-    g.fillStyle(0xffffff, CONFIG.touch.opacity).fillCircle(0, 0, r);
-    g.lineStyle(3, INK, 0.85).strokeCircle(0, 0, r);
-    g.fillStyle(INK, 0.9);
-    if (b.name === 'left') g.fillTriangle(-s, 0, s * 0.7, -s, s * 0.7, s);
-    else if (b.name === 'right') g.fillTriangle(s, 0, -s * 0.7, -s, -s * 0.7, s);
-    else if (b.name === 'up') g.fillTriangle(0, -s, -s, s * 0.7, s, s * 0.7);
-    else if (b.name === 'down') g.fillTriangle(0, s, -s, -s * 0.7, s, -s * 0.7);
-    else if (b.name === 'jump') {
-      g.fillTriangle(0, -s * 1.1, -s, 0, s, 0);
-      g.fillRect(-s * 0.35, 0, s * 0.7, s * 0.6);
-      g.fillRect(-s, s * 0.85, s * 2, s * 0.25);
-    } else if (b.name === 'action') {
-      // a simple hand
-      g.fillRoundedRect(-s * 0.7, -s * 0.2, s * 1.4, s * 1.2, s * 0.4);
-      for (let i = 0; i < 4; i++) g.fillRoundedRect(-s * 0.7 + i * s * 0.36, -s, s * 0.3, s, s * 0.14);
-    } else {
-      g.fillRect(-s * 0.7, -s * 0.8, s * 0.45, s * 1.6);
-      g.fillRect(s * 0.25, -s * 0.8, s * 0.45, s * 1.6);
-    }
+    b.face.setTexture(touchTexture(this, b.name, b.r));
   }
 
   /** Place everything that depends on the screen size. */
