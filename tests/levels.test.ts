@@ -15,6 +15,25 @@ describe('level data', () => {
   });
 });
 
+describe('coins in a world with a house', () => {
+  // "test:" levels are development fixtures for the engine checks, packed with coins on purpose.
+  const worlds = levelIds().filter((id) => !id.startsWith('test:') && getLevel(id)!.kind === 'world' && getLevel(id)!.houses?.[0]);
+
+  it('covers the Ice world', () => {
+    expect(worlds).toContain('world:ice');
+  });
+
+  it.each(worlds)('%s leaves the stash to reach the target', (id) => {
+    const level = getLevel(id)!;
+    const before = level.coins.filter((c) => c.x < level.houses![0].x);
+    const main = before.filter((c) => c.id.startsWith('m'));
+    expect(main.length).toBeLessThanOrEqual(CONFIG.points.mainCoinsBeforeHouseMax);
+    expect(before.length).toBeLessThanOrEqual(CONFIG.points.coinsBeforeHouseMax);
+    const stash = level.stash ? CONFIG.points.stashCoins : 0;
+    expect((level.coins.length + stash) * CONFIG.points.perCoin).toBeGreaterThanOrEqual(140);
+  });
+});
+
 describe('race levels', () => {
   it('reports a path that stops short of the finish', () => {
     const level = getLevel('race:ice')!;

@@ -10,6 +10,9 @@ export const CONFIG = {
     perCoin: 1,
     worldTarget: 100,
     stashCoins: 50,
+    // Level design limits for every world with a house, so the stash is what usually reaches the target.
+    mainCoinsBeforeHouseMax: 30, // main-path coins left of the house
+    coinsBeforeHouseMax: 40, // all coins left of the house, optional ones included
     openingRaceWin: 20,
     slideValues: [5, 10, 15, 20, 25, 30, 35, 40],
     portalCost: 59,

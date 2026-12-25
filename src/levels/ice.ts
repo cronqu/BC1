@@ -21,41 +21,40 @@ const arc = (x0: number, x1: number, y: number, rise: number, count: number): Po
     return [Math.round(x0 + (x1 - x0) * t), Math.round(y - rise * 4 * t * (1 - t))];
   });
 
-/** A small surprise: coins laid out as a six-armed snowflake, all within a jump of the ground. */
+/** A small surprise: coins laid out as a tiny six-armed snowflake, all within a jump of the ground. */
 const snowflake = (x: number, y: number): Point[] => {
   const points: Point[] = [[x, y]];
   for (let arm = 0; arm < 6; arm++) {
     const angle = (arm * Math.PI) / 3;
-    for (const r of [36, 72]) points.push([Math.round(x + Math.cos(angle) * r), Math.round(y + Math.sin(angle) * r)]);
+    points.push([Math.round(x + Math.cos(angle) * 36), Math.round(y + Math.sin(angle) * 36)]);
   }
   return points;
 };
 
+// Coins are sparse before the house (see CONFIG.points), so that the stash is what usually reaches 100.
 const main: Point[] = [
   // 1. Arrival
-  ...row(330, 396, 4),
-  ...arc(490, 610, 352, 26, 4),
+  ...row(350, 396, 2, 50),
+  ...arc(490, 610, 352, 26, 3),
   // 2. First ice
-  ...row(990, 396, 9, 70),
+  ...row(1070, 396, 3, 190),
   // 3. First ice bridges
-  ...row(2130, 390, 5, 38), // over the dip
-  ...arc(2690, 2900, 384, 44, 6), // over the first real pit
-  // 4. Platforms and the moving platform
-  ...row(3030, 396, 4, 60),
-  ...row(3440, 372, 6, 46), // ride through these
-  ...row(3760, 396, 4),
+  ...row(2168, 390, 3, 38), // over the dip
+  ...arc(2690, 2900, 384, 44, 5), // over the first real pit
+  // 4. The moving platform
+  ...row(3460, 372, 3, 80), // ride through these
   // 5. Helpers on ice
-  ...row(4430, 396, 2),
-  ...arc(4580, 4820, 384, 28, 5),
-  ...arc(5050, 5230, 384, 28, 5),
+  ...arc(4580, 4820, 384, 28, 3),
+  ...arc(5050, 5230, 384, 28, 3),
   // 6. Icicles
-  ...row(5520, 396, 4, 48),
-  ...row(5960, 396, 3, 48),
-  ...row(6180, 396, 3, 48),
+  ...row(5570, 396, 1),
+  ...row(6200, 396, 1),
   // 7. The forest
-  ...row(6700, 396, 3),
+  ...row(6700, 396, 2, 72),
   ...row(7330, 396, 3, 44), // inside the house
   ...row(7660, 396, 3),
+  ...row(7960, 396, 3),
+  ...row(8255, 454, 3), // down in the snowy hollow
   // 8. Combinations
   ...arc(8500, 8740, 384, 40, 7),
   ...row(8800, 396, 3),
@@ -65,23 +64,14 @@ const main: Point[] = [
   ...arc(9820, 10020, 348, 48, 6),
   // 9. To the tall building
   ...row(10220, 396, 8, 44),
+  ...row(10580, 396, 4, 44),
 ];
 
 const optional: Point[] = [
-  ...row(70, 396, 3, 30), // a clue behind the pine grove
+  ...row(100, 396, 1), // a clue behind the pine grove
   ...snowflake(1840, 335),
-  ...row(2150, 454, 3, 45), // down in the first dip
   // The high route past the moving platform
-  ...row(2985, 312, 3, 30),
-  ...row(3150, 242, 3, 30),
-  ...row(3310, 182, 4, 30),
-  ...row(3495, 182, 4, 30),
-  ...row(3675, 202, 4, 30),
-  ...row(3912, 302, 4, 34),
-  // Above the helpers
-  ...row(4650, 292, 4, 30),
-  ...row(5098, 292, 4, 30),
-  ...row(5750, 300, 3, 30),
+  ...row(3510, 182, 3, 30),
   // The house roof and the lookout above it
   ...row(7340, 228, 6, 32),
   ...row(7665, 166, 4, 28),

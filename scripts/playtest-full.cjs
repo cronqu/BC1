@@ -2,7 +2,8 @@
  * The whole phase 2 loop, joined together. Usage: node scripts/playtest-full.cjs [base URL] [main,rules,phone]
  *
  * main:  title to "to be continued" at desktop size with real keys only. The development hooks are
- *        used to READ state, never to move the player or change the score, lives or racers.
+ *        used to READ state, never to move the player or change the score, lives or racers. The one
+ *        exception: a very lucky entry score in the Ice world is lowered, so the stash checks mean something.
  * rules: losing, restarting, slots and coins, with development shortcuts.
  * phone: touch only, at phone size.
  */
@@ -11,7 +12,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const menus = require('./playtest-menus.cjs');
 const race = require('./playtest-race.cjs');
-const { driver } = require('./playtest-ice.cjs');
+const { driver, mainParts } = require('./playtest-ice.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 const ONLY = (process.argv[3] || 'main,rules,phone').split(',');
@@ -199,7 +200,7 @@ async function mainRun(browser) {
   );
   note(`score on entering the Ice world: ${entry.score}, so ${Math.max(0, 100 - entry.score)} more coins call the thief`);
 
-  // (a) Reload in the world. The stash cannot be reached before 100 points on this route (see the rules section).
+  // (a) Reload in the world. The stash is deep in the forest, so its own reload is in the rules section.
   await d.walk(440, { ms: 8000 });
   await page.waitForTimeout(700);
   const before = await state();
@@ -261,37 +262,40 @@ async function mainRun(browser) {
   });
   check('(d) "visibilitychange" to hidden saves the slot', (await savedAt(t, 0)) > stamp);
 
-  // On to 100 points.
+  // On to 100 points: through the helpers, icicles and forest to the stash in the thief's house.
   // The alert can fire on the way. Its story then replaces the level, so there is nothing left to wait for.
   const calledAway = async () => {
     const now = await state();
     return !now || now.alerting || now.levelId !== 'world:ice' || !!(await t.storyId());
   };
-  const ferryUntil = (test) =>
-    until(async () => (await calledAway()) || test((await t.elements().catch(() => null))?.movers[0].x), 10000);
-  const route = [
-    [880, () => d.walk(880, { jumps: [480], stop: false })],
-    [1900, () => d.walk(1900, { jumps: [1590], stop: false })],
-    [2960, () => d.walk(2960, { stop: false })],
-    [3900, async () => {
-      await d.walk(3350);
-      await ferryUntil((x) => x > 3480);
-      await ferryUntil((x) => x < 3402);
-      if (await calledAway()) return;
-      await d.walk(3455);
-      await ferryUntil((x) => x > 3586);
-      if (await calledAway()) return;
-      await d.walk(3900, { stop: false });
-    }],
-    [5360, () => d.walk(5360, { jumps: [4420], stop: false })],
-    [6480, () => d.walk(6480, { stop: false })],
-  ];
-  for (let tries = 0; tries < 12; tries++) {
-    const s = await state();
+  // The score on entry depends on the race coins and a random slide. Above 62, the walk alone could call
+  // the thief before the stash, so the check would say nothing: only then, lower the score by shortcut.
+  const MAX_ENTRY = 62;
+  if (entry.score > MAX_ENTRY) {
+    const lower = entry.score - MAX_ENTRY;
+    await page.evaluate((by) => window.__coinChase.setScore(window.__coinChase.getState().score - by), lower);
+    note(`entry score ${entry.score} is over ${MAX_ENTRY}: taken down by ${lower} with a shortcut for the stash checks`);
+  }
+  const parts = mainParts(d, calledAway);
+  const passed = [];
+  let atForest = null;
+  let beforeStash = null;
+  for (let tries = 0; tries < 30; tries++) {
     if (await calledAway()) break;
-    const part = route.find(([x]) => s.x < x - 30);
+    const s = await state();
+    const part = parts.find(([, todo]) => todo(s));
     if (!part) break;
-    await part[1]();
+    const [name, , run] = part;
+    await run();
+    const now = await state();
+    if (!passed.includes(name)) passed.push(name);
+    if (name === 'forest edge' && !atForest && now.x > 6560) atForest = now;
+    if (name === 'house' && !(await calledAway()) && Math.abs(now.x - 7490) < 50) {
+      beforeStash = now;
+      await shot('15-in-the-house');
+      await d.tap('action');
+      await until(async () => (await state())?.stashTaken || (await calledAway()), 1500);
+    }
   }
   await d.releaseAll();
   await until(async () => (await state())?.alerting || (await state())?.levelId === 'race:ice', 1500);
@@ -299,6 +303,16 @@ async function mainRun(browser) {
   const alerted = at.alerting || at.levelId === 'race:ice';
   if (alerted) await shot('15-alert');
   const worldTime = seconds(clock);
+  check(
+    'the thief has not spotted the player on first passing x 6600',
+    !!atForest && !atForest.alerting && atForest.levelId === 'world:ice' && atForest.score < 100,
+    atForest ? `score ${atForest.score} at x ${atForest.x.toFixed(0)}` : `never got there: ${passed.join(', ')}`,
+  );
+  check(
+    'the stash in the house is taken before, or as, the alert fires',
+    !!beforeStash && !!at.stashTaken,
+    beforeStash ? `score ${beforeStash.score} before the stash` : `the house was not reached: ${passed.join(', ')}`,
+  );
   check('100 points can be reached with real keys and the alert fires', alerted && at.score >= 100, `score ${at.score}, x ${at.x.toFixed(0)}`);
   note(`Ice world: ${worldTime} (with the reload and pause checks) to ${at.score} points at x ${at.x.toFixed(0)} of 10900; lives ${at.lives}`);
   await stop();

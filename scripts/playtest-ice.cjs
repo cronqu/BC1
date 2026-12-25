@@ -230,11 +230,12 @@ async function dataChecks(d, page) {
   check('the level passes validate', problems.length === 0, problems.join('; '));
   const main = level.coins.filter((c) => c.id.startsWith('m')).length;
   const total = level.coins.length;
-  const early = level.coins.filter((c) => c.x < 6500).length;
-  console.log(`      coins: main ${main}, optional ${total - main}, total ${total}; before the forest ${early}; width ${level.width}`);
-  check('at least 170 coins', total >= 170, `${total}`);
-  check('coins and stash are worth at least 220', total + 50 >= 220, `${total + 50}`);
-  check('more than 100 coin points lie before the forest', early > 100, `${early}`);
+  const before = level.coins.filter((c) => c.x < level.houses[0].x);
+  const mainBefore = before.filter((c) => c.id.startsWith('m')).length;
+  console.log(`      coins: main ${main}, optional ${total - main}, total ${total}; before the house: main ${mainBefore}, all ${before.length}; width ${level.width}`);
+  check('at least 90 coins', total >= 90, `${total}`);
+  check('coins and stash are worth at least 140', total + 50 >= 140, `${total + 50}`);
+  check('before the house: 26 to 30 main coins, at most 40 in all', mainBefore >= 26 && mainBefore <= 30 && before.length <= 40, `${mainBefore}, ${before.length}`);
 
   const h = level.houses[0];
   const solids = [
@@ -591,7 +592,7 @@ async function route(d) {
   for (let i = 0; i < 600 && (await d.elements()).movers[0].x < 3586; i++) await d.wait(16);
   await step('the moving platform', await d.walk(3900, { stop: false }));
   const four = (await d.state()).score;
-  check('route: the first four sections give a good start', four >= 45, `${four} points`);
+  check('route: the first four sections give a good start', four >= 15, `${four} points`);
   await step('helpers on ice', await d.walk(5360, { jumps: [4420], stop: false }));
   await step('icicles', await d.walk(6480, { stop: false }));
   console.log(`      real-input score at the forest: ${(await d.state()).score}`);
@@ -609,6 +610,150 @@ async function route(d) {
   const alerted = await d.until((q) => q.alerting || q.kind === 'thiefRace', 3000);
   if (s.score >= 100) check('route: reaching 100 points calls the thief', alerted, `score ${s.score}`);
   else console.log(`      score after the stash: ${s.score} (under 100, so no alert yet)`);
+}
+
+/**
+ * The main path from the start to the far end, with real input, in resumable parts. Each part has a test
+ * for "still to do", so a caller can repeat a part that a lost life cut short. The third value names it.
+ * `stopped` says the level is over (the thief has seen the player), so nothing more should be waited for.
+ */
+function mainParts(d, stopped) {
+  const waitFor = async (id, test) => {
+    for (let i = 0; i < 600; i++) {
+      if (await stopped()) return false;
+      const m = (await d.elements().catch(() => null))?.movers.find((q) => q.id === id);
+      if (m && test(m.x)) return true;
+      await d.wait(16);
+    }
+    return false;
+  };
+  const to = (x, name, fn) => [name, (s) => s.x < x - 30, fn];
+  return [
+    to(880, 'arrival', () => d.walk(880, { jumps: [480], stop: false })),
+    to(1900, 'first ice', () => d.walk(1900, { jumps: [1590], stop: false })),
+    to(2960, 'ice bridges', () => d.walk(2960, { stop: false })),
+    to(3900, 'moving platform', async () => {
+      await d.walk(3350);
+      await waitFor('ferry', (x) => x > 3480);
+      if (!(await waitFor('ferry', (x) => x < 3402))) return;
+      await d.walk(3455);
+      if (!(await waitFor('ferry', (x) => x > 3586))) return;
+      await d.walk(3900, { stop: false });
+    }),
+    to(5360, 'helpers', () => d.walk(5360, { jumps: [4420], stop: false })),
+    to(6480, 'icicles', () => d.walk(6480, { stop: false })),
+    to(6600, 'forest edge', () => d.walk(6600, { stop: false })),
+    ['house', (s) => !s.stashTaken && s.x < 7600, () => d.walk(7480)],
+    to(8120, 'past the house', () => d.walk(8120)),
+    to(8400, 'snowy hollow', () => d.walk(8400, { jumps: [8320], stop: false })),
+    to(8850, 'bridge chain', () => d.walk(8850)),
+    to(9260, 'swing', async () => {
+      await d.walk(8900);
+      await waitFor('swing1', (x) => x > 9050);
+      if (!(await waitFor('swing1', (x) => x < 8950))) return;
+      await d.press('right');
+      await d.press('jump');
+      await d.until((q) => q.x > 8940, 2000);
+      await d.release('right');
+      await d.until((q) => q.riding === 'swing1', 2000);
+      await d.release('jump');
+      await waitFor('swing1', (x) => x > 9130);
+      await d.press('right');
+      await d.press('jump');
+      await d.until((q) => q.onGround && q.y === G && q.x > 9250, 3000);
+      await d.releaseAll();
+    }),
+    to(10400, 'last ice', () => d.walk(10400, { stop: false })),
+    to(10760, 'far end', () => d.walk(10760, { stop: false })),
+  ];
+}
+
+/** The coin budget: the stash, not the walk up to the house, is what usually reaches 100. */
+async function budget(d, page) {
+  const hook = (fn, arg) => page.evaluate(fn, arg);
+  /** Start at a chosen score, with every optional coin already gone, so only main-path coins count. */
+  const enter = async (score) => {
+    await d.releaseAll();
+    await page.goto(`${BASE}/?level=world:ice&score=${score}&lives=8`);
+    await page.waitForFunction(() => window.__coinChase?.getState()?.levelId === 'world:ice');
+    await d.wait(900);
+    await hook((n) => {
+      const api = window.__coinChase;
+      for (const c of api.elements().coins) if (c.id.startsWith('o')) api.collectCoin(c.id);
+      api.setScore(n);
+    }, score);
+  };
+  const stopped = async () => {
+    const s = await d.state();
+    return !s || s.alerting || s.levelId !== 'world:ice';
+  };
+  /** Follow the main path until the named part is done, or the thief is called. */
+  const follow = async (last, after = {}) => {
+    const parts = mainParts(d, stopped);
+    const end = parts.findIndex(([name]) => name === last);
+    for (let tries = 0; tries < 30 && !(await stopped()); tries++) {
+      const s = await d.state();
+      const part = parts.slice(0, end + 1).find(([, todo]) => todo(s));
+      if (!part) break;
+      await part[2]();
+      if (after.each) await after.each();
+      if (after[part[0]]) await after[part[0]]();
+    }
+  };
+
+  await enter(60);
+  await follow('forest edge');
+  await d.walk(7350, { stop: false });
+  const walked = await d.state();
+  // The worst case: also take any main coin the walk missed, up to the far wall of the house.
+  await hook(() => {
+    const api = window.__coinChase;
+    for (const c of api.elements().coins) if (c.id.startsWith('m') && c.x < 7500) api.collectCoin(c.id);
+  });
+  await d.wait(200);
+  const inside = await d.state();
+  check(
+    'entering with 60: inside the house, before the stash, the score is still under 100',
+    inside.x > 7306 && inside.lives === 8 && inside.score < 100 && !inside.alerting && !inside.stashTaken,
+    `walked to ${walked.score}, with every main coin ${inside.score}, x ${inside.x.toFixed(0)}`,
+  );
+  await d.walk(7480);
+  await d.tap('action');
+  const fired = await d.until((s) => s.alerting, 2000);
+  const took = await d.state();
+  check('entering with 60: the stash reaches 100 and calls the thief', fired && took.stashTaken && took.score >= 100, `score ${took.score}`);
+
+  await enter(0);
+  // This check is about how many coins the main path holds, not about how well the walking bot plays. So
+  // after each part it is given the main coins it walked under without jumping for, and the points that a
+  // lost life took. The detail line says how much that was.
+  let missed = 0;
+  let refunded = 0;
+  let lives = 8;
+  const tidy = async () => {
+    const s = await d.state();
+    if (s.alerting || s.levelId !== 'world:ice') return;
+    const given = await hook((lost) => {
+      const api = window.__coinChase;
+      const at = api.getState();
+      if (lost) api.setScore(at.score + lost);
+      const ids = api.elements().coins.filter((c) => c.id.startsWith('m') && c.x <= at.x).map((c) => c.id);
+      for (const id of ids) api.collectCoin(id);
+      return ids.length;
+    }, Math.max(0, lives - s.lives) * 10);
+    missed += given;
+    refunded += Math.max(0, lives - s.lives) * 10;
+    lives = s.lives;
+    await d.wait(100);
+  };
+  await follow('far end', { each: tidy, house: () => d.tap('action') });
+  await d.until((s) => s.alerting, 1500);
+  const end = await d.state();
+  check(
+    'entering with 0: the main path with the stash reaches 100 before the level ends',
+    end.alerting && end.stashTaken && end.score >= 100 && end.x < 10900,
+    `score ${end.score} at x ${end.x.toFixed(0)}, lives ${end.lives}; given ${missed} missed coins and ${refunded} lost points`,
+  );
 }
 
 async function restartAndAlert(d, page) {
@@ -649,7 +794,7 @@ async function strip(d, level, tag, step) {
   }
 }
 
-module.exports = { driver };
+module.exports = { driver, mainParts };
 
 if (require.main === module) {
   (async () => {
@@ -679,6 +824,7 @@ if (require.main === module) {
     await run('portals', () => portalSpots(d, level));
     await run('stuck', () => neverStuck(d, level));
     await run('route', () => route(d));
+    await run('budget', () => budget(d, desk.page));
     await run('alert', () => restartAndAlert(d, desk.page));
     await run('strip', () => strip(d, level, 'desktop', 900));
     await desk.context.close();
