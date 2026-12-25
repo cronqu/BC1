@@ -450,7 +450,8 @@ async function thief(browser, tag) {
   await t.shot('ice-04-won');
   await t.pressContinue();
   await passStory(t, ok, 'world:ice:end');
-  ok('the game moves on', await t.until(async () => (await t.scene()) === 'ComingSoon', 3000), await t.scene());
+  const story = () => t.hook(() => (window.__coinChaseMenus ? window.__coinChaseMenus().storyId : null));
+  ok('the game moves on to the Desert', await t.until(async () => (await story()) === 'world:desert:start', 3000), `${await t.scene()} ${await story()}`);
   await t.context.close();
 
   // Losing.
@@ -481,13 +482,13 @@ async function thief(browser, tag) {
   await t.speed(40);
   await t.skip();
   await t.until(async () => (await t.race())?.phase === 'beat', 8000);
-  const flagged = await t.until(async () => (await t.hook(() => window.__coinChase.getState()))?.levelId !== 'race:ice' || (await t.scene()) === 'ComingSoon', 9000, 100);
+  const flagged = await t.until(async () => (await t.hook(() => window.__coinChase.getState()))?.levelId === 'world:ice', 9000, 100);
   await t.page.waitForTimeout(800);
   const end = (await t.session()).state;
-  const where = (await t.scene()) === 'ComingSoon' ? 'ComingSoon' : (await t.state()).levelId;
+  const where = (await t.state())?.levelId;
   ok(
     'the last life gives the out-of-lives flow and leaves the race',
-    flagged && end.lives === 8 && !end.progress.raceActive && (where === 'ComingSoon' || where === 'world:ice'),
+    flagged && end.lives === 8 && !end.progress.raceActive && where === 'world:ice',
     `${where}, lives ${end.lives}`,
   );
   await t.context.close();

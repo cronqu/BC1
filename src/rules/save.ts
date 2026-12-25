@@ -67,6 +67,13 @@ const list =
   (v) =>
     Array.isArray(v) ? v.map(check) : fail();
 
+const record =
+  <T>(check: Check<T>): Check<Record<string, T>> =>
+  (v) => {
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) fail();
+    return Object.fromEntries(Object.entries(v as object).map(([key, item]) => [key, check(item)]));
+  };
+
 /** A list holding each of the given options exactly once, in any order. */
 const permutation =
   <T>(options: readonly T[]): Check<T[]> =>
@@ -124,6 +131,8 @@ const gameState = shape<GameState>({
       used: bool,
       swap: nullable(shape({ chosen: world, due: world })),
     }),
+    finishedSecretIds: list(text),
+    secretCoins: record(amount),
   }),
   mansion: shape({
     styleOrder: permutation(CONFIG.mansion.floorStyles),
@@ -131,14 +140,35 @@ const gameState = shape<GameState>({
     currentFloor: nullable(floor),
     currentStyle: nullable(style),
   }),
-  stats: shape({ playTimeMs: amount, coinsCollected: amount, livesLost: whole(0) }),
+  stats: shape({ playTimeMs: amount, coinsCollected: amount, livesLost: whole(0), foundSecretIds: list(text) }),
 });
+
+type Loose = Record<string, unknown>;
+
+/** Version 1 had no secrets: add them, empty. Anything else wrong is still found by the checks. */
+function fromVersion1(data: Loose): Loose {
+  const state = data.state as Loose | null | undefined;
+  if (state?.version !== 1) return fail();
+  const progress = state.progress as Loose | null | undefined;
+  const stats = state.stats as Loose | null | undefined;
+  return {
+    ...data,
+    version: 2,
+    state: {
+      ...state,
+      version: 2,
+      progress: progress && { finishedSecretIds: [], secretCoins: {}, ...progress },
+      stats: stats && { foundSecretIds: [], ...stats },
+    },
+  };
+}
 
 export function deserialize(saved: string | null | undefined): LoadResult {
   if (saved === null || saved === undefined || saved === '') return { ok: false, reason: 'missing' };
   try {
-    const data = JSON.parse(saved) as Record<string, unknown>;
+    let data = JSON.parse(saved) as Record<string, unknown>;
     if (typeof data?.version !== 'number') return { ok: false, reason: 'damaged' };
+    if (data.version === 1) data = fromVersion1(data);
     if (data.version !== CONFIG.saveVersion) return { ok: false, reason: 'version' };
     const savedAt = amount(data.savedAt);
     const state = gameState(data.state);

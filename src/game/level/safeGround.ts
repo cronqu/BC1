@@ -18,5 +18,7 @@ export function isSafeSpot(level: LevelData, x: number, y: number): boolean {
   );
   // Keep clear of a helper's whole route, not only where it is right now.
   const helper = level.helpers.some((h) => near(h.x1, h.x2, h.y, P.safeGroundHelperMargin));
-  return !hazard && !trap && !helper;
+  // Quicksand is never safe, and neither is its rim.
+  const sand = (level.quicksand ?? []).some((q) => near(q.x, q.x + q.w, q.y, P.safeGroundEdgeMargin));
+  return !hazard && !trap && !helper && !sand;
 }

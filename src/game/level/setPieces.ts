@@ -6,7 +6,8 @@ import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import type { LevelData } from '../../levels/types';
 import { canvasTexture, circle, css, ellipse, foliage, glow, gradient, grain, random, rock, softly, strand } from '../art/canvas';
-import { FLOATING, landmarkTexture, STANDING } from '../art/landmarks';
+import { palm } from '../art/desertScenery';
+import { FLOATING, landmarkTexture, millSails, STANDING } from '../art/landmarks';
 import { mix, PALETTES, type ThemeId } from '../art/style';
 
 const HORIZON = 420;
@@ -20,6 +21,8 @@ interface Slider {
   x: number; // left edge at scroll 0
   w: number;
   factor: number;
+  /** Turns slowly on the spot, in radians a second. */
+  spin?: number;
 }
 
 export class SetPieces {
@@ -48,9 +51,11 @@ export class SetPieces {
     const standing = STANDING[level.theme];
     let x = level.race ? 40 : 150;
     for (let i = 0; x < reach(near); i++) {
-      const key = landmarkTexture(scene, level.theme, standing[i % standing.length]);
+      const id = standing[i % standing.length];
+      const key = landmarkTexture(scene, level.theme, id, id === 'windmill');
       const scale = 0.92 + rand() * 0.16;
       this.slide(key, x, HORIZON + SUNK, near, -20, scale, rand() > 0.5);
+      if (id === 'windmill') this.turnSails(this.sliders[this.sliders.length - 1], scale);
       x += scene.textures.get(key).getSourceImage().width * scale + 90 + rand() * 150;
     }
     const floating = FLOATING[level.theme];
@@ -59,6 +64,16 @@ export class SetPieces {
       const key = landmarkTexture(scene, level.theme, floating[i % floating.length]);
       this.slide(key, fx, 250 + rand() * 50, far, -21, 0.7 + rand() * 0.25, rand() > 0.5);
     }
+  }
+
+  /** Sails for a windmill, turning in front of it. */
+  private turnSails(mill: Slider, scale: number): void {
+    const { key, hubX, hubY } = millSails(this.scene);
+    const { image } = mill;
+    const size = image.height * scale;
+    const x = mill.x + (image.flipX ? image.width - hubX : hubX) * scale;
+    const sails = this.scene.add.image(x, image.y - size + hubY * scale, key).setScale(scale).setScrollFactor(0).setDepth(-19.9);
+    this.sliders.push({ image: sails, x, w: sails.displayWidth / 2, factor: mill.factor, spin: CONFIG.effects.sailSpin });
   }
 
   /** Where no ground reaches the view, a world-fixed picture of the depths stands behind the gap. */
@@ -94,11 +109,12 @@ export class SetPieces {
   }
 
   /** `covered` is true while something solid hides everything far away. */
-  update(covered: boolean): void {
+  update(covered: boolean, deltaMs = 0): void {
     const cam = this.scene.cameras.main;
     for (const s of this.sliders) {
       const x = s.x - cam.scrollX * s.factor;
-      const seen = x < cam.width && x + s.w > 0 && !(covered && s.factor < 1);
+      if (s.spin) s.image.rotation += (s.spin * deltaMs) / 1000;
+      const seen = x - (s.spin ? s.w : 0) < cam.width && x + s.w > 0 && !(covered && s.factor < 1);
       if (s.image.visible !== seen) s.image.setVisible(seen);
       if (seen) s.image.x = x;
     }
@@ -122,7 +138,20 @@ function frameTexture(scene: Phaser.Scene, theme: ThemeId, where: 'low' | 'high'
           }
           return;
         }
-        const tones = theme === 'meadow' ? [dark, 0x0a3336, 0x0f4a3c, 0x1f6a3c] : [dark, 0x1a2c50, 0x1f4660, 0x5a4a78];
+        if (theme === 'desert') {
+          // Shaded dunes and the round pads of a prickly pear.
+          for (const [at, rise, half, hi, lo] of [[0.28, 38, 0.26, 0xa8566a, 0x432450], [0.74, 32, 0.24, 0x9a4c68, 0x3a2050], [0.5, 25, 0.47, 0xc46e68, 0x36204c]] as const) {
+            ellipse(s, w * at, h + 14, w * half, rise + 14, gradient(s, 0, h - rise, 0, h, [[0, hi], [0.4, mix(hi, lo, 0.6)], [1, lo]]));
+          }
+          const cx = w * (variant ? 0.7 : 0.3);
+          for (const [dx, y, rx, ry, tone] of [[-17, 38, 11, 15, 0x1a4458], [17, 40, 11, 14, 0x1f5262], [0, 46, 14, 19, 0x23606a], [4, 21, 10, 13, 0x2a7070]] as const) {
+            ellipse(s, cx + dx, y, rx, ry, css(tone));
+            ellipse(s, cx + dx + 2, y - 3, rx * 0.66, ry * 0.68, css(mix(tone, 0x7ab88a, 0.3)));
+          }
+          for (const [dx, y] of [[8, 9], [-20, 23], [22, 27]] as const) circle(s, cx + dx, y, 4, css(0xc85a80));
+          return;
+        }
+        const tones = theme === 'countryside' ? [0x0f4038, 0x155a3e, 0x23783e, 0x5aa83e] : theme === 'meadow' ? [dark, 0x0a3336, 0x0f4a3c, 0x1f6a3c] : [dark, 0x1a2c50, 0x1f4660, 0x5a4a78];
         const clumps: [number, number, number][] = [];
         for (let i = 0; i < 9; i++) clumps.push([28 + i * 34, h + 6 - Math.sin((i / 8) * Math.PI) * 16, 20 + rand() * 9]);
         // Broad rounded leaves: nothing pointed that could look like a spike.
@@ -134,6 +163,14 @@ function frameTexture(scene: Phaser.Scene, theme: ThemeId, where: 'low' | 'high'
           s.restore();
         }
         foliage(s, clumps, tones, 17 + variant, 6);
+        if (theme === 'countryside') {
+          for (let i = 0; i < 12; i++) {
+            const [x, y] = [34 + i * 24, h - 12 - Math.sin((i / 11) * Math.PI) * 24 - rand() * 8];
+            const petal = [0xf4ecff, 0xe07a9c, 0x7f9cf0][i % 3];
+            for (let a = 0; a < 5; a++) circle(s, x + Math.cos(a * 1.26) * 4, y + Math.sin(a * 1.26) * 4, 3.4, css(petal));
+            circle(s, x, y, 2.4, css(0xb8688a));
+          }
+        }
         return;
       }
       if (theme === 'ice') {
@@ -162,11 +199,41 @@ function frameTexture(scene: Phaser.Scene, theme: ThemeId, where: 'low' | 'high'
         for (let i = 0; i < 9; i++) ellipse(s, w * (0.06 + i * 0.105), 2 + Math.sin((0.06 + i * 0.105) * 2.2) * 24, 22, 7, css(i % 2 ? 0x6f97d6 : 0x4d74b8));
         return;
       }
-      const tones = theme === 'meadow' ? [dark, 0x08302f, 0x0f4a36, 0x2a7a34] : [dark, 0x221f52, 0x1f4660, 0x7a4a78];
+      if (theme === 'desert') {
+        // Palm fronds reaching in, or a striped cloth with tassels.
+        if (variant) {
+          for (let i = 0; i < 12; i++) {
+            const [x, wide] = [i * 30, 30];
+            const drop = 6 + Math.sin(((i + 0.5) / 12) * Math.PI) * 40;
+            s.beginPath();
+            s.moveTo(x, -4);
+            s.lineTo(x + wide, -4);
+            s.lineTo(x + wide, drop);
+            s.arc(x + wide / 2, drop, wide / 2, 0, Math.PI);
+            s.closePath();
+            s.fillStyle = gradient(s, 0, 0, 0, 60, [[0, i % 2 ? 0x14485c : 0x5c3350], [1, i % 2 ? 0x1d7478 : 0xa8646c]]);
+            s.fill();
+          }
+          return;
+        }
+        s.save();
+        s.scale(1, 0.46);
+        palm(s, w * 0.5, 6, 14, 0, [0x173a54, 0x1d5c66, 0x2f8074], [0x173a54, 0x1d5c66], 5, 9.4);
+        s.restore();
+        return;
+      }
+      const tones = theme === 'countryside' ? [0x0f4038, 0x155a3e, 0x23783e, 0x62b03e] : theme === 'meadow' ? [dark, 0x08302f, 0x0f4a36, 0x2a7a34] : [dark, 0x221f52, 0x1f4660, 0x7a4a78];
       const clumps: [number, number, number][] = [];
-      for (let i = 0; i < 10; i++) clumps.push([10 + i * 34, 4 + rand() * 6, 34 - Math.abs(i - 3) * 2.6]);
+      if (theme === 'countryside') for (let i = 0; i < 11; i++) clumps.push([30 + i * 30, 2 + rand() * 5, 12 + Math.sin(((i + 0.6) / 11.2) * Math.PI) * 24]);
+      else for (let i = 0; i < 10; i++) clumps.push([10 + i * 34, 4 + rand() * 6, 34 - Math.abs(i - 3) * 2.6]);
       for (let i = 0; i < 11; i++) strand(s, 20 + i * 27 + rand() * 12, 20, 30 + rand() * 38, tones[1], i + variant * 20, tones[2]);
       foliage(s, clumps, tones, 5 + variant, 6.5);
+      if (theme !== 'countryside') return;
+      for (let i = 0; i < 7; i++) {
+        const [x, y] = [30 + i * 44 + rand() * 14, 20 + rand() * 24];
+        circle(s, x, y, 6.5, css(0x7a2840));
+        circle(s, x + 1, y - 1, 5, css(0xb23a4a));
+      }
     });
   });
 }
@@ -177,7 +244,7 @@ function depthsTexture(scene: Phaser.Scene, theme: ThemeId, w: number): string {
   const h = CONFIG.view.height - HORIZON + 26;
   return canvasTexture(scene, `depths-${theme}-${w}`, w, h, (c) => {
     const back = mix(p.close, DEEP, 0.3);
-    const air = theme === 'ice' ? 0x3f9fc0 : theme === 'town' ? 0xc0508a : 0x4fb088;
+    const air = theme === 'ice' ? 0x3f9fc0 : theme === 'town' ? 0xc0508a : theme === 'desert' ? 0xd0687a : theme === 'countryside' ? 0x5ab4b0 : 0x4fb088;
     c.fillStyle = gradient(c, 0, 0, 0, h, [[0, back, 0], [0.14, back, 0.75], [0.24, back], [0.62, mix(back, air, 0.34)], [1, mix(back, air, 0.6)]]);
     c.fillRect(0, 0, w, h);
     const rand = random(w + 3);

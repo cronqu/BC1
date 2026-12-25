@@ -1,7 +1,10 @@
 /** Test hooks for the development server only. main.ts guards the call so builds drop this file. */
 import type Phaser from 'phaser';
+import { CONFIG } from '../config';
 import { getLevel } from '../levels';
+import type { WorldId } from '../rules';
 import { audio } from './audio';
+import { nextStop } from './flow';
 import { raceTuning } from './level/race/RaceController';
 import type { HudScene } from './scenes/HudScene';
 import type { LevelScene } from './scenes/LevelScene';
@@ -102,6 +105,26 @@ export function installDevHooks(game: Phaser.Game): void {
       };
     },
     collectCoin: (id: string) => level().coins.collectById(id),
+    /** The hidden mini games, and the pause menu's count of them. */
+    secrets: () => level().secrets.states,
+    /** Loads a slot, as the slots screen does (used to check what a save keeps). */
+    loadSlot: (slot: number) => session.loadSlot(slot).ok,
+    secretsLine: () => (game.scene.isActive('Hud') ? hud().secretsLine : null),
+    /** The time travel portal in this level, and the panel if it is open. */
+    portal: () => ({ ...level().portal.snapshot(), panel: hud()?.portalView ?? null }),
+    /** Jumps to a place in the world order, to test the sleeping portal. */
+    setWorldIndex: (worldIndex: number) => session.override({ worldIndex }),
+    /** Loads a saved slot and goes where the game would. */
+    resumeSlot(slot: number) {
+      if (!session.loadSlot(slot).ok) return false;
+      const stop = nextStop();
+      for (const scene of game.scene.getScenes(false)) {
+        const { key } = scene.scene;
+        if (key !== 'Boot' && (scene.scene.isActive() || scene.scene.isPaused())) game.scene.stop(key);
+      }
+      game.scene.start(stop.scene, stop.data);
+      return true;
+    },
     /** Saves into a slot from now on (dev starts are not saved). */
     useSlot: (slot: number) => {
       session.slot = slot;
@@ -110,24 +133,53 @@ export function installDevHooks(game: Phaser.Game): void {
     messages: () => hud().messages,
     /** Where messages, the countdown, the progress bar and the player are, in game pixels. */
     layout: () =>
-      game.scene.isActive('Hud') ? { boxes: hud().messageBoxes, race: hud().raceBoxes, player: ui.player } : null,
+      game.scene.isActive('Hud')
+        ? { boxes: hud().messageBoxes, race: hud().raceBoxes, player: ui.player, buttons: hud().buttons, pad: hud().pad }
+        : null,
     menu: () => hud().menu,
     teleport: (x: number, y: number) => level().teleport(x, y),
     setScore: (score: number) => session.override({ score }),
     setLives: (lives: number) => session.override({ lives }),
+    /** Quicksand and sandstorms in this level. */
+    desert() {
+      const l = level();
+      return {
+        quicksand: l.quicksand.state,
+        clockMs: l.quicksand.clockMs,
+        storms: l.storms.states,
+        push: l.storms.push,
+        sheltered: l.storms.sheltered,
+        streaks: l.children.list.filter((o) => {
+          const image = o as Phaser.GameObjects.Image;
+          return image.texture?.key === 'desertfx-streak' && image.visible;
+        }).length,
+      };
+    },
+    /** Where the game is in the world order, and how fast the thief is running because of it. */
+    world() {
+      const s = session.state;
+      const race = game.scene.isActive('Level') ? level().race : null;
+      const racers = (race as unknown as { racers: { key: string; runner: { baseSpeed: number } }[] } | null)?.racers;
+      const thief = racers?.find((r) => r.key === 'thief');
+      const standard = CONFIG.race.thiefBaseSpeed * (s.easyMode ? CONFIG.race.easySpeedMultiplier : 1);
+      return {
+        worldIndex: s.worldIndex,
+        worldOrder: [...s.worldOrder],
+        thiefSpeedMultiplier: thief ? thief.runner.baseSpeed / standard : null,
+      };
+    },
+    setWorldOrder: (worldOrder: WorldId[]) => session.override({ worldOrder }),
     levelInfo() {
       const l = level();
       return {
         ...l.level,
         view: { width: game.scale.width, height: game.scale.height },
         bridgesOpen: l.level.bridges.filter((b) => l.isBridgeOpen(b.id)).map((b) => b.id),
-        buttons: (hud().buttons ?? []).map((b) => ({
-          name: b.name,
-          x: b.x,
-          y: b.y,
-          size: b.r * 2,
-          visible: b.view.visible,
-        })),
+        buttons: [
+          ...(hud().buttons ?? []),
+          // The pad as a whole: its middle and size.
+          ...(hud().pad ? [{ name: 'pad', enabled: true, ...hud().pad! }] : []),
+        ].map((b) => ({ name: b.name, x: b.x, y: b.y, size: b.r * 2, visible: b.visible, enabled: b.enabled })),
       };
     },
   };

@@ -27,6 +27,8 @@ export class Atmosphere {
   private drifters: Drifter[] = [];
   private clock = 0;
   private nextGlint = 0;
+  /** One bird circling high over the desert. */
+  private hawk: Phaser.GameObjects.Image | null = null;
   private rand = random(4242);
 
   constructor(
@@ -44,6 +46,16 @@ export class Atmosphere {
     if (theme === 'meadow') this.addDrifters('mote', E.moteCount, 6, -5, -8);
     if (theme === 'town') this.addDrifters('bird-up', E.birdCount, 34, 0, -24);
     if (theme === 'town') this.smoke();
+    if (theme === 'desert') {
+      this.addDrifters('sand-mote', E.sandMoteCount, 26, 2, -8);
+      this.hawk = scene.add.image(0, 0, 'bird-up').setScrollFactor(0).setDepth(-24).setScale(1.25);
+    }
+    if (theme === 'countryside') {
+      this.addDrifters('cloud-shadow', E.cloudShadowCount, 13, 0, -24.5);
+      this.addDrifters('seed', E.seedCount, 12, 5, -8);
+      this.addDrifters('bird-up', E.swallowCount, 30, 0, -24);
+      this.addDrifters('butterfly', E.butterflyCount, -11, 0, -5.8);
+    }
   }
 
   /** Plants and odds and ends behind the play layer, on solid ground only. */
@@ -90,21 +102,23 @@ export class Atmosphere {
   private lights(): void {
     const { level } = this;
     const warm = STYLE.lamplight;
+    // Lamps are pale by day, so the countryside needs only a hint of their light.
+    const k = level.theme === 'countryside' ? 0.42 : 1;
     for (const d of level.decor ?? []) {
       const s = d.scale ?? 1;
       if (d.kind === 'lampPost') {
-        this.glowAt(d.x, d.y - 105 * s, 190 * s, warm, 0.62, -5.5);
-        this.pool(d.x, d.y, 190 * s, 0.6);
+        this.glowAt(d.x, d.y - 105 * s, 190 * s, warm, 0.62 * k, -5.5);
+        this.pool(d.x, d.y, 190 * s, 0.6 * k);
       } else if (d.kind === 'tower') {
-        this.pool(d.x, d.y, 260, 0.6);
+        this.pool(d.x, d.y, 260, 0.6 * k);
       }
     }
     for (const house of level.houses ?? []) {
       this.glowAt(house.x + house.w * 0.22 + 22, house.y - house.h + 49, 170, warm, 0.45, -4.5);
       // Light spills out of both doorways.
       for (const x of [house.x - 14, house.x + house.w + 14]) {
-        this.glowAt(x, house.y - 34, 150, warm, 0.42, -4.6);
-        this.pool(x, house.y, 200, 0.6);
+        this.glowAt(x, house.y - 34, 150, warm, 0.42 * k, -4.6);
+        this.pool(x, house.y, 200, 0.6 * k);
       }
       this.pool(house.x + house.w / 2, house.y, house.w, 0.5);
     }
@@ -124,7 +138,7 @@ export class Atmosphere {
       this.drifters.push({
         image,
         x: this.rand() * width,
-        y: bird ? 70 + this.rand() * 130 : 110 + this.rand() * 320,
+        y: key === 'cloud-shadow' ? 336 + this.rand() * 50 : key === 'butterfly' ? 330 + this.rand() * 60 : bird ? 70 + this.rand() * 130 : 110 + this.rand() * 320,
         vx: vx * (0.6 + this.rand() * 0.8),
         vy: vy * (0.6 + this.rand() * 0.8),
         phase: this.rand() * Math.PI * 2,
@@ -215,18 +229,32 @@ export class Atmosphere {
     for (const d of this.drifters) {
       d.x += d.vx * dt;
       d.y += d.vy * dt + Math.sin(this.clock * 1.7 + d.phase) * 8 * dt;
-      const span = cam.width + 60;
-      const screenX = ((((d.x - cam.scrollX * 0.3) % span) + span) % span) - 30;
+      const key = d.image.texture.key;
+      const margin = key === 'cloud-shadow' ? 300 : 30;
+      const span = cam.width + margin * 2;
+      const screenX = ((((d.x - cam.scrollX * 0.3) % span) + span) % span) - margin;
       if (d.y > 440) d.y = 100;
       if (d.y < 60) d.y = 420;
       d.image.setPosition(screenX, d.y);
       if (d.image.texture.key.startsWith('bird')) {
         d.image.setTexture(Math.sin(this.clock * 7 + d.phase) > 0 ? 'bird-up' : 'bird-down');
-      } else if (d.image.texture.key === 'leaf') {
+      } else if (key === 'cloud-shadow' || key === 'seed') {
+        if (key === 'seed') d.image.setAngle(Math.sin(this.clock + d.phase) * 20);
+      } else if (key === 'butterfly') {
+        d.image.scaleX = 0.25 + Math.abs(Math.sin(this.clock * 9 + d.phase)) * 0.75;
+        d.y += Math.cos(this.clock * 1.3 + d.phase) * 14 * dt;
+      } else if (key === 'leaf') {
         d.image.setAngle(Math.sin(this.clock * 2 + d.phase) * 45);
       } else {
         d.image.setAlpha(0.45 + 0.45 * Math.sin(this.clock * 2.2 + d.phase));
       }
+    }
+    if (this.hawk) {
+      const turn = this.clock * 0.34;
+      this.hawk
+        .setPosition(cam.width * 0.44 + Math.cos(turn) * 150, 128 + Math.sin(turn) * 34)
+        .setTexture(this.clock % 5 < 1.1 && Math.sin(this.clock * 8) < 0 ? 'bird-down' : 'bird-up')
+        .setAngle(Math.sin(turn) * 12);
     }
     this.placeShadows();
     this.sparkle(dt);

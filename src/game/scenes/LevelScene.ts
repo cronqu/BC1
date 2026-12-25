@@ -17,9 +17,15 @@ import { overlaps, type LevelContext, type PlayerRef } from '../level/context';
 import { Crumbling } from '../level/crumbling';
 import { burst } from '../level/effects';
 import { Helpers } from '../level/enemies';
+import { addHens } from '../level/hens';
 import { MovingPlatforms } from '../level/movingPlatforms';
+import { Portal } from '../level/portal';
 import { Peek } from '../level/peek';
 import { isSafeSpot } from '../level/safeGround';
+import { Secrets } from '../level/secrets';
+import { addLizard } from '../level/lizard';
+import { Quicksand } from '../level/quicksand';
+import { Sandstorms } from '../level/sandstorm';
 import { Stash } from '../level/stash';
 import { surfaceAt, surfaceFeel } from '../level/surfaces';
 import { Traps } from '../level/traps';
@@ -42,11 +48,16 @@ export class LevelScene extends Phaser.Scene {
 
   coins!: Coins;
   stash!: Stash;
+  portal!: Portal;
   levers!: Levers;
   movers!: MovingPlatforms;
   crumbling!: Crumbling;
   traps!: Traps;
+  quicksand!: Quicksand;
+  storms!: Sandstorms;
   helpers!: Helpers;
+  /** The hidden mini games of a world. */
+  secrets!: Secrets;
 
   /** Set in race levels only. */
   race: RaceController | null = null;
@@ -86,6 +97,7 @@ export class LevelScene extends Phaser.Scene {
 
   /** Freeze or release the player, for countdowns and alerts. */
   setControlEnabled(enabled: boolean): void {
+    if (!enabled) this.secrets.abort(); // an alert, a panel: the mini game ends, keeping what was caught
     this.controlEnabled = enabled;
     ui.frozen = !enabled;
     this.playerBody.moves = enabled;
@@ -137,6 +149,8 @@ export class LevelScene extends Phaser.Scene {
     if (level.race) buildRaceScenery(this, level);
     buildScenery(ctx);
     buildDecor(ctx);
+    if (this.levelId === 'world:normal') addHens(ctx);
+    addLizard(ctx);
     buildHouses(ctx);
     buildPlatforms(ctx);
     buildClimbables(ctx);
@@ -145,8 +159,11 @@ export class LevelScene extends Phaser.Scene {
     this.crumbling = new Crumbling(ctx);
     this.movers = new MovingPlatforms(ctx);
     this.traps = new Traps(ctx, easy);
+    this.quicksand = new Quicksand(ctx);
+    this.storms = new Sandstorms(ctx, easy);
     this.helpers = new Helpers(ctx, easy);
     this.stash = new Stash(ctx);
+    this.portal = new Portal(ctx);
 
     // Loading a saved world returns the player to their last safe ground.
     const saved = level.kind === 'world' ? session.state.progress.safeGround : null;
@@ -177,6 +194,7 @@ export class LevelScene extends Phaser.Scene {
     cam.scrollY = this.cameraTargetY();
     this.coins = new Coins(ctx);
     this.coins.checkSupply();
+    this.secrets = new Secrets(this, level);
     if (level.race) this.race = new RaceController(this);
 
     const step = (dt: number): void => this.fixedUpdate(dt);
@@ -248,6 +266,9 @@ export class LevelScene extends Phaser.Scene {
     const blinkOff = this.invulnerableMs > 0 && Math.floor(this.invulnerableMs / CONFIG.player.blinkMs) % 2 === 0;
     this.hero.setAlpha(blinkOff ? 0.25 : 1);
     this.background.update(dt);
+    this.quicksand.animate(dt / 1000);
+    this.storms.animate(dt / 1000);
+    this.portal.update(dt, this.peek ? null : c);
     const cam = this.cameras.main;
     ui.player = { x: c.x - cam.scrollX, top: this.playerBody.top - cam.scrollY, bottom: c.feetY - cam.scrollY };
   }
@@ -268,6 +289,7 @@ export class LevelScene extends Phaser.Scene {
   /** Game logic, once per physics step. */
   private fixedUpdate(dt: number): void {
     if (this.leaving) return;
+    if (this.portal.panelOpen) return; // everything waits while the portal panel is open
     if (this.peek) {
       // The world stays alive, but the player cannot be hurt and no time counts.
       this.helpers.update(dt);
@@ -315,7 +337,13 @@ export class LevelScene extends Phaser.Scene {
     if (!this.controlEnabled) return;
 
     const c = this.controller;
-    const result = c.step(dt, input, surfaceFeel(this.surface));
+    this.storms.advance(dt);
+    this.quicksand.update(dt, this.player, input.moveX);
+    const feel = this.quicksand.feel(surfaceFeel(this.surface));
+    const who = { x: c.x, feetY: c.feetY, onGround: c.onGround, onLadder: c.onLadder !== null };
+    // In quicksand the wind pushes less, so it can still be walked against.
+    const drift = this.storms.pushOn(who, this.invulnerableMs > 0) * (feel.speedMultiplier ?? 1);
+    const result = c.step(dt, input, { ...feel, drift });
     if (result.jumped) audio.sfx('jump');
     if (result.landedSpeed >= CONFIG.player.landDustMinSpeed) {
       this.hero.land();
@@ -324,13 +352,15 @@ export class LevelScene extends Phaser.Scene {
     }
 
     this.coins.collectTouching(this.playerRect);
+    this.secrets.update(dt, { rect: this.playerRect, onGround: c.onGround });
     this.handleInteraction();
+    if (this.portal.panelOpen) return;
     this.handleHints();
     this.handleFlag();
     this.sampleSafeGround(ms);
 
     if (c.feetY > this.level.height + CONFIG.player.fallOutMargin) this.hurt();
-    else if (this.invulnerableMs <= 0 && this.touchingDanger()) this.hurt();
+    else if (this.invulnerableMs <= 0 && (this.quicksand.swallowed || this.touchingDanger())) this.hurt();
     else this.checkTarget();
   }
 
@@ -343,6 +373,7 @@ export class LevelScene extends Phaser.Scene {
   }
 
   private checkTarget(): void {
+    if (this.secrets.holdsAlert) return; // a mini game finishes its reward first
     if (this.level.kind !== 'world' || this.levelMs < CONFIG.world.alertGraceMs || !session.reachedTarget()) return;
     this.alertMs = CONFIG.world.alertMs;
     this.setControlEnabled(false);
@@ -372,7 +403,8 @@ export class LevelScene extends Phaser.Scene {
     const c = this.controller;
     const lever = this.levers.within(c.x, c.feetY);
     const chest = this.stash.within(c.x, c.feetY);
-    ui.canInteract = lever !== undefined || chest;
+    const gate = this.portal.within(c.x, c.feetY);
+    ui.canInteract = lever !== undefined || chest || gate;
     const pressed = input.interactPressed();
     if (!pressed) return;
     if (chest) {
@@ -382,6 +414,8 @@ export class LevelScene extends Phaser.Scene {
     } else if (lever && this.levers.pull(lever.id, lever.opens)) {
       ui.canInteract = false;
       this.game.events.emit(EVENTS.toast, 'A bridge slides out!');
+    } else if (gate) {
+      this.portal.use();
     }
   }
 
@@ -391,10 +425,12 @@ export class LevelScene extends Phaser.Scene {
     for (const zone of this.level.hints) if (c.x >= zone.x) hint(zone.id);
     ui.nearLadder = c.onLadder !== null || c.nearestLadder(CONFIG.player.ladderNearDistance) !== null;
     if (ui.nearLadder) hint('climb');
-    if (this.stash.within(c.x, c.feetY)) hint('stash');
+    if (this.portal.within(c.x, c.feetY)) hint('portal');
+    else if (this.stash.within(c.x, c.feetY)) hint('stash');
     else if (ui.canInteract) hint('interact');
     if (c.onGround && this.surface === 'ice') hint('ice');
     if (this.crumbling.near(c.x, c.feetY)) hint('crumble');
+    if (this.quicksand.inSand) hint('quicksand');
   }
 
   private handleFlag(): void {
@@ -428,6 +464,7 @@ export class LevelScene extends Phaser.Scene {
   }
 
   hurt(): void {
+    this.secrets.abort();
     if (this.hurtHandler) {
       this.hurtHandler();
       return;
@@ -480,6 +517,7 @@ export class LevelScene extends Phaser.Scene {
     this.playerBody.moves = true;
     this.movers.release();
     this.controller.place(this.safe.x, this.safe.y);
+    this.quicksand.reset();
     this.invulnerableMs = CONFIG.lives.respawnProtectionMs;
     input.clearEdges();
   }
@@ -491,6 +529,7 @@ export class LevelScene extends Phaser.Scene {
     this.hero.setTint(null);
     this.movers.release();
     this.controller.place(x, feetY);
+    this.quicksand.reset();
   }
 
   isBridgeOpen(id: string): boolean {

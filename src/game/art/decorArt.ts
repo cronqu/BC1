@@ -2,6 +2,8 @@
 import type Phaser from 'phaser';
 import type { DecorKind } from '../../levels/types';
 import { canvasTexture, circle, css, ellipse, fir, foliage, glow, gradient, grain, lampString, path, random, roundRect, type C } from './canvas';
+import { groveSize, paintGrove, paintTower, WORLD_DECOR, type WorldDecorKind } from './decorWorlds';
+import { cactus, pot } from './desertScenery';
 import { edge, mix, PALETTES, type Palette, type ThemeId } from './style';
 
 const WHITE = 0xffffff;
@@ -50,12 +52,22 @@ function lantern(c: C, x: number, y: number, warm: number): void {
   finish(c, css(0xffe6bd), 0x6a4a3a, 1.2);
 }
 
-const SIZES: Record<DecorKind, [number, number]> = {
+const SIZES: Record<Exclude<DecorKind, WorldDecorKind>, [number, number]> = {
   pine: [80, 130], tree: [88, 120], birch: [88, 120], bush: [70, 40], snowPile: [80, 34],
   sign: [56, 60], snowman: [70, 84], grove: [260, 290], tower: [240, 400], lampPost: [44, 130],
 };
 
+const isWorldKind = (kind: DecorKind): kind is WorldDecorKind => kind in WORLD_DECOR;
+const ownWorld = (theme: ThemeId): boolean => theme === 'desert' || theme === 'countryside';
+const sizeOf = (theme: ThemeId, kind: DecorKind): [number, number] => {
+  if (isWorldKind(kind)) return WORLD_DECOR[kind].size;
+  return kind === 'grove' && ownWorld(theme) ? groveSize(theme) : SIZES[kind];
+};
+
 function paintDecor(c: C, theme: ThemeId, kind: DecorKind): void {
+  if (isWorldKind(kind)) return WORLD_DECOR[kind].paint(c, theme, ...WORLD_DECOR[kind].size);
+  if (ownWorld(theme) && kind === 'grove') return paintGrove(c, theme);
+  if (ownWorld(theme) && kind === 'tower') return paintTower(c, theme);
   const p = PALETTES[theme];
   const snowy = theme === 'ice';
   if (kind === 'pine') {
@@ -227,7 +239,7 @@ function paintDecor(c: C, theme: ThemeId, kind: DecorKind): void {
 }
 
 export function decorTexture(scene: Phaser.Scene, theme: ThemeId, kind: DecorKind): string {
-  const [w, h] = SIZES[kind];
+  const [w, h] = sizeOf(theme, kind);
   return canvasTexture(scene, `decor-${theme}-${kind}`, w, h, (c) => {
     paintDecor(c, theme, kind);
     grain(c, w, h, 0.09);
@@ -264,7 +276,17 @@ export function scatterTexture(scene: Phaser.Scene, theme: ThemeId, variant: num
       }
     };
     const green = snowy ? 0x3f8794 : p.foliage;
-    if (variant === 0) {
+    if (theme === 'desert' && (variant === 1 || variant === 3)) {
+      // Little flowering cacti, or pots set down by the path.
+      shadow(c, 36, 46, 24);
+      if (variant === 1) {
+        cactus(c, 26, 47, 34, 0x1f7468, 0x74b884, 0xe06a94, 3);
+        cactus(c, 52, 47, 23, 0x1f7468, 0x74b884, 0xe06a94, 8);
+      } else {
+        pot(c, 26, 47, 32, 0xb8605a, 1);
+        pot(c, 49, 47, 22, 0x3a8c90, 2);
+      }
+    } else if (variant === 0) {
       tuft(22, 20, green);
       tuft(46, 14, mix(green, p.haze, 0.2));
     } else if (variant === 1) {

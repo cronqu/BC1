@@ -1,10 +1,22 @@
 /** Shown when the next part of the game is not built yet. */
 import { session } from '../session';
 import { SCENE } from '../flow';
+import { NAMES } from '../../names';
+import { currentWorld, isGameComplete } from '../../rules';
 import { drawHeroPreview } from '../player/HeroView';
 import { MenuScene } from '../ui/MenuScene';
 import { ground, hills, sky } from '../ui/scenery';
 import { BUTTON, panel, text } from '../ui/widgets';
+
+/** What to tell the player: which world is next, and that their game is safe. */
+function message(): string {
+  const s = session.state;
+  const saved = session.slot !== null && session.lastSavedAt !== null ? 'Your game is saved. ' : '';
+  if (isGameComplete(s)) return `You finished every world!\n${saved}`.trim();
+  const world = currentWorld(s);
+  const next = s.openingRaceDone && world ? `Next is ${NAMES.worlds[world]}.` : 'The next part is coming.';
+  return `${next} It is not built yet.\n${saved}Come back soon!`;
+}
 
 const clock = (ms: number): string => {
   const seconds = Math.floor(ms / 1000);
@@ -31,7 +43,7 @@ export class ComingSoonScene extends MenuScene {
     const x = width / 2 + 70;
     panel(this, x, 236, w, 440);
     text(this, x, 56, 'To be continued!', 40);
-    text(this, x, 118, 'You finished everything that is built so far. More worlds are on the way.', 22, {
+    text(this, x, 118, message(), 21, {
       wordWrap: { width: w - 50 },
     });
     const rows: [string, string][] = [

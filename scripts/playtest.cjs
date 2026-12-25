@@ -251,7 +251,7 @@ async function phone(browser) {
     const box = await page.locator('canvas').boundingBox();
     const k = box.width / data.view.width;
     const b = data.buttons.find((q) => q.name === name);
-    return { x: box.x + b.x * k, y: box.y + b.y * k, css: b.size * k, visible: b.visible };
+    return { x: box.x + b.x * k, y: box.y + b.y * k, css: b.size * k, visible: b.visible, enabled: b.enabled };
   };
   const touch = (type, points) =>
     cdp.send('Input.dispatchTouchEvent', {
@@ -312,7 +312,8 @@ async function phone(browser) {
   const lever = level.levers[0];
   await teleport(lever.x, lever.y, 800);
   const act = await button('action');
-  check('the action button appears by the lever', act.visible && !(await button('up')).visible);
+  // The hand button and the pad stay in their places on touch; the button lights up when there is something to use.
+  check('the action button lights up by the lever', act.visible && act.enabled);
   await shot('phone-06-lever');
   await touch('touchStart', [[act, 4]]);
   await page.waitForTimeout(100);

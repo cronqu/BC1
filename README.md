@@ -5,7 +5,7 @@ BC1 game few shot
 
 A 2D side-scrolling platform game for the browser, built with Phaser 3.90.0, TypeScript and Vite. The full design is in `coin-chase-game-prompt.md`.
 
-**Status: phase 2 of 7 (first full loop).** You can play from the title screen to the end of World 1 (Ice): title, save slots, your hero, the intro, the opening race, the waterslides, the Ice world, the thief's house and the race against the thief. There are short story scenes with music at the start and end of each level, a camera fly-over of a level before it starts, and sound settings. The other worlds, the portal, Easy mode, reduced motion and the victory scene arrive in later phases.
+**Status: phase 3 of 7 (the portal and Worlds 2 and 3).** You can play from the title screen to the end of World 3: title, save slots, your hero, the intro, the opening race, the waterslides, then the Ice world, the Desert (quicksand and sandstorms) and the Normal world (a sunny town and countryside), each with a thief's house and a race against the thief. Every world hides a time travel portal that can swap the order of the worlds for 59 points, and two secret mini games. There are short story scenes with music at the start and end of each level, a camera fly-over of a level before it starts, and sound settings. On a touch screen there is a four-way pad on the left and jump and use buttons on the right. Worlds 4 to 8, Easy mode, reduced motion and the victory scene arrive in later phases.
 
 The flow: Title → Slots → Customize → Intro → opening race → end story → Slides → Ice world story and fly-over → Ice world (reach 100 points) → race story and fly-over → thief race → end story → "To be continued". The game saves to the chosen slot by itself.
 
@@ -38,10 +38,10 @@ Open the address Vite prints (usually http://localhost:5173). To try it on a pho
 
 | Action | Keyboard | Touch |
 |---|---|---|
-| Move | Arrow keys or A/D | Left and right buttons |
+| Move | Arrow keys or A/D | Left and right on the pad |
 | Jump | Space | Jump button |
-| Climb | Up/Down or W/S | Up and down buttons near ladders |
-| Interact | E | Action button when something is in reach |
+| Climb | Up/Down or W/S | Up and down on the pad |
+| Use (stash, lever, portal) | E | Use button, lit when something is in reach |
 | Pause | Esc | Pause button |
 
 ### Test
@@ -58,14 +58,20 @@ Browser playtests run with Playwright against a dev server that is already runni
 npm run playtest:all
 ```
 
-Runs these six in order and stops at the first failure. Screenshots go to `playtest-shots/`.
+Runs these twelve in order and stops at the first failure. Screenshots go to `playtest-shots/`.
 
 | Script (`scripts/`) | What it covers |
 |---|---|
 | `playtest.cjs` (also `npm run playtest`) | Practice yard, engine, controls, touch |
 | `playtest-menus.cjs` | Menus, hero, intro, slides, save slots |
-| `playtest-race.cjs` | Both races |
+| `playtest-touch.cjs` | The touch pad and buttons at four screen sizes |
+| `playtest-race.cjs` | The opening race and the Ice thief race |
+| `playtest-portal.cjs` | The time travel portal |
+| `playtest-secrets.cjs` | The secret mini games |
+| `playtest-desertfx.cjs` | Quicksand, sandstorms and moving on to the next world |
 | `playtest-ice.cjs` | The Ice world |
+| `playtest-desert.cjs` | The Desert world and its race |
+| `playtest-normal.cjs` | The Normal world and its race |
 | `playtest-story.cjs` | Story scenes, the fly-over, skipping, sound and its settings |
 | `playtest-full.cjs` | The whole loop with real keys, saving and resuming, losing, and a touch pass |
 

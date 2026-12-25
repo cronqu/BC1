@@ -37,9 +37,9 @@ const main: Point[] = [
   ...row(350, 396, 2, 50),
   ...arc(490, 610, 352, 26, 3),
   // 2. First ice
-  ...row(1070, 396, 3, 190),
+  ...row(1070, 396, 2, 380),
   // 3. First ice bridges
-  ...row(2168, 390, 3, 38), // over the dip
+  ...row(2168, 390, 2, 76), // over the dip
   ...arc(2690, 2900, 384, 44, 5), // over the first real pit
   // 4. The moving platform
   ...row(3460, 372, 3, 80), // ride through these
@@ -50,7 +50,7 @@ const main: Point[] = [
   ...row(5570, 396, 1),
   ...row(6200, 396, 1),
   // 7. The forest
-  ...row(6700, 396, 2, 72),
+  ...row(6700, 396, 1),
   ...row(7330, 396, 3, 44), // inside the house
   ...row(7660, 396, 3),
   ...row(7960, 396, 3),
@@ -70,8 +70,6 @@ const main: Point[] = [
 const optional: Point[] = [
   ...row(100, 396, 1), // a clue behind the pine grove
   ...snowflake(1840, 335),
-  // The high route past the moving platform
-  ...row(3510, 182, 3, 30),
   // The house roof and the lookout above it
   ...row(7340, 228, 6, 32),
   ...row(7665, 166, 4, 28),
@@ -131,6 +129,8 @@ export const iceWorld: LevelData = {
     { x: 3480, y: 208, w: 130, h: 20, style: 'slab', surface: 'ice' },
     { x: 3660, y: 228, w: 120, h: 20, style: 'slab', surface: 'ice' },
     { x: 3885, y: 328, w: 160, h: 20, style: 'slab', surface: 'ice' },
+    // A side ledge for the chimes, before the sign that starts the helpers' stretch
+    { x: 4060, y: 328, w: 210, h: 20, style: 'slab' },
     // A way over the helpers for anyone who would rather not meet them
     { x: 4625, y: 318, w: 140, h: 20, style: 'slab' },
     { x: 5080, y: 318, w: 130, h: 20, style: 'slab' },
@@ -248,6 +248,19 @@ export const iceWorld: LevelData = {
     { kind: 'tower', x: 10700, y: GROUND },
     { kind: 'snowPile', x: 10570, y: GROUND },
     { kind: 'pine', x: 10860, y: GROUND, scale: 1.2 },
+  ],
+  // Two hidden mini games, both short side trips before the house.
+  secrets: [
+    {
+      // A snow globe on the first step of the high route sets off a shower over the snow below.
+      id: 'ice-snowfall', kind: 'catch', name: 'Coin snowfall', skin: 'ice',
+      x: 3015, y: 338, area: { x: 2950, w: 260, floorY: GROUND }, coins: 3,
+    },
+    {
+      // Chimes over a quiet ledge past the moving platform.
+      id: 'ice-chimes', kind: 'chime', name: 'Snow chimes', skin: 'ice',
+      x: 4165, y: 328, chimes: [{ x: 4090, y: 228 }, { x: 4165, y: 228 }, { x: 4240, y: 228 }], coins: 3,
+    },
   ],
   peek: [
     { x: 1250, y: 330, caption: 'Slippery ice ahead' },

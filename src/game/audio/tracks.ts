@@ -98,6 +98,36 @@ const list = {
     ],
     drums: ['. . h . . . h h'],
   },
+  // World 2: warm and unhurried, a little mysterious, over a soft hand drum.
+  desert: {
+    tempo: 88, loop: true, voice: 'triangle',
+    lead: [
+      'D5 - F#5 G5 A5 - - .', 'A#5 . A5 G5 F#5 - D5 .', 'G5 - A5 G5 F#5 . D#5 .', 'D5 - - - . . A4 .',
+      'D5 - F#5 G5 A5 - C6 .', 'A#5 . A5 G5 A5 - - .', 'G5 . F#5 D#5 F#5 . G5 .', 'D5 - - - . . . .',
+    ],
+    bass: [
+      'D3 - - . A3 . D3 .', 'G2 - - . D3 . G2 .', 'C3 - - . G3 . C3 .', 'D3 - - . A3 . D3 .',
+      'D3 - - . A3 . D3 .', 'G2 - - . D3 . G2 .', 'D#3 - - . A#3 . D#3 .', 'D3 - - . A3 . D3 .',
+    ],
+    drums: ['k . . h k . h .'],
+  },
+  // World 3: a sunny walking tune to hum.
+  countryside: {
+    tempo: 104, loop: true, voice: 'triangle',
+    lead: [
+      'F5 - A5 - C6 . A5 .', 'A#5 . A5 . G5 - - .', 'E5 - G5 - A#5 . G5 .', 'A5 . G5 . F5 - - .',
+      'F5 - A5 - C6 . D6 .', 'C6 . A#5 . A5 - F5 .', 'G5 . G5 A5 G5 . E5 .', 'F5 - - . C5 . F5 .',
+      'D6 . D6 . C6 - A5 .', 'C6 . C6 . A#5 - G5 .', 'A#5 . D6 . C6 . A5 .', 'G5 - - . C5 . E5 .',
+      'F5 - A5 - C6 . D6 .', 'C6 . A#5 . A5 - F5 .', 'G5 . A5 . G5 . E5 .', 'F5 - - - . . . .',
+    ],
+    bass: [
+      'F2 . C3 . A2 . C3 .', 'G2 . D3 . C3 . E3 .', 'C3 . G3 . E3 . G3 .', 'F2 . C3 . F2 . A2 .',
+      'F2 . C3 . A2 . C3 .', 'A#2 . F3 . F2 . C3 .', 'C3 . G3 . C3 . E3 .', 'F2 . C3 . F2 . . .',
+      'A#2 . F3 . F2 . C3 .', 'C3 . G3 . E3 . G3 .', 'G2 . D3 . F2 . C3 .', 'C3 . G2 . C3 . E3 .',
+      'F2 . C3 . A2 . C3 .', 'A#2 . F3 . F2 . C3 .', 'C3 . G3 . C3 . E3 .', 'F2 . C3 . F2 - . .',
+    ],
+    drums: ['k . h . k . h h'],
+  },
   // The race with the thief: faster.
   race: {
     tempo: 144, loop: true, voice: 'triangle',

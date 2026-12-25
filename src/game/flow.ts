@@ -76,11 +76,28 @@ export function go(from: Phaser.Scene, stop: Stop = nextStop()): void {
   from.scene.start(stop.scene, stop.data);
 }
 
+/**
+ * Development shortcuts only: makes the level's world the current one, so the worlds before it
+ * count as finished. A position moves it there in the order first.
+ */
+function makeCurrentWorld(levelId: string, position: string | null): void {
+  const name = /^(?:world|race):(\w+)$/.exec(levelId)?.[1];
+  const order = [...session.state.worldOrder];
+  const world = order.find((w) => w === name);
+  if (!world) return;
+  const to = Number(position);
+  if (position !== null && Number.isInteger(to) && to >= 0 && to < order.length) {
+    order.splice(order.indexOf(world), 1);
+    order.splice(to, 0, world);
+  }
+  session.override({ worldOrder: order, worldIndex: order.indexOf(world) });
+}
+
 /** Called once by BootScene when the textures are ready. */
 export function start(from: Phaser.Scene): void {
   if (import.meta.env.DEV) {
     // Development shortcuts: ?level=practice, ?level=world:ice&score=64&lives=3, ?level=race:ice&peek=1,
-    // ?scene=Slides, ?scene=Story&story=world:ice:start
+    // ?scene=Slides, ?scene=Story&story=world:ice:start, ?level=race:ice&position=2 (0 is the first world played)
     const params = new URLSearchParams(window.location.search);
     const id = params.get('level');
     const sceneKey = params.get('scene');
@@ -95,10 +112,12 @@ export function start(from: Phaser.Scene): void {
       if (kind === 'world' || kind === 'thiefRace' || sceneKey === SCENE.slides) session.finishOpeningRace(false);
       if (kind === 'world' || kind === 'thiefRace') {
         session.pickSlide(0);
+        makeCurrentWorld(id!, params.get('position'));
         session.override({ score: 0 });
         session.enterWorld();
         if (kind === 'thiefRace') session.startRace();
       }
+      if (params.has('portalSpot')) session.forcePortalSpot(Number(params.get('portalSpot')));
       const score = params.get('score');
       const lives = params.get('lives');
       if (score !== null) session.override({ score: Number(score) });

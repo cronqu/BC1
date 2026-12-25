@@ -37,6 +37,10 @@ export interface WorldProgress {
   raceActive: boolean;
   safeGround: Point | null;
   portal: PortalState;
+  /** Secrets finished in this world attempt: they pay no more. */
+  finishedSecretIds: string[];
+  /** Bonus coins each secret has paid in this world attempt, so retries stay within the cap. */
+  secretCoins: Record<string, number>;
 }
 
 export interface FloorVisit {
@@ -59,6 +63,8 @@ export interface Stats {
   playTimeMs: number;
   coinsCollected: number;
   livesLost: number;
+  /** Every secret ever found in this game, each once. Kept through game over, for the final stats. */
+  foundSecretIds: string[];
 }
 
 export interface GameState {

@@ -114,7 +114,7 @@ export class Background {
     if (cam.width !== this.width) this.resize(cam.width);
     this.uncover();
     this.mid.tilePositionX = MID_OFFSET + cam.scrollX * MID.parallax + this.shown.x;
-    this.setPieces.update(this.shown.w < cam.width);
+    this.setPieces.update(this.shown.w < cam.width, deltaMs);
     const span = cam.width + 24;
     const fall = CONFIG.view.height + 24;
     for (const f of this.flakes) {

@@ -3,7 +3,7 @@ import type { LevelKind } from '../../levels/types';
 import type { ThemeId } from '../art/style';
 import type { TrackId } from './tracks';
 
-const WORLD: Partial<Record<ThemeId, TrackId>> = { ice: 'ice' };
+const WORLD: Partial<Record<ThemeId, TrackId>> = { ice: 'ice', desert: 'desert', countryside: 'countryside' };
 const THIEF_RACE: Partial<Record<ThemeId, TrackId>> = {};
 
 export function levelTrack(level: { kind: LevelKind; theme: ThemeId }): TrackId {

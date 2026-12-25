@@ -5,7 +5,9 @@
 import { CONFIG } from '../../config';
 import { STEPS_PER_BAR, TRACKS, notes, type Note, type Track, type TrackId } from './tracks';
 
-export type SfxId = 'coin' | 'jump' | 'land' | 'hurt' | 'click' | 'countdown' | 'go' | 'save';
+export type SfxId = 'coin' | 'jump' | 'land' | 'hurt' | 'click' | 'countdown' | 'go' | 'save' | 'portalHum' | 'portalOpen' | 'portalUse' | 'stormWarn' | 'stormBlow'
+  // Secrets (mini games)
+  | 'chime0' | 'chime1' | 'chime2' | 'chime3' | 'secretStart' | 'secretFound' | 'tick' | 'tryAgain';
 
 export interface Settings {
   musicVolume: number;
@@ -226,6 +228,26 @@ export class AudioEngine {
     source.start(time, Math.random() * 0.5, seconds + 0.02);
   }
 
+  /** A gust: soft noise that swells and fades while its pitch slides. */
+  private wind(out: AudioNode, time: number, fromHz: number, toHz: number, seconds: number, level: number): void {
+    const ctx = this.ctx!;
+    const source = ctx.createBufferSource();
+    const band = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    source.buffer = this.noise;
+    source.loop = true; // the noise is only a second long
+    band.type = 'bandpass';
+    band.Q.value = 1.4;
+    band.frequency.setValueAtTime(fromHz, time);
+    band.frequency.exponentialRampToValueAtTime(toHz, time + seconds);
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.exponentialRampToValueAtTime(level, time + seconds * 0.65);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + seconds);
+    source.connect(band).connect(gain).connect(out);
+    source.start(time, Math.random() * 0.5);
+    source.stop(time + seconds + 0.02);
+  }
+
   /** A short one-shot tune. The looping music steps back while it plays. */
   jingle(id: TrackId): void {
     this.jingles = [...this.jingles.slice(-9), id];
@@ -246,7 +268,8 @@ export class AudioEngine {
 
   // ----- Effects -----
 
-  sfx(id: SfxId): void {
+  /** `strength` (0 to 1) makes a clue sound quieter; most effects ignore it. */
+  sfx(id: SfxId, strength = 1): void {
     this.effects[id] = (this.effects[id] ?? 0) + 1;
     this.safely(() => {
       const ctx = this.ctx;
@@ -279,9 +302,51 @@ export class AudioEngine {
         case 'go':
           play(880, 0, 0.35, 0.18, undefined, 'triangle');
           break;
+        // Each chime has its own bell note.
+        case 'chime0':
+        case 'chime1':
+        case 'chime2':
+        case 'chime3': {
+          const hz = hertz([72, 76, 79, 84][Number(id.slice(-1))]);
+          play(hz, 0, 0.6, 0.17);
+          play(hz * 3, 0, 0.22, 0.04);
+          break;
+        }
+        case 'secretStart':
+          play(988, 0, 0.12, 0.08);
+          play(1319, 0.08, 0.2, 0.08);
+          break;
+        case 'secretFound':
+          [72, 76, 79, 84, 79, 84].forEach((n, i) => play(hertz(n), i * 0.11, i === 5 ? 0.5 : 0.16, 0.13, undefined, 'triangle'));
+          break;
+        case 'tick':
+          play(1568, 0, 0.04, 0.06);
+          break;
+        case 'tryAgain':
+          play(392, 0, 0.18, 0.09);
+          play(330, 0.14, 0.3, 0.09);
+          break;
         case 'save':
           play(784, 0, 0.18, 0.1);
           play(1047, 0.1, 0.3, 0.1);
+          break;
+        case 'stormWarn':
+          this.wind(out, t, 250, 900, 1.6, 0.16);
+          break;
+        case 'stormBlow':
+          this.wind(out, t, 800, 550, 1.4, 0.2);
+          break;
+        case 'portalHum':
+          play(392, 0, 0.9, 0.09 * strength, 415);
+          play(587, 0.12, 0.8, 0.06 * strength, 622);
+          break;
+        case 'portalOpen':
+          play(330, 0, 0.3, 0.1, 660);
+          play(495, 0.1, 0.35, 0.09, 990);
+          break;
+        case 'portalUse':
+          [523, 659, 784, 988, 1175].forEach((hz, i) => play(hz, i * 0.08, 0.35, 0.11, undefined, 'triangle'));
+          this.hiss(out, t, 2400, 0.5, 0.04);
           break;
       }
     });

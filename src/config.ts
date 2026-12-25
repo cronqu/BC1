@@ -4,7 +4,7 @@
  * Values marked ASSUMPTION are defaults the game's owner has not confirmed.
  */
 export const CONFIG = {
-  saveVersion: 1,
+  saveVersion: 2, // 2 added the secrets; version 1 saves are upgraded on load (rules/save.ts)
 
   points: {
     perCoin: 1,
@@ -16,6 +16,35 @@ export const CONFIG = {
     openingRaceWin: 20,
     slideValues: [5, 10, 15, 20, 25, 30, 35, 40],
     portalCost: 59,
+  },
+
+  // Two small hidden mini games in every world. Times are milliseconds, sizes pixels.
+  secrets: {
+    perWorld: 2,
+    maxCoinsPerSecret: 5, // bonus coins one secret can ever pay in a world attempt
+    triggerHalfWidth: 34, // how close to the trigger (sideways) counts as touching it
+    triggerReach: 30, // and how far above or below
+    leavePx: 320, // walking this far outside the play area ends the game
+    twinkleEveryMs: 2800, // the clue
+    twinkleMs: 800,
+    cheerMs: 900, // a short moment after finishing
+    chimeNotes: 3,
+    chimeRadius: 18,
+    chimeShowDelayMs: 500,
+    chimeStepMs: 650, // each note of the order
+    chimeReplayDelayMs: 800, // after a wrong note
+    chimeAnswerMs: 12000, // for each note of the answer
+    catchMs: 10000,
+    catchFirstMs: 400,
+    catchMaxGapMs: 2500, // between falling coins
+    catchFallSpeed: 115, // pixels per second
+    catchDropHeight: 250, // above the floor
+    catchRadius: 20,
+    trailMs: 9000,
+    trailRadius: 14,
+    tickMs: 600,
+    fastTickMs: 280,
+    lastMs: 3000, // the ticking speeds up for this long at the end
   },
 
   lives: {
@@ -217,13 +246,56 @@ export const CONFIG = {
     },
   },
 
+  // The time travel portal in a world level.
+  portal: {
+    clueDistancePx: 300, // the hum starts this far from the portal
+    humEveryMs: 1100,
+    humQuietest: 0.15, // strength of the hum at the far edge, 1 is right beside it
+    moteEveryMs: 2000, // a puff of violet and teal motes this often
+    motesPerPuff: 9,
+    moteGapMs: 110, // between motes of one puff
+    moteMax: 20,
+    moteLifeMs: 2800,
+    moteRisePx: 130,
+    moteSwayPx: 14,
+    moteScale: 1.35, // big enough to notice from the path
+    swirlDegPerSec: 80,
+    asleepSwirlDegPerSec: 8,
+    revealFarPx: 170, // the portal starts to show through the scenery
+    revealNearPx: 70, // and is fully in view from here
+    frontAlpha: 0.92,
+    frontDepth: 8.6,
+    successMs: 2600, // the happy message closes by itself
+  },
+
   touch: {
-    buttonSize: 68, // at least 48
+    buttonSize: 68, // the pause button, at least 48
     margin: 18,
     opacity: 0.55,
     gap: 16,
     minCssPx: 50, // buttons grow on small screens so they never shrink below this
     pointers: 3, // extra pointers for multi-touch
+    // Sizes are across, in game pixels, and never less than the CSS pixels beside them.
+    padSize: 130, // the four-way pad under the left thumb
+    padMinCssPx: 132,
+    padReach: 1.8, // a finger that went down on the pad steers this far out, in pad radii
+    padDeadZone: 0.22, // no direction this close to the middle, in pad radii
+    padCardinalDeg: 54, // width of the slice for one straight direction; diagonals get the rest
+    padCoveringAlpha: 0.45, // the pad fades while the hero is behind it
+    padArmAt: 0.82, // where the middle of an arm's touch spot is, in pad radii
+    jumpSize: 86, // the large lower right button
+    jumpMinCssPx: 72,
+    useSize: 72, // the hand button, above and left of jump
+    useMinCssPx: 56,
+    useAngleDeg: 48, // how steeply the two sit on their diagonal
+    betweenCssPx: 12, // gap between the touch areas of those two
+    // The race progress bar runs down the right edge to here. If the jump button has grown too tall
+    // to sit under it (small screens), the right-hand buttons move in by rightInset instead.
+    raceBarBottom: 434,
+    rightInset: 96,
+    keepHold: 1.6, // a finger may slide this far off a button, in radii, and still hold it
+    useDimAlpha: 0.4, // the hand button with nothing to use
+    usePulseMs: 900,
   },
 
   hud: {
@@ -231,7 +303,7 @@ export const CONFIG = {
     hintMs: 4500,
     hintMinMs: 1500, // a hint stays at least this long when another is waiting
     hintY: 92, // below the score, above where the player goes
-    toastY: 134,
+    toastY: 152, // clear of a hint or the world name, shadows included
     coveringAlpha: 0.25, // message opacity while it would hide the player
     outOfLivesMs: 2200,
     noteMs: 2400, // "Progress saved" and similar small notes
@@ -254,6 +326,18 @@ export const CONFIG = {
     fringeParallax: 1.18, // dark leaves and boughs framing the view
   },
 
+  // How the characters are painted (see game/art/characterPaint.ts). Alphas are 0 to 1, sizes design pixels.
+  characters: {
+    rimAlpha: 0.9, // light along the back edge
+    rimWidth: 0.6,
+    smallRimScale: 1.7, // a wider rim at game size, where a hairline would vanish
+    bounceAlpha: 0.2, // light thrown up from the ground
+    ambientAlpha: 0.16, // cool air over the feet
+    outlineScale: 0.5, // outlines, compared with the style sheet's widths
+    smallOutlineScale: 0.66, // the same at game size
+    smallOversample: 3, // game-size pictures are painted this much larger, then reduced
+  },
+
   effects: {
     hazardInset: 6, // forgiving hit boxes for spikes and helpers
     coinRadius: 11,
@@ -270,6 +354,50 @@ export const CONFIG = {
     birdCount: 5,
     smokeCount: 9,
     snowflakes: 20, // single soft flakes
+    // Desert and countryside air (about 20 moving pictures at most in each).
+    sandMoteCount: 14, // dust drifting in the evening light
+    seedCount: 8, // dandelion seeds
+    swallowCount: 4,
+    butterflyCount: 3,
+    cloudShadowCount: 2, // soft shadows sliding over the far fields
+    sailSpin: 0.32, // windmill sails, radians per second
+  },
+
+  // World 3, the Normal world.
+  normal: {
+    hens: {
+      flocks: [{ x: 540, y: 420 }, { x: 2720, y: 420 }, { x: 10520, y: 420 }],
+      scarePx: 110, // how close before they scatter
+      calmPx: 260, // how far before they wander back
+      scurryPx: 60,
+    },
+  },
+
+  // World 2, the Desert: quicksand and sandstorms. Speeds are pixels per second.
+  desert: {
+    quicksand: {
+      speedMultiplier: 0.45, // walking in the sand (about 100 px/s)
+      jumpMultiplier: 0.65, // jump speed from the sand: about 49 px high instead of 116
+      sinkMs: 3700, // standing still, from the surface to the bottom
+      depth: 40, // default depth; the player is 44 tall
+      climbPxPerSecond: 90, // rising while pushing against the pit's edge
+      edgeReachPx: 6, // how close to the edge counts as pushing against it
+      minJumpClearPx: 6, // a jump from the bottom must rise at least this far above the surface
+    },
+    storm: {
+      groundPush: 140, // holding against it still gains 90 px/s
+      airPush: 195, // holding against it in the air still gains 35 px/s
+      maxStrength: 1.15, // keeps airPush below the run speed
+      shelterPx: 70, // how close behind a block counts as hiding
+      idleMs: 3500,
+      warnMs: 1800,
+      minWarnMs: 1500,
+      easyWarnMultiplier: 1.4,
+      activeMs: 3000,
+      rampMs: 300, // the push builds up over this long
+      gustEveryMs: 1100, // the wind sound repeats while it blows
+      streaks: 18, // dust sprites, shared by all storms
+    },
   },
 } as const;
 

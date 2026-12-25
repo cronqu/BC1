@@ -2,7 +2,10 @@
 import Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import type { HeroLook } from '../../rules/types';
-import { HERO_UPPER, ensureHeroTextures, type HeroTextures } from '../art/heroArt';
+import { DEFAULT_THEME } from '../art/characterPaint';
+import { lightCharacters } from '../art/characters';
+import { HERO_UPPER, ensureHeroTextures, setHeroLight, type HeroTextures } from '../art/heroArt';
+import type { ThemeId } from '../art/style';
 import { session } from '../session';
 
 const HIP = 6; // legs sit this far either side of the centre
@@ -21,6 +24,10 @@ export class HeroView {
   private clock = CONFIG.menu.blinkForMs;
 
   constructor(scene: Phaser.Scene) {
+    // Everyone in the level is painted in its light.
+    const theme = (scene as Phaser.Scene & { level?: { theme?: ThemeId } }).level?.theme ?? DEFAULT_THEME;
+    setHeroLight(theme);
+    lightCharacters(scene, theme);
     // The container's origin is at the feet, so squash and stretch stay on the ground.
     this.textures = ensureHeroTextures(scene, session.state.hero);
     this.legBack = scene.add.image(-HIP, 0, this.textures.leg).setOrigin(0.5, 1);
@@ -87,7 +94,8 @@ export interface HeroPreview {
 }
 
 /** A larger hero for the menus, feet at x and y. It blinks and bobs, and stops when destroyed. */
-export function drawHeroPreview(scene: Phaser.Scene, look: HeroLook, x: number, y: number, scale: number): HeroPreview {
+export function drawHeroPreview(scene: Phaser.Scene, look: HeroLook, x: number, y: number, scale: number, theme: ThemeId = DEFAULT_THEME): HeroPreview {
+  setHeroLight(theme);
   const textures = ensureHeroTextures(scene, look, scale);
   const legBack = scene.add.image(-HIP * scale, 0, textures.leg).setOrigin(0.5, 1);
   const legFront = scene.add.image(HIP * scale, 0, textures.leg).setOrigin(0.5, 1);

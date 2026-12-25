@@ -1,7 +1,7 @@
-/** The helper creature, coin, heart and particles, under the texture keys the level uses. */
+/** Coin, heart and particles, under the texture keys the level uses. */
 import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
-import { ball, box, eye, oval, paintTexture, poly, type G } from './paint';
+import { paintTexture, type G } from './paint';
 import { canvasTexture, circle, css, ellipse, glow, gradient, path, type C } from './canvas';
 import { STYLE, edge, shade } from './style';
 
@@ -31,28 +31,6 @@ function coin(c: C): void {
   c.fill();
 }
 
-/** A Snibbet: a small, funny purple creature in a tiny hat. */
-function helper(g: G): void {
-  const w = CONFIG.helper.width;
-  const h = CONFIG.helper.height;
-  const purple = 0x9b6be0;
-  const cx = w / 2 + 2;
-  const cy = 13 + h / 2;
-  oval(g, cx - 9, cy + h / 2 - 2, 13, 7, shade(purple), STYLE.thinOutline);
-  oval(g, cx + 9, cy + h / 2 - 2, 13, 7, shade(purple), STYLE.thinOutline);
-  oval(g, cx, cy - 1, w, h - 3, purple);
-  eye(g, cx - 3, cy - 5, 6);
-  eye(g, cx + 10, cy - 5, 5);
-  // A wide silly mouth with two buck teeth.
-  g.lineStyle(STYLE.thinOutline, STYLE.ink).beginPath().arc(cx + 4, cy + 2, 7, 0.2, Math.PI - 0.2).strokePath();
-  box(g, cx + 0.5, cy + 8, 3.6, 4.5, STYLE.white, 1, 1.4);
-  box(g, cx + 4.5, cy + 8, 3.6, 4.5, STYLE.white, 1, 1.4);
-  // Tiny hat, tipped to one side.
-  poly(g, [[13, 13], [14, 3], [25, 4], [25, 13]], 0x2fb8ac, STYLE.thinOutline);
-  box(g, 8, 11, 22, 4, 0x2fb8ac, 2, STYLE.thinOutline);
-  ball(g, 20, 3.5, 3, STYLE.white, 1.5);
-}
-
 function heart(g: G): void {
   const shape = (colour: number, r: number, inset: number): void => {
     g.fillStyle(colour).fillCircle(9, 9, r).fillCircle(21, 9, r);
@@ -67,7 +45,6 @@ function heart(g: G): void {
 export function paintPropTextures(scene: Phaser.Scene): void {
   const r = CONFIG.effects.coinRadius;
   canvasTexture(scene, 'coin', r * 2 + 4, r * 2 + 4, coin);
-  paintTexture(scene, 'helper', CONFIG.helper.width + 4, CONFIG.helper.height + 14, 1, helper);
   paintTexture(scene, 'heart', 30, 28, 1, heart);
   paintTexture(scene, 'dust', 12, 12, 1, (g) => g.fillStyle(0xf4ead5).fillCircle(6, 6, 6));
   paintTexture(scene, 'spark', 10, 10, 1, (g) => g.fillStyle(STYLE.coinLight).fillCircle(5, 5, 5));
@@ -77,10 +54,6 @@ export function paintPropTextures(scene: Phaser.Scene): void {
 /** Soft lights and drifting things used by the level atmosphere. */
 export function paintAtmosphereTextures(scene: Phaser.Scene): void {
   canvasTexture(scene, 'soft-glow', 128, 128, (c) => glow(c, 64, 64, 64, 0xffffff, 0.9));
-  canvasTexture(scene, 'ground-shadow', 40, 12, (c) => {
-    c.scale(1, 0.3);
-    glow(c, 20, 20, 20, 0x0e1038, 0.95);
-  });
   canvasTexture(scene, 'glint', 14, 14, (c) => {
     glow(c, 7, 7, 7, 0xffe9a8, 0.8);
     path(c, [[7, 0], [8.2, 5.8], [14, 7], [8.2, 8.2], [7, 14], [5.8, 8.2], [0, 7], [5.8, 5.8]]);
@@ -93,6 +66,35 @@ export function paintAtmosphereTextures(scene: Phaser.Scene): void {
     ellipse(c, 5, 3, 3.5, 1.5, css(0x9fd873));
     c.fillStyle = css(0x2f6f4a);
     c.fillRect(1, 3.7, 10, 0.8);
+  });
+  canvasTexture(scene, 'sand-mote', 10, 10, (c) => glow(c, 5, 5, 5, 0xffe0b0, 1));
+  canvasTexture(scene, 'seed', 12, 14, (c) => {
+    // A dandelion seed under its parasol.
+    c.strokeStyle = css(0xffffff, 0.95);
+    c.lineWidth = 1;
+    c.beginPath();
+    for (let i = -3; i <= 3; i++) {
+      c.moveTo(6, 7);
+      c.lineTo(6 + i * 1.8, 1.4 + Math.abs(i) * 0.9);
+    }
+    c.moveTo(6, 7);
+    c.lineTo(6, 13);
+    c.stroke();
+    ellipse(c, 6, 12.6, 1, 1.4, css(0x8a6a58));
+  });
+  canvasTexture(scene, 'butterfly', 16, 14, (c) => {
+    for (const s of [-1, 1]) {
+      ellipse(c, 8 + s * 4, 5, 4, 4.4, css(0x5a6fd8));
+      ellipse(c, 8 + s * 4.4, 4.6, 2.2, 2.6, css(0xb4c4ff));
+      ellipse(c, 8 + s * 3, 10, 2.8, 3, css(0x7a5fd0));
+    }
+    c.fillStyle = css(0x2a2a50);
+    c.fillRect(7.3, 2, 1.4, 11);
+  });
+  canvasTexture(scene, 'cloud-shadow', 480, 70, (c) => {
+    c.scale(1, 70 / 480);
+    glow(c, 170, 260, 168, 0x174a5a, 0.42);
+    glow(c, 300, 230, 176, 0x174a5a, 0.42);
   });
   for (const [key, lift] of [['bird-up', -5], ['bird-down', 2]] as const) {
     canvasTexture(scene, key, 22, 14, (c) => {

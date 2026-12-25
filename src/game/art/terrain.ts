@@ -73,9 +73,12 @@ export function paintTerrain(
   c.clip();
   if (ground) {
     if (theme === 'ice') paintIceBank(c, w, h, last);
+    else if (theme === 'desert') paintSandBank(c, w, h, last);
     else if (theme === 'town') paintBrick(c, fill, w, h);
     else paintEarth(c, fill, w, h, last);
   } else if (look.style === 'slab') paintPlanks(c, fill, w, h);
+  else if (look.style === 'stone' && theme === 'countryside') paintCobbles(c, fill, w, h);
+  else if (look.style === 'stone' && theme === 'desert') paintCarving(c, fill, w, h);
   else paintBlocks(c, fill, w, h, theme === 'ice', look.style === 'block');
   // The darker underside.
   c.fillStyle = gradient(c, 0, top + h * 0.55, 0, top + h, [[0, DEEP, 0], [1, DEEP, ground ? 0.35 : 0.42]]);
@@ -139,6 +142,109 @@ function paintIceBank(c: C, w: number, h: number, last: boolean): void {
     circle(c, px + s * 0.3, y - s * 0.4, 0.9, css(WHITE, 0.7));
   });
   along(w, 6, 29, 24, last, (px, a, b, d) => stone(c, px, top + 40 + a * 60, 7 + b * 9, 5 + b * 5, 0x4a5f9a, d * 6));
+}
+
+/** Firm desert ground: wavy strata of clay and stone, with shells, rounded stones and long roots. */
+function paintSandBank(c: C, w: number, h: number, last: boolean): void {
+  const top = PAD.top;
+  const wave = (px: number, i: number): number => {
+    const t = (px / PERIOD) * Math.PI * 2;
+    return Math.sin(t * 2 + i * 1.3) * 4 + Math.sin(t * 5 + i * 2.1) * 2.2;
+  };
+  const layers = [0xe08a5a, 0xc4645a, 0xe6a478, 0x9a4660, 0xc87a68, 0x7a3e68, 0xa85a6c, 0x5e356a, 0x7f4a74, 0x4a2c5e];
+  for (let i = 0, y = top + 15; y < top + h + 8; i++) {
+    const thick = 9 + ((i * 7) % 8);
+    c.beginPath();
+    for (let px = -24; px <= w + 24; px += 8) c.lineTo(px, y + wave(px, i));
+    for (let px = w + 24; px >= -24; px -= 8) c.lineTo(px, y + thick + 6 + wave(px, i + 1));
+    c.closePath();
+    c.fillStyle = css(layers[Math.min(i, layers.length - 1)], 0.62);
+    c.fill();
+    for (const [dy, colour, alpha, width] of [[0, 0xffd0a0, 0.42 * Math.max(0.25, 1 - i * 0.12), 1.5], [2.2, DEEP, 0.2, 2.4]] as const) {
+      c.strokeStyle = css(colour, alpha);
+      c.lineWidth = width;
+      c.beginPath();
+      for (let px = -24; px <= w + 24; px += 8) c.lineTo(px, y + dy + wave(px, i));
+      c.stroke();
+    }
+    y += thick;
+  }
+  along(w, 15, 43, 24, last, (px, a, b, d, i) => stone(c, px, top + 36 + a * 72, 6 + b * 12, 4 + b * 6, i % 3 ? 0xb87a72 : 0x6f6a9a, d * 6));
+  along(w, 46, 47, 4, last, (px, a, b) => ellipse(c, px, top + 26 + a * 86, 1.3 + b * 1.7, 1 + b * 0.8, css(b > 0.5 ? 0xffd8ac : DEEP, 0.45)));
+  // Spiral shells from an old sea.
+  along(w, 5, 91, 16, last, (px, a, b, d) => {
+    const y = top + 44 + a * 56;
+    const size = 5 + b * 4;
+    c.strokeStyle = css(0xf4d4c0, 0.72);
+    c.lineWidth = 2;
+    c.lineCap = 'round';
+    c.beginPath();
+    for (let k = 0; k <= 26; k++) {
+      const turn = (k / 26) * Math.PI * 4.6 + d * 6;
+      const r = size * (k / 26);
+      c.lineTo(px + Math.cos(turn) * r, y + Math.sin(turn) * r);
+    }
+    c.stroke();
+  });
+  along(w, 7, 57, 26, last, (px, a, b, d) => {
+    const len = 26 + a * 44;
+    c.strokeStyle = css(0x5a2f48, 0.75);
+    c.lineWidth = 2.4;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(px, top + 12);
+    c.bezierCurveTo(px + 9 * (b - 0.5) * 2, top + 14 + len * 0.35, px - 9 * (b - 0.5) * 2, top + 14 + len * 0.6, px + (d - 0.5) * 16, top + 14 + len);
+    c.stroke();
+  });
+}
+
+/** Rounded cobbles set close together. */
+function paintCobbles(c: C, fill: number, w: number, h: number): void {
+  const top = PAD.top;
+  c.fillStyle = css(mix(fill, DEEP, 0.62));
+  c.fillRect(-24, top, w + 48, h);
+  for (let row = 0, y = top + 1; y < top + h; row++, y += 12.5) {
+    for (let px = (row % 2) * 8 - 32; px < w + 32; px += 16) {
+      const tone = ((px + 512) / 8 + row * 5) % 7;
+      const body = mix(fill, tone < 2 ? 0xe0c8a8 : tone < 4 ? 0x5a6a94 : fill, 0.3);
+      roundRect(c, px + 0.8, y + 0.8, 14.4, 11.2, 5);
+      c.fillStyle = gradient(c, px + 12, y, px + 3, y + 12, [[0, mix(body, WHITE, 0.42)], [0.45, body], [1, mix(body, DEEP, 0.4)]]);
+      c.fill();
+    }
+  }
+}
+
+/** Carved stone: smooth blocks with a running pattern cut into them. */
+function paintCarving(c: C, fill: number, w: number, h: number): void {
+  paintBlocks(c, fill, w, h, false, false);
+  const top = PAD.top + 9;
+  if (h < 16) return;
+  for (let px = -32, i = 0; px < w + 32; px += 32, i++) {
+    for (const [dy, colour, alpha] of [[1.2, 0xffe0c0, 0.5], [0, 0x3a2350, 0.75]] as const) {
+      c.strokeStyle = css(colour, alpha);
+      c.lineWidth = 1.7;
+      c.lineJoin = 'miter';
+      c.beginPath();
+      if ((px / 32) % 2 === 0) {
+        // Steps, then a sun with rays.
+        c.moveTo(px + 6, top + 9 + dy);
+        c.lineTo(px + 6, top + 5 + dy);
+        c.lineTo(px + 12, top + 5 + dy);
+        c.lineTo(px + 12, top + 1 + dy);
+        c.lineTo(px + 20, top + 1 + dy);
+        c.lineTo(px + 20, top + 5 + dy);
+        c.lineTo(px + 26, top + 5 + dy);
+        c.lineTo(px + 26, top + 9 + dy);
+      } else {
+        c.moveTo(px + 8, top + 5 + dy);
+        c.lineTo(px + 16, top + dy);
+        c.lineTo(px + 24, top + 5 + dy);
+        c.lineTo(px + 16, top + 10 + dy);
+        c.closePath();
+      }
+      c.stroke();
+    }
+  }
 }
 
 /** Gently waving layers through the soil or ice. */
@@ -272,6 +378,28 @@ function hangings(c: C, theme: ThemeId, look: PlatformLook, w: number, h: number
     return;
   }
   const p = PALETTES[theme];
+  if (theme === 'desert') {
+    // Woven tassels, or a few dry stems under carved stone.
+    along(w, look.style === 'slab' ? 11 : 9, 73, 5, last, (px, a, b) => {
+      if (px < 10) return;
+      const len = 6 + a * 8;
+      const colour = look.style === 'slab' ? [0x1d8f8c, 0xb8476a, 0xd8a08c][Math.floor(b * 3)] : 0x4a7a78;
+      c.strokeStyle = css(mix(colour, DEEP, 0.15));
+      c.lineCap = 'round';
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.moveTo(px, bottom - 2);
+      c.lineTo(px, bottom + len);
+      c.stroke();
+      if (look.style !== 'slab') return;
+      c.lineWidth = 4;
+      c.beginPath();
+      c.moveTo(px, bottom + len * 0.55);
+      c.lineTo(px, bottom + len);
+      c.stroke();
+    });
+    return;
+  }
   along(w, look.style === 'slab' ? 8 : 24, 73, 5, last, (px, a, b) => {
     if (px < 10) return;
     const len = 6 + a * 14;
@@ -318,7 +446,8 @@ function drawCap(
 
   if (ground) {
     if (theme === 'ice') snowCap(c, w, x, right, last);
-    else if (theme === 'meadow') turf(c, w, x, right, last);
+    else if (theme === 'meadow' || theme === 'countryside') turf(c, theme, w, x, right, last);
+    else if (theme === 'desert') sandCap(c, w, x, right, last);
     else paving(c, w, x, right, last);
     return;
   }
@@ -352,7 +481,7 @@ function drawCap(
   c.fill();
   c.fillStyle = css(DEEP, 0.4);
   c.fillRect(x + 1, top + capH, right - x - 2, 2.5);
-  if (look.style !== 'stone') return;
+  if (look.style !== 'stone' || theme === 'desert') return;
   // Moss and small leaves spilling over the edge.
   const tones = [mix(p.foliage, DEEP, 0.4), p.foliage, mix(p.foliage, 0xc8e060, 0.45)];
   for (const [k, tone] of tones.entries()) {
@@ -391,13 +520,56 @@ function snowCap(c: C, w: number, x: number, right: number, last: boolean): void
   along(w, 24, 39, 2, last, (px, a, b) => circle(c, px, top + 4 + a * 8, 0.8 + b * 0.6, css(b > 0.5 ? WHITE : 0x7fa8e6, 0.9)));
 }
 
+/** Packed sand: a crisp bright top, wind ripples, and a crust that breaks away in rounded lips. */
+function sandCap(c: C, w: number, x: number, right: number, last: boolean): void {
+  const top = PAD.top;
+  const wave = (px: number): number => {
+    const t = (px / PERIOD) * Math.PI * 2;
+    return 14 + Math.sin(t * 7) * 1.8 + Math.sin(t * 17 + 1) * 1.2 + Math.max(0, Math.sin(t * 9 + Math.sin(t * 4) * 1.6)) ** 2 * 7;
+  };
+  const lip = (offset: number, fill: string | CanvasGradient): void => {
+    c.beginPath();
+    c.moveTo(x, top);
+    c.lineTo(right, top);
+    for (let px = right; px >= x; px -= 3) c.lineTo(px, top + wave(px) + offset);
+    c.closePath();
+    c.fillStyle = fill;
+    c.fill();
+  };
+  lip(8, css(0x3a1c48, 0.5));
+  lip(3, css(0xa8504e));
+  lip(0, gradient(c, 0, top, 0, top + 22, [[0, 0xfff0c4], [0.24, 0xffdc9c], [0.6, 0xf2ae70], [1, 0xd47c58]]));
+  // Ripples combed by the wind, each with a little shade beneath.
+  along(w, 34, 33, 26, last, (px, a, b) => {
+    const y = top + 5 + a * 7;
+    const l = 9 + b * 15;
+    for (const [dy, colour, alpha] of [[1.3, 0xb8604c, 0.4], [0, 0xfff4d4, 0.75]] as const) {
+      c.strokeStyle = css(colour, alpha);
+      c.lineWidth = 1.2;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(px - l, y + dy);
+      c.quadraticCurveTo(px, y - 2.2 + dy, px + l, y + 0.6 + dy);
+      c.stroke();
+    }
+  });
+  along(w, 20, 39, 3, last, (px, a, b) => {
+    ellipse(c, px, top + 5 + a * 8, 1.6 + b * 1.6, 1.2 + b, css(0x9a5a66, 0.9));
+    ellipse(c, px + 0.5, top + 4.6 + a * 8, 0.9 + b, 0.6 + b * 0.4, css(0xffe2bc, 0.8));
+  });
+  c.fillStyle = css(0xfff8dc);
+  c.fillRect(x, top, right - x, 2.6);
+}
+
 /** Deep, sunlit grass in layers of blades that hang over the soil. */
-function turf(c: C, w: number, x: number, right: number, last: boolean): void {
+function turf(c: C, theme: ThemeId, w: number, x: number, right: number, last: boolean): void {
   const top = PAD.top;
   c.fillStyle = gradient(c, 0, top + 8, 0, top + 40, [[0, DEEP, 0.55], [1, DEEP, 0]]);
   c.fillRect(x, top + 8, right - x, 32);
   c.fillStyle = gradient(c, 0, top, 0, top + 16, [[0, 0xb4e84c], [0.4, 0x5fb832], [1, 0x23703a]]);
   c.fillRect(x, top, right - x, 13);
+  // The countryside is mown a little shorter, with cornflowers and daisies in it.
+  const fields = theme === 'countryside';
   const blades = (count: number, seed: number, colour: number, from: number, len: number, wide: number): void => {
     c.fillStyle = css(colour);
     c.beginPath();
@@ -412,7 +584,7 @@ function turf(c: C, w: number, x: number, right: number, last: boolean): void {
     });
     c.fill();
   };
-  blades(130, 3, 0x154f38, 9, 15, 3.4);
+  blades(130, 3, fields ? 0x1c6a44 : 0x154f38, 9, fields ? 12 : 15, 3.4);
   blades(130, 5, 0x24783a, 7, 12, 3.2);
   blades(130, 7, 0x46a236, 4, 9.5, 3);
   blades(120, 11, 0x86cc3c, 1.5, 7, 2.6);
@@ -432,7 +604,7 @@ function turf(c: C, w: number, x: number, right: number, last: boolean): void {
     c.fill();
   }
   along(w, 9, 19, 4, last, (px, a, b) => {
-    circle(c, px, top + 6 + a * 5, 2.6, css(b > 0.5 ? 0xfff6e0 : 0xff9cc4));
+    circle(c, px, top + 6 + a * 5, 2.6, css(b > 0.5 ? 0xfff6e0 : fields ? 0x7f9cf6 : 0xff9cc4));
     circle(c, px, top + 6 + a * 5, 1, css(0xb0506a));
   });
 }

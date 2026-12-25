@@ -6,22 +6,27 @@ import { audio } from '../audio';
 import { SOUND_CONTROLS, effectsLabel, muteLabel, musicLabel, useSoundControl } from '../audio/controls';
 import { go, SCENE } from '../flow';
 import { input, touchSource } from '../input';
-import type { Button } from '../input/InputState';
 import { session, type SavedInfo } from '../session';
 import { EVENTS, FONT, ui, type HintId } from '../shared';
 import { RaceOverlay } from '../level/race/RaceOverlay';
-import { canvasTexture, circle, css, gradient, path, roundRect } from '../art/canvas';
+import { PortalPanel } from '../ui/PortalPanel';
+import { TouchControls, type Pad, type TouchButton } from '../ui/TouchControls';
 import { bevel, faceTexture } from '../ui/widgets';
+import { stickerTexture } from '../art/secretArt';
+import type { LevelScene } from './LevelScene';
 
 const INK = 0x1d2433;
 
 const HINTS: Record<HintId, { keys: string; touch: string }> = {
-  move: { keys: 'Arrow keys or A and D to move', touch: 'Hold the arrow buttons to move' },
-  jump: { keys: 'Space to jump. Hold for a higher jump', touch: 'Tap the jump button. Hold for higher' },
-  climb: { keys: 'Up and Down (or W and S) to climb', touch: 'Use the up and down buttons to climb' },
+  quicksand: { keys: 'Quicksand! Keep jumping to get out', touch: 'Quicksand! Keep jumping to get out' },
+  storm: { keys: 'A sandstorm is coming! Hide behind a rock.', touch: 'A sandstorm is coming! Hide behind a rock.' },
+  move: { keys: 'Arrow keys or A and D to move', touch: 'Use the pad to move' },
+  jump: { keys: 'Space to jump. Hold for a higher jump', touch: 'Tap the big button to jump. Hold for higher' },
+  climb: { keys: 'Up and Down (or W and S) to climb', touch: 'Push up or down on the pad to climb' },
   interact: { keys: 'Press E to use the lever', touch: 'Tap the hand button to use the lever' },
   stash: { keys: 'Press E to open the stash', touch: 'Tap the hand button to open the stash' },
   ice: { keys: 'Ice is slippery. Let go early to stop', touch: 'Ice is slippery. Let go early to stop' },
+  portal: { keys: 'Press E to use the time portal', touch: 'Tap the hand button to use the time portal' },
   crumble: { keys: 'That bridge cracks. Keep moving!', touch: 'That bridge cracks. Keep moving!' },
 };
 
@@ -40,15 +45,6 @@ const agoText = (ms: number): string => {
   return minutes === 1 ? '1 minute ago' : `${minutes} minutes ago`;
 };
 
-interface TouchButton {
-  name: Button;
-  view: Phaser.GameObjects.Container;
-  face: Phaser.GameObjects.Image;
-  x: number;
-  y: number;
-  r: number;
-}
-
 interface Message {
   box: Phaser.GameObjects.Container;
   msLeft: number;
@@ -60,52 +56,9 @@ const MENU_FACE = { plain: 0x3a4474, chosen: 0x2f9e55 } as const;
 const menuFace = (scene: Phaser.Scene, w: number, chosen: boolean): string =>
   faceTexture(scene, w, 68, 16, chosen ? MENU_FACE.chosen : MENU_FACE.plain, { gloss: true, line: chosen ? 0xffffff : 0xa9b0d6, lineWidth: chosen ? 4 : 2 });
 
-/** A round glassy button with its sign, for touch screens. */
-function touchTexture(scene: Phaser.Scene, name: Button, r: number): string {
-  const m = r + 6;
-  return canvasTexture(scene, `touch-${name}-${Math.round(r)}`, m * 2, m * 2, (c) => {
-    c.translate(m, m);
-    const s = r * 0.45;
-    circle(c, 0, 3, r + 2, css(0x0e1038, 0.22));
-    circle(c, 0, 0, r, gradient(c, 0, -r, 0, r, [[0, 0xffffff, 0.78], [0.55, 0xe4e0f8, CONFIG.touch.opacity], [1, 0xc4bdf0, CONFIG.touch.opacity]]));
-    c.strokeStyle = css(INK, 0.85);
-    c.lineWidth = 3;
-    c.beginPath();
-    c.arc(0, 0, r, 0, Math.PI * 2);
-    c.stroke();
-    const fill = css(INK, 0.9);
-    const shape = (points: [number, number][]): void => {
-      path(c, points);
-      c.fillStyle = fill;
-      c.fill();
-    };
-    c.fillStyle = fill;
-    if (name === 'left') shape([[-s, 0], [s * 0.7, -s], [s * 0.7, s]]);
-    else if (name === 'right') shape([[s, 0], [-s * 0.7, -s], [-s * 0.7, s]]);
-    else if (name === 'up') shape([[0, -s], [-s, s * 0.7], [s, s * 0.7]]);
-    else if (name === 'down') shape([[0, s], [-s, -s * 0.7], [s, -s * 0.7]]);
-    else if (name === 'jump') {
-      shape([[0, -s * 1.1], [-s, 0], [s, 0]]);
-      c.fillRect(-s * 0.35, 0, s * 0.7, s * 0.6);
-      c.fillRect(-s, s * 0.85, s * 2, s * 0.25);
-    } else if (name === 'action') {
-      // a simple hand
-      const block = (x: number, y: number, w: number, h: number, k: number): void => {
-        roundRect(c, x, y, w, h, k);
-        c.fill();
-      };
-      block(-s * 0.7, -s * 0.2, s * 1.4, s * 1.2, s * 0.4);
-      for (let i = 0; i < 4; i++) block(-s * 0.7 + i * s * 0.36, -s, s * 0.3, s, s * 0.14);
-    } else {
-      c.fillRect(-s * 0.7, -s * 0.8, s * 0.45, s * 1.6);
-      c.fillRect(s * 0.25, -s * 0.8, s * 0.45, s * 1.6);
-    }
-  });
-}
-
 export class HudScene extends Phaser.Scene {
-  buttons: TouchButton[] = [];
   isTouch = false;
+  private controls!: TouchControls;
 
   private score!: Phaser.GameObjects.Text;
   private lives!: Phaser.GameObjects.Text;
@@ -129,14 +82,66 @@ export class HudScene extends Phaser.Scene {
   private soundLabels: () => void = () => {};
   private menuStatus: Phaser.GameObjects.Text | null = null;
   private race!: RaceOverlay;
+  private portalPanel: PortalPanel | null = null;
 
   constructor() {
     super('Hud');
   }
 
+  // ----- Time travel portal -----
+
+  get portalOpen(): boolean {
+    return this.portalPanel !== null;
+  }
+
+  /** Shows the portal panel and holds the whole level still until it closes. */
+  openPortal(): void {
+    if (this.portalPanel || ui.paused || ui.outOfLives) return;
+    this.scene.pause(SCENE.level);
+    touchSource.clear();
+    input.clearEdges();
+    for (const message of [this.hint, this.toast, this.note, this.banner]) message?.box.setVisible(false);
+    this.portalPanel = new PortalPanel(this, () => this.closePortal(), () => this.portrait);
+  }
+
+  private closePortal(): void {
+    this.dropPortalPanel();
+    for (const message of [this.hint, this.toast, this.note, this.banner]) message?.box.setVisible(true);
+    input.clearEdges(); // the key that closed the panel does nothing else
+    if (!this.portrait) this.scene.resume(SCENE.level);
+  }
+
+  private dropPortalPanel(): void {
+    this.portalPanel?.destroy();
+    this.portalPanel = null;
+  }
+
+  /** What the portal panel shows, for the development test hooks. */
+  get portalView() {
+    return this.portalPanel?.snapshot() ?? null;
+  }
+
+  /** What can be pressed on screen, and where. */
+  get buttons(): TouchButton[] {
+    return this.controls?.buttons ?? [];
+  }
+
+  /** The four-way pad, for the development test hooks. */
+  get pad(): Pad | null {
+    return this.controls?.pad ?? null;
+  }
+
   /** The pause menu, for the development test hooks. */
   get menu(): { index: number; status: string } {
     return { index: this.menuIndex, status: this.menuStatus?.text ?? '' };
+  }
+
+  /** The pause menu's secrets line, for the development test hooks. */
+  get secretsLine(): { text: string; x: number; y: number; w: number; h: number } | null {
+    const line = this.overlay?.getByName('secrets-line') as Phaser.GameObjects.Text | null | undefined;
+    if (!line) return null;
+    const b = line.getBounds();
+    return { text: line.text, x: b.x, y: b.y, w: b.width, h: b.height };
   }
 
   /** Race HUD placement, for the development test hooks. */
@@ -165,6 +170,7 @@ export class HudScene extends Phaser.Scene {
     // The scene object is reused after leaving for a menu, so start from a clean slate.
     this.hint = this.toast = this.note = this.banner = null;
     this.overlay = null;
+    this.portalPanel = null;
     this.menuStatus = null;
     this.menuFaces = [];
     this.hintQueue = [];
@@ -190,7 +196,7 @@ export class HudScene extends Phaser.Scene {
     this.refresh();
     const stop = session.onChange(() => this.refresh());
 
-    this.buildButtons();
+    this.controls = new TouchControls(this);
     this.buildNotice();
     this.race = new RaceOverlay(this);
 
@@ -203,13 +209,13 @@ export class HudScene extends Phaser.Scene {
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (p: Phaser.Input.Pointer) => {
       if (ui.paused) return;
-      const b = this.buttonAt(p.x, p.y);
-      if (!b) return;
-      if (p.wasTouch) touchSource.press(b.name);
-      else if (b.name === 'pause' && !ui.outOfLives) this.setPaused(true);
+      if (p.wasTouch) return this.controls.down(p);
+      const pause = this.controls.button('pause');
+      const onPause = Phaser.Math.Distance.Between(p.x, p.y, pause.x, pause.y) <= pause.r + CONFIG.touch.gap / 2;
+      if (pause.visible && onPause && !ui.outOfLives) this.setPaused(true);
     });
     const onHidden = (): void => {
-      if (document.hidden && !ui.paused && !this.portrait) this.setPaused(true);
+      if (document.hidden && !ui.paused && !this.portrait && !this.portalPanel) this.setPaused(true);
     };
     const onKey = (e: KeyboardEvent): void => this.menuKey(e);
     const onResize = (): void => this.checkOrientation();
@@ -219,6 +225,7 @@ export class HudScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       stop();
+      this.dropPortalPanel();
       this.removeGameListeners();
       this.race.destroy();
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
@@ -242,6 +249,13 @@ export class HudScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
+    if (this.portalPanel) {
+      // The panel stands alone: Escape belongs to it, and messages wait.
+      input.pausePressed();
+      this.portalPanel.update();
+      this.updateButtons();
+      return;
+    }
     if (input.pausePressed() && !this.portrait && !ui.outOfLives && (ui.paused || this.canPause())) this.setPaused(!ui.paused);
     if (this.seenLevel !== ui.levelSerial) this.onLevelStart();
     this.updateButtons();
@@ -252,7 +266,7 @@ export class HudScene extends Phaser.Scene {
     const shown = [this.hint, this.toast, this.note, this.banner];
     for (const message of shown) if (message) message.msLeft -= delta;
     // The lever and stash hints go away as soon as there is nothing left to use.
-    if ((this.hint?.id === 'interact' || this.hint?.id === 'stash') && !ui.canInteract) this.hint.msLeft = 0;
+    if ((this.hint?.id === 'interact' || this.hint?.id === 'stash' || this.hint?.id === 'portal') && !ui.canInteract) this.hint.msLeft = 0;
     for (const message of shown) if (message) this.fadeOverPlayer(message.box);
     // A race result panel takes the middle of the screen.
     for (const message of [this.hint, this.toast]) message?.box.setVisible(!ui.race?.banner);
@@ -306,7 +320,7 @@ export class HudScene extends Phaser.Scene {
 
   private placeNote(): void {
     if (!this.note) return;
-    const pause = this.buttons.find((b) => b.name === 'pause')!;
+    const pause = this.controls.button('pause');
     const bounds = this.note.box.getBounds();
     const x = this.scale.width - 14 - bounds.width / 2;
     let y = pause.y + pause.r + 12 + bounds.height / 2;
@@ -556,7 +570,24 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(0.5);
     menu.add(this.menuStatus);
     this.makeSoundRow(menu);
+    this.makeSecretsLine(menu);
     return menu;
+  }
+
+  /** "Secrets 1 / 2" at the top of the pause menu, in worlds that have them. */
+  private makeSecretsLine(menu: Phaser.GameObjects.Container): void {
+    const level = (this.scene.get(SCENE.level) as LevelScene).level;
+    const secrets = level.kind === 'world' ? (level.secrets ?? []) : [];
+    if (secrets.length === 0) return;
+    const { width, height } = this.scale;
+    const found = secrets.filter((s) => session.state.stats.foundSecretIds.includes(s.id)).length;
+    const y = height / 2 - 204;
+    const label = this.add
+      .text(width / 2 + 18, y, `Secrets ${found} / ${secrets.length}`, { fontFamily: FONT, fontSize: '24px', fontStyle: 'bold', color: '#ffffff' })
+      .setOrigin(0.5)
+      .setName('secrets-line');
+    const star = this.add.image(label.x - label.width / 2 - 24, y, stickerTexture(this));
+    menu.add([star, label]);
   }
 
   private enableTouch(): void {
@@ -565,51 +596,16 @@ export class HudScene extends Phaser.Scene {
     this.layout();
   }
 
-  private buildButtons(): void {
-    const names: Button[] = ['left', 'right', 'jump', 'up', 'down', 'action', 'pause'];
-    this.buttons = names.map((name) => {
-      const face = this.add.image(0, 0, '__DEFAULT');
-      const view = this.add.container(0, 0, [face]).setVisible(false).setDepth(10);
-      return { name, view, face, x: 0, y: 0, r: 0 };
-    });
-  }
-
-  private drawButton(b: TouchButton): void {
-    b.face.setTexture(touchTexture(this, b.name, b.r));
-  }
-
   /** Place everything that depends on the screen size. */
   private layout(): void {
     const { width, height } = this.scale;
-    const T = CONFIG.touch;
-    // Grow the buttons if the screen scales them below a comfortable size.
+    // The controls grow if the screen scales them below a comfortable size.
     const shown = this.scale.displayScale.x > 0 ? 1 / this.scale.displayScale.x : 1;
-    const size = Math.max(T.buttonSize, Math.ceil(T.minCssPx / shown));
-    const r = size / 2;
-    const step = size + T.gap;
-    const bottom = height - T.margin - r;
-    const right = width - T.margin - r;
-    const spots: Record<Button, [number, number]> = {
-      left: [T.margin + r, bottom],
-      right: [T.margin + r + step, bottom],
-      jump: [right, bottom],
-      up: [right - step, bottom],
-      down: [right - step * 2, bottom],
-      action: [right - step, bottom],
-      pause: [right, T.margin + r],
-    };
-    // Mouse players get a small pause button.
-    const small = CONFIG.hud.desktopPauseSize / 2;
-    if (!this.isTouch) spots.pause = [width - 14 - small, 14 + small];
-    for (const b of this.buttons) {
-      [b.x, b.y] = spots[b.name];
-      b.r = !this.isTouch && b.name === 'pause' ? small : r;
-      b.view.setPosition(b.x, b.y);
-      this.drawButton(b);
-    }
+    this.controls.layout(width, height, shown, this.isTouch);
     for (const message of [this.hint, this.toast, this.banner]) message?.box.setX(width / 2);
     this.placeNote();
     this.race.layout();
+    this.portalPanel?.redraw();
     if (this.overlay) {
       this.overlay.destroy();
       this.overlay = ui.paused ? this.makePauseMenu() : null;
@@ -617,37 +613,13 @@ export class HudScene extends Phaser.Scene {
     this.checkOrientation();
   }
 
-  private buttonAt(x: number, y: number): TouchButton | undefined {
-    const slack = CONFIG.touch.gap / 2;
-    return this.buttons.find((b) => b.view.visible && Phaser.Math.Distance.Between(x, y, b.x, b.y) <= b.r + slack);
-  }
-
   private updateButtons(): void {
-    for (const b of this.buttons) {
-      const held = b.name === 'pause' ? !this.canPause() : ui.frozen;
-      let visible = (this.isTouch || b.name === 'pause') && !ui.paused && !ui.outOfLives && !held;
-      if (b.name === 'up' || b.name === 'down') visible &&= ui.nearLadder;
-      if (b.name === 'action') visible &&= ui.canInteract;
-      b.view.setVisible(visible);
-    }
-    const action = this.buttons.find((b) => b.name === 'action')!;
-    const up = this.buttons.find((b) => b.name === 'up')!;
-    const down = this.buttons.find((b) => b.name === 'down')!;
-    action.x = up.view.visible ? down.x - (up.x - down.x) : up.x;
-    action.view.x = action.x;
-
-    // Poll every finger, so sliding from one button to another switches cleanly.
-    const held = new Set<Button>();
-    for (const p of this.input.manager.pointers) {
-      if (!p.isDown || !p.wasTouch) continue;
-      const b = this.buttonAt(p.x, p.y);
-      if (b) held.add(b.name);
-    }
-    for (const b of this.buttons) {
-      if (held.has(b.name)) touchSource.press(b.name);
-      else touchSource.release(b.name);
-      b.view.setScale(held.has(b.name) ? 0.92 : 1);
-    }
+    this.controls.update({
+      touch: this.isTouch,
+      open: !ui.paused && !ui.outOfLives && !this.portalPanel,
+      held: ui.frozen,
+      canPause: this.canPause(),
+    });
   }
 
   private buildNotice(): void {
@@ -673,7 +645,7 @@ export class HudScene extends Phaser.Scene {
     if (portrait) {
       touchSource.clear();
       this.scene.pause(SCENE.level);
-    } else if (!ui.paused) {
+    } else if (!ui.paused && !this.portalPanel) {
       this.scene.resume(SCENE.level);
       input.clearEdges();
     }

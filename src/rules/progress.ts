@@ -8,5 +8,7 @@ export function freshProgress(): WorldProgress {
     raceActive: false,
     safeGround: null,
     portal: { spot: null, used: false, swap: null },
+    finishedSecretIds: [],
+    secretCoins: {},
   };
 }

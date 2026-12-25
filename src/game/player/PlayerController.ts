@@ -11,6 +11,9 @@ import type { InputState } from '../input/InputState';
 export interface Surface {
   accelMultiplier: number;
   decelMultiplier: number;
+  speedMultiplier?: number; // top speed (quicksand)
+  jumpMultiplier?: number; // jump speed (quicksand); a weak jump cannot be cut short
+  drift?: number; // sideways push in pixels per second (sandstorms)
 }
 
 export const NORMAL_SURFACE: Surface = { accelMultiplier: 1, decelMultiplier: 1 };
@@ -125,9 +128,10 @@ export class PlayerController {
     } else {
       rate = speeding || moveX !== 0 ? P.airAccel : P.airDecel;
     }
-    body.velocity.x = approach(body.velocity.x, moveX * P.runSpeed, rate * dt);
+    const target = moveX * P.runSpeed * (surface.speedMultiplier ?? 1) + (surface.drift ?? 0);
+    body.velocity.x = approach(body.velocity.x, target, rate * dt);
 
-    if (this.bufferMs > 0 && this.coyoteMs > 0) this.jump(result);
+    if (this.bufferMs > 0 && this.coyoteMs > 0) this.jump(result, surface.jumpMultiplier);
 
     // Letting go early shortens the jump.
     if (this.jumping && body.velocity.y < 0 && !input.jumpHeld) {
@@ -170,9 +174,9 @@ export class PlayerController {
     this.coyoteMs = CONFIG.player.coyoteMs;
   }
 
-  private jump(result: StepResult): void {
-    this.body.velocity.y = -CONFIG.player.jumpSpeed;
-    this.jumping = true;
+  private jump(result: StepResult, strength = 1): void {
+    this.body.velocity.y = -CONFIG.player.jumpSpeed * strength;
+    this.jumping = strength >= 1; // a tap must still get out of quicksand
     this.coyoteMs = 0;
     this.bufferMs = 0;
     this.onGround = false;

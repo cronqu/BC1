@@ -78,6 +78,30 @@ export interface SwingData {
   surface?: SurfaceKind;
 }
 
+/** Soft sand the player slowly sinks into. It needs a gap in the ground underneath it. */
+export interface QuicksandData {
+  id: string;
+  x: number; // left
+  y: number; // the surface, level with the ground around it
+  w: number;
+  depth: number; // sinking this far costs a life
+}
+
+/** A stretch where a sandstorm blows on a cycle: rest, warning, then the push. */
+export interface StormData {
+  id: string;
+  x: number; // left
+  w: number;
+  y?: number; // top, default the top of the level
+  h?: number; // default the full height; the flags stand at y + h
+  direction: 1 | -1; // 1 blows to the right
+  idleMs?: number;
+  warnMs?: number;
+  activeMs?: number;
+  offsetMs?: number; // extra rest before the first warning, so neighbours differ
+  strength?: number; // multiplier on the standard push
+}
+
 /** A trap on a cycle: rest, visible warning, then on. */
 export interface TrapData {
   id: string;
@@ -90,7 +114,14 @@ export interface TrapData {
   offsetMs?: number; // shifts the cycle so neighbours differ
 }
 
-export type DecorKind = 'pine' | 'tree' | 'birch' | 'bush' | 'snowPile' | 'sign' | 'lampPost' | 'snowman' | 'grove' | 'tower';
+export type DecorKind =
+  | 'pine' | 'tree' | 'birch' | 'bush' | 'snowPile' | 'sign' | 'lampPost' | 'snowman' | 'grove' | 'tower'
+  // Desert.
+  | 'palm' | 'cactus' | 'rock' | 'pot' | 'tent' | 'scrub' | 'rug'
+  // Countryside.
+  | 'appleTree' | 'oak' | 'hedge' | 'haystack' | 'fence' | 'scarecrow' | 'flowerBed' | 'windmill' | 'washingLine'
+  // Both, dressed to match the theme.
+  | 'marketStall' | 'well' | 'cottage';
 
 export interface DecorData {
   kind: DecorKind;
@@ -154,6 +185,37 @@ export interface RaceData {
   racers: RacerData[];
 }
 
+/** A hidden mini game (see game/level/secrets). Ids are unique across all levels. */
+export interface SecretBase {
+  id: string;
+  name: string; // short, shown when it is found
+  x: number; // the trigger: its centre
+  y: number; // the trigger: the floor the player stands on
+  skin?: string; // art dressing, default "plain" (see art/secretArt.ts)
+}
+
+/** Bells light up in an order; the player jumps into them in the same order. */
+export interface ChimeSecret extends SecretBase {
+  kind: 'chime';
+  chimes: { x: number; y: number }[]; // 3 or 4, the middle of each bell
+  coins?: number; // payout, default and at most CONFIG.secrets.maxCoinsPerSecret
+}
+
+/** Coins fall one after another over a stretch of ground. */
+export interface CatchSecret extends SecretBase {
+  kind: 'catch';
+  area: { x: number; w: number; floorY: number };
+  coins?: number; // as above
+}
+
+/** A star pad makes a trail of coins appear for a few seconds. */
+export interface TrailSecret extends SecretBase {
+  kind: 'trail';
+  path: { x: number; y: number }[]; // one coin each, at most the cap
+}
+
+export type SecretData = ChimeSecret | CatchSecret | TrailSecret;
+
 export interface LevelData {
   name: string;
   kind: LevelKind;
@@ -172,6 +234,8 @@ export interface LevelData {
   movers?: MoverData[];
   swings?: SwingData[];
   traps?: TrapData[];
+  quicksand?: QuicksandData[];
+  storms?: StormData[];
   decor?: DecorData[];
   houses?: HouseData[];
   stash?: { x: number; y: number }; // the chest; y is the floor it stands on
@@ -182,5 +246,6 @@ export interface LevelData {
   flag?: { x: number; y: number };
   hints: HintZone[];
   race?: RaceData; // race levels only
+  secrets?: SecretData[]; // two in every world level
   peek?: PeekPoint[]; // fly-over stops in order; without any, they are worked out from the level
 }

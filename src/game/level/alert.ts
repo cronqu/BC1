@@ -1,17 +1,16 @@
 /** "The thief has spotted you": a short banner before the race. */
 import type Phaser from 'phaser';
 import { NAMES } from '../../names';
-import { CHARACTER_KEYS, ensureCharacterTextures } from '../art/characters';
+import { CHARACTER_KEYS, largeCharacter } from '../art/characters';
 import { STYLE } from '../art/style';
 import { FONT } from '../shared';
 import { bevel } from '../ui/widgets';
 
 export function showThiefAlert(scene: Phaser.Scene): void {
-  ensureCharacterTextures(scene);
   const { width, height } = scene.scale;
   const w = Math.min(width - 40, 640);
   const panel = bevel(scene, -w / 2, -80, w, 180, 24, STYLE.uiPanel, { line: STYLE.ink, lineWidth: 4 });
-  const thief = scene.add.image(0, -26, CHARACTER_KEYS.thief).setScale(1.6);
+  const thief = scene.add.image(0, -26, largeCharacter(scene, CHARACTER_KEYS.thief, 1.6));
   const mark = scene.add
     .text(58, -44, '!', {
       fontFamily: FONT,

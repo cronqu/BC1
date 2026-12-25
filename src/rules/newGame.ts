@@ -36,6 +36,6 @@ export function createNewGame(opts: { rng?: Rng; easyMode?: boolean } = {}): Gam
     slidePicked: null,
     progress: freshProgress(),
     mansion: createMansion(rng),
-    stats: { playTimeMs: 0, coinsCollected: 0, livesLost: 0 },
+    stats: { playTimeMs: 0, coinsCollected: 0, livesLost: 0, foundSecretIds: [] },
   };
 }

@@ -2,8 +2,9 @@
  * The only place the game touches the rules modules.
  * Holds the current GameState, saves it, and tells listeners when it changes.
  */
+import { CONFIG } from '../config';
 import * as R from '../rules';
-import type { GameState, HeroLook, LoadResult, Point, SlotSummary } from '../rules';
+import type { GameState, HeroLook, LoadResult, Point, SlotSummary, WorldId } from '../rules';
 
 /** "event" saves show a "Progress saved" note. "auto" saves stay silent. */
 export type SaveKind = 'manual' | 'event' | 'auto';
@@ -153,6 +154,48 @@ class Session {
   takeStash(): void {
     if (this.current.progress.stashTaken) return;
     this.set(R.takeStash(this.current));
+    this.save('event');
+  }
+
+  // ----- Time travel portal -----
+
+  /** Swaps the chosen world with the one due next, for points. Nothing changes when refused. */
+  usePortal(chosen: WorldId): ReturnType<typeof R.usePortal> {
+    const result = R.usePortal(this.current, chosen);
+    if (result.ok) {
+      this.set(result.state);
+      this.save('event');
+    }
+    return result;
+  }
+
+  /** Development shortcut: hides the portal at a chosen spot. */
+  forcePortalSpot(spot: number): void {
+    const { progress } = this.current;
+    if (!Number.isInteger(spot) || spot < 0 || spot >= CONFIG.worlds.portalSpotsPerWorld) return;
+    this.set({ ...this.current, progress: { ...progress, portal: { ...progress.portal, spot } } });
+  }
+
+  // ----- Secrets -----
+
+  secretPaid(id: string): number {
+    return R.secretPaid(this.current, id);
+  }
+
+  isSecretFinished(id: string): boolean {
+    return R.isSecretFinished(this.current, id);
+  }
+
+  /** Pays bonus coins for a secret, never past its limit. Returns how many were paid. */
+  paySecret(id: string, coins: number, max: number): number {
+    const before = R.secretPaid(this.current, id);
+    this.set(R.paySecret(this.current, id, coins, max));
+    return R.secretPaid(this.current, id) - before;
+  }
+
+  finishSecret(id: string): void {
+    if (this.isSecretFinished(id)) return;
+    this.set(R.finishSecret(this.current, id));
     this.save('event');
   }
 

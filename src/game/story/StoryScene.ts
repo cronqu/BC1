@@ -82,12 +82,12 @@ export class StoryScene extends MenuScene {
     const coinKey = largeCoin(this, 1.4);
     for (const actor of this.story.actors) {
       if (actor.kind === 'hero') {
-        this.views.set(actor.id, { kind: 'hero', hero: drawHeroPreview(this, session.state.hero, 0, 0, 2) });
+        this.views.set(actor.id, { kind: 'hero', hero: drawHeroPreview(this, session.state.hero, 0, 0, 2, this.story.theme) });
         continue;
       }
       const object =
         actor.kind === 'thief'
-          ? this.add.image(0, 0, largeCharacter(this, CHARACTER_KEYS.thief, 1.9)).setOrigin(0.5, 1)
+          ? this.add.image(0, 0, largeCharacter(this, CHARACTER_KEYS.thief, 1.9, this.story.theme)).setOrigin(0.5, 1)
           : actor.kind === 'coin' ? this.add.image(0, 0, coinKey)
           : actor.kind === 'prints' ? prints(this)
           : house(this);

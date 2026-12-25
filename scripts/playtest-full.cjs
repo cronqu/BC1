@@ -374,19 +374,76 @@ async function mainRun(browser) {
   check('the world index moves to 1', final.worldIndex === 1);
   await page.keyboard.press('Enter');
   check('winning the thief race plays the world end story', await story('world:ice:end', 3000));
+  // The end story plays itself out, then the Desert's start story and fly-over, both watched.
+  check('then the Desert start story plays', await story('world:desert:start', 16000));
+  const peeking = () => page.evaluate(() => window.__coinChase.getState()?.peeking === true).catch(() => false);
+  check('then the Desert fly-over', await until(peeking, 24000));
+  await page.waitForTimeout(1000);
+  await shot('19-desert-flyover');
+  await page.keyboard.press('Enter');
+  check('a real key skips the fly-over and the Desert starts', await level('world:desert', 2000));
+  await page.waitForTimeout(600);
+  await shot('19-desert-arrival');
+  const desert = (await session()).state;
+  check(
+    'the Desert is at position 1, with the score less 100 carried over',
+    desert.worldIndex === 1 && desert.worldOrder[1] === 'desert' && desert.score === expected && desert.scoreAtWorldEntry === expected,
+    `index ${desert.worldIndex}, score ${desert.score}/${expected}`,
+  );
+  const slot = JSON.parse((await t.stored(0)) || 'null')?.state;
+  check(
+    'the save slot holds that',
+    slot?.worldIndex === 1 && slot.score === expected && slot.progress.entered && !slot.progress.raceActive,
+    `index ${slot?.worldIndex}, score ${slot?.score}`,
+  );
+  const from = (await state()).x;
+  await d.walk(from + 600, { jumps: [490] }); // one hop over the block in the camp
+  await d.releaseAll();
+  const walked = await state();
+  await shot('19-desert-600');
+  check('the hero can walk the first 600 px of the Desert with real keys', walked.levelId === 'world:desert' && walked.x >= from + 570, `x ${from.toFixed(0)} to ${walked.x.toFixed(0)}`);
+  const { stats } = (await session()).state;
+  check(
+    'the stats are sensible',
+    stats.playTimeMs > 30_000 && stats.playTimeMs < Date.now() - began && stats.coinsCollected > 20 && stats.livesLost === 8 - walked.lives,
+    `time ${(stats.playTimeMs / 1000).toFixed(0)} s, coins ${stats.coinsCollected}, lives lost ${stats.livesLost}`,
+  );
+  note(`whole run: ${seconds(began)}`);
+  await t.context.close();
+  await comingSoon(browser);
+}
+
+/**
+ * The "coming soon" screen follows the last world that is built. A real run does not get that far here,
+ * so a shortcut starts the Normal world's thief race, which is then won at the flag.
+ */
+async function comingSoon(browser) {
+  const t = await start(browser, 'desktop');
+  const { page, scene, press, shot, session, raceState, until, level, story } = t;
+  await page.goto(`${BASE}/?level=race:normal`);
+  await level('race:normal');
+  await page.evaluate(() => window.__coinChase.race.skipCountdown());
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.__coinChase.teleport(1200, 1730 - 8 * 170));
+  await page.waitForTimeout(300);
+  await page.keyboard.down('ArrowRight');
+  await until(async () => (await raceState())?.phase === 'over');
+  await page.keyboard.up('ArrowRight');
+  await page.waitForTimeout(1500);
+  await page.keyboard.press('Enter');
+  await story('world:normal:end', 5000);
   await until(async () => (await t.info())?.scene === 'ComingSoon', 16000);
   const soon = await scene('ComingSoon');
   await shot('19-coming-soon');
   const { stats } = (await session()).state;
   check(
-    'the stats are sensible',
-    stats.playTimeMs > 30_000 && stats.playTimeMs < Date.now() - began && stats.coinsCollected > 20 && stats.livesLost === 8 - final.lives,
-    `time ${(stats.playTimeMs / 1000).toFixed(0)} s, coins ${stats.coinsCollected}, lives lost ${stats.livesLost}`,
+    'the "coming soon" scene shows the stats',
+    ['Time played', 'Coins collected', 'Lives lost'].every((w) => soon.words.includes(w)) &&
+      soon.words.includes(`${stats.coinsCollected}`) && soon.words.includes(`${stats.livesLost}`),
+    soon.words.join(' | '),
   );
-  check('the "coming soon" scene shows the stats', ['Time played', 'Coins collected', 'Lives lost'].every((w) => soon.words.includes(w)));
   await press('title');
   check('"Back to title" works', !!(await scene('Title')));
-  note(`whole run: ${seconds(began)}`);
   await t.context.close();
 }
 
@@ -748,7 +805,7 @@ async function phone(browser) {
   }
   if (ONLY.includes('phone')) {
     const seen = [...(hintsSeen['phone opening race'] ?? [])].join(' ');
-    check('phone: move, jump and climb hints appear in the opening race, naming buttons', /arrow buttons/.test(seen) && /jump button/.test(seen) && /up and down buttons/.test(seen));
+    check('phone: move, jump and climb hints appear in the opening race, naming the touch controls', /Use the pad to move/.test(seen) && /Tap the big button to jump/.test(seen) && /up or down on the pad/.test(seen));
   }
   check('no messages overlap each other or hide the player', overlaps.size === 0, [...overlaps].join(' | '));
   check('every menu button is at least 48 CSS px on the phone', menus.small.size === 0, [...menus.small].join(', '));

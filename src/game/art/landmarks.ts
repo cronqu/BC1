@@ -4,36 +4,16 @@
  * They stand behind the play layer, so they keep to the darker, quieter half of the palette.
  */
 import type Phaser from 'phaser';
-import { cottage, falls } from './backdrop';
 import {
   canvasTexture, css, fir, foliage, glow, gradient, grain, lampString, limb, litWindow, path, random, rock, roundRect, strand,
   tintDown, type C,
 } from './canvas';
-import { mix, PALETTES, type Palette, type ThemeId } from './style';
+import { COUNTRY_AIR, COUNTRY_LANDMARKS, MILL_TURNING, paintSails } from './countryScenery';
+import { DESERT_AIR, DESERT_LANDMARKS } from './desertScenery';
+import { archDoor, awning, bunting, cottage, DEEP, falls, lantern, type Draw, type Landmark } from './sceneryKit';
+import { PALETTES, mix, type ThemeId } from './style';
 
-const DEEP = 0x0e1038;
-const WHITE = 0xffffff;
-
-type Draw = (c: C, p: Palette, w: number, h: number) => void;
-interface Landmark {
-  w: number;
-  h: number;
-  draw: Draw;
-}
-
-/** A lantern on a short hook. */
-function lantern(c: C, x: number, y: number, warm: number, size = 5): void {
-  glow(c, x, y, size * 6, 0xff8a42, 0.5);
-  c.fillStyle = css(0x2a2140);
-  c.fillRect(x - 0.7, y - size * 2.2, 1.4, size * 1.4);
-  path(c, [[x - size * 1.1, y - size * 0.8], [x, y - size * 1.7], [x + size * 1.1, y - size * 0.8]]);
-  c.fill();
-  roundRect(c, x - size * 0.8, y - size * 0.8, size * 1.6, size * 2, size * 0.5);
-  c.fillStyle = gradient(c, 0, y - size, 0, y + size * 1.2, [[0, 0xffe9c4], [1, warm]]);
-  c.fill();
-  c.fillStyle = css(0x2a2140);
-  c.fillRect(x - size * 0.8, y + size, size * 1.6, size * 0.4);
-}
+export { awning, bunting } from './sceneryKit';
 
 /** Snow lying on a ledge, lit from the right. */
 function snowLedge(c: C, x0: number, x1: number, y: number, seed: number, thick = 7): void {
@@ -133,14 +113,14 @@ const frostTree: Draw = (c, p, w, h) => {
   lampString(c, cx + 14, h * 0.55, w * 0.88, h * 0.44, 26, p.warm, dark);
   lantern(c, w * 0.8, h * 0.6, p.warm, 6);
   lantern(c, w * 0.22, h * 0.63, p.warm, 5);
-  // The hollow: a round door with a step.
-  litWindow(c, cx - 17, h - 72, 34, 42, p.warm, 0x3a2748, true, 1.2);
-  litWindow(c, cx - 14, h - 156, 17, 17, p.warm, 0x3a2748, true, 1.4);
+  // The hollow: a tall arched door with a step.
+  archDoor(c, cx, h - 28, 34, 66, p.warm, 0x3a2748);
+  archDoor(c, cx - 5, h - 134, 16, 30, p.warm, 0x3a2748, true);
   snowLedge(c, cx - 26, cx + 28, h - 28, 3, 5);
   snowLedge(c, 14, w - 14, h - 10, 12, 9);
 };
 
-/** A stack of snowy rock with little cabins on its ledges and a round glowing door at the foot. */
+/** A stack of snowy rock with little cabins on its ledges and a tall arched door at the foot. */
 const cabinRock: Draw = (c, p, w, h) => {
   const dark = 0x1c2a63;
   const light = 0x5a78b8;
@@ -172,8 +152,8 @@ const cabinRock: Draw = (c, p, w, h) => {
   lampString(c, w * 0.6, h * 0.36, w * 0.97, h * 0.42, 14, p.warm, dark);
   lampString(c, w * 0.12, h * 0.6, w * 0.6, h * 0.62, 18, p.warm, dark);
   glow(c, w * 0.36, h - 42, 100, p.warm, 0.4);
-  litWindow(c, w * 0.36 - 22, h - 66, 44, 52, p.warm, 0x3a2748, true, 1);
-  litWindow(c, w * 0.77, h * 0.72, 15, 18, p.warm, 0x3a2748, true, 1.3);
+  archDoor(c, w * 0.36, h - 13, 44, 82, p.warm, 0x3a2748);
+  archDoor(c, w * 0.79, h * 0.77, 17, 36, p.warm, 0x3a2748, true);
   lantern(c, w * 0.36 + 38, h - 58, p.warm, 5);
   snowLedge(c, 10, w * 0.94, h - 11, 21, 10);
 };
@@ -194,44 +174,11 @@ const iceArch: Draw = (c, p, w, h) => {
   fir(c, w * 0.33, h * 0.15, 48, 0x1a3f66, 0x3f86a4, 8, 0xa8c8ee);
   fir(c, w * 0.62, h * 0.12, 38, 0x1a3f66, 0x3f86a4, 11, 0xa8c8ee);
   lampString(c, w * 0.28, h * 0.62, w * 0.74, h * 0.6, 22, p.warm, dark, 24, 3.6);
-  litWindow(c, w * 0.12, h - 52, 24, 34, p.warm, 0x3a2748, true, 1.3);
-  litWindow(c, w * 0.84, h * 0.6, 12, 14, p.warm, 0x3a2748, true, 1.4);
+  archDoor(c, w * 0.15, h - 14, 26, 58, p.warm, 0x3a2748);
+  archDoor(c, w * 0.86, h * 0.67, 13, 28, p.warm, 0x3a2748, true);
   snowLedge(c, w * 0.03, w * 0.3, h - 10, 17, 9);
   snowLedge(c, w * 0.72, w * 0.98, h - 10, 19, 9);
 };
-
-/** A striped shop awning. */
-export function awning(c: C, x: number, y: number, w: number, drop: number, a: number, b: number): void {
-  const n = Math.max(3, Math.round(w / 9));
-  const s = w / n;
-  for (let i = 0; i < n; i++) {
-    c.beginPath();
-    c.moveTo(x + i * s + 3, y);
-    c.lineTo(x + (i + 1) * s + (i === n - 1 ? -3 : 3) * 0, y);
-    c.lineTo(x + (i + 1) * s, y + drop);
-    c.arc(x + (i + 0.5) * s, y + drop, s / 2, 0, Math.PI);
-    c.closePath();
-    c.fillStyle = gradient(c, 0, y, 0, y + drop + s, [[0, mix(i % 2 ? a : b, WHITE, 0.14)], [1, mix(i % 2 ? a : b, DEEP, 0.25)]]);
-    c.fill();
-  }
-}
-
-/** Small flags on a sagging line. */
-export function bunting(c: C, x0: number, y0: number, x1: number, y1: number, sag: number, colours: readonly number[], size = 9): void {
-  const at = (t: number): [number, number] => [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + sag * 4 * t * (1 - t)];
-  c.strokeStyle = css(0x3a2850, 0.8);
-  c.lineWidth = 1.3;
-  c.beginPath();
-  for (let i = 0; i <= 20; i++) c.lineTo(...at(i / 20));
-  c.stroke();
-  const n = Math.round(Math.hypot(x1 - x0, y1 - y0) / (size * 1.7));
-  for (let i = 0; i < n; i++) {
-    const [x, y] = at((i + 0.5) / n);
-    path(c, [[x - size * 0.5, y], [x + size * 0.5, y], [x, y + size * 1.15]]);
-    c.fillStyle = gradient(c, x - size / 2, 0, x + size / 2, 0, [[0, colours[i % colours.length]], [1, mix(colours[i % colours.length], WHITE, 0.22)]]);
-    c.fill();
-  }
-}
 
 const FLAGS = [0x2fa39a, 0xd8557c, 0x8a5fc0, 0xe58a72] as const;
 
@@ -543,6 +490,8 @@ const LANDMARKS = {
   isle: { w: 250, h: 270, draw: isle },
   cliff: { w: 330, h: 380, draw: cliff },
   mossArch: { w: 380, h: 280, draw: mossArch },
+  ...DESERT_LANDMARKS,
+  ...COUNTRY_LANDMARKS,
 } satisfies Record<string, Landmark>;
 
 export type LandmarkId = keyof typeof LANDMARKS;
@@ -552,19 +501,38 @@ export const STANDING: Record<ThemeId, readonly LandmarkId[]> = {
   ice: ['cabinRock', 'crystals', 'frostTree', 'iceArch'],
   town: ['clockTower', 'rooftops', 'domeHall'],
   meadow: ['treeHouse', 'cliff', 'mossArch'],
+  desert: ['mesaTown', 'cactusHouse', 'sandArch', 'oasisHall', 'caravan'],
+  countryside: ['windmill', 'redVillage', 'greatOak', 'barn', 'stoneBridge'],
 };
-export const FLOATING: Record<ThemeId, readonly LandmarkId[]> = { ice: [], town: ['balloon'], meadow: ['isle'] };
+export const FLOATING: Record<ThemeId, readonly LandmarkId[]> = { ice: [], town: ['balloon'], meadow: ['isle'], desert: [], countryside: ['kite'] };
 
 /** One landmark as a texture. Its foot sinks into a glowing mist, which keeps the play layer clear in front of it. */
-export function landmarkTexture(scene: Phaser.Scene, theme: ThemeId, id: LandmarkId): string {
-  const { w, h, draw } = LANDMARKS[id];
+export function landmarkTexture(scene: Phaser.Scene, theme: ThemeId, id: LandmarkId, turning = false): string {
+  const { w, h } = LANDMARKS[id];
+  const draw = turning ? MILL_TURNING.draw : LANDMARKS[id].draw;
   const p = PALETTES[theme];
-  return canvasTexture(scene, `landmark-${id}`, w, h, (c) => {
+  return canvasTexture(scene, `landmark-${id}${turning ? '-turning' : ''}`, w, h, (c) => {
     draw(c, p, w, h);
     c.setTransform(1, 0, 0, 1, 0, 0);
     grain(c, w, h, 0.09);
+    if (theme === 'desert' || theme === 'countryside') {
+      // The foot sinks into the light of the day, so coins and characters stand clear in front.
+      const own = theme === 'desert' ? DESERT_AIR : COUNTRY_AIR;
+      tintDown(c, w, h, FLOATING[theme].includes(id) ? [[0, own, 0.12], [1, own, 0.2]] : [[0, own, 0.12], [0.45, own, 0.2], [1, own, 0.5]]);
+      return;
+    }
     const air = theme === 'ice' ? 0x2f78a0 : theme === 'town' ? 0x9a4a86 : 0x3f9a78;
-tintDown(c, w, h, FLOATING[theme].includes(id) ? [[0, air, 0.16], [1, air, 0.3]] : [[0, air, theme === 'meadow' ? 0.2 : 0.08], [0.45, air, theme === 'meadow' ? 0.26 : 0.16], [1, air, 0.5]]);
+    tintDown(c, w, h, FLOATING[theme].includes(id) ? [[0, air, 0.16], [1, air, 0.3]] : [[0, air, theme === 'meadow' ? 0.2 : 0.08], [0.45, air, theme === 'meadow' ? 0.26 : 0.16], [1, air, 0.5]]);
   });
 }
 
+
+/** The sails of the windmill landmark as their own picture, and where their hub stands in it. */
+export function millSails(scene: Phaser.Scene): { key: string; hubX: number; hubY: number } {
+  const { sails, hub } = MILL_TURNING;
+  const key = canvasTexture(scene, 'landmark-windmill-sails', sails, sails, (c) => {
+    paintSails(c, sails);
+    tintDown(c, sails, sails, [[0, COUNTRY_AIR, 0.14], [1, COUNTRY_AIR, 0.2]]);
+  });
+  return { key, hubX: hub.x * LANDMARKS.windmill.w, hubY: hub.y * LANDMARKS.windmill.h };
+}

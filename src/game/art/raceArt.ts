@@ -6,6 +6,8 @@
 import type Phaser from 'phaser';
 import type { LevelData } from '../../levels/types';
 import { canvasTexture, css, ellipse, foliage, glow, gradient, grain, lampString, path, random, roundRect, strand, type C } from './canvas';
+import { CLOTHS } from './countryScenery';
+import { pointed, pot, rug, RUGS } from './desertScenery';
 import { awning, bunting } from './landmarks';
 import type { G } from './paint';
 import { edge, lighten, mix, PALETTES, STYLE, type ThemeId } from './style';
@@ -35,6 +37,16 @@ const LOOKS: Record<ThemeId, Look> = {
     wall: 0x2c4688, brick: 0x233a78, trim: 0x6488c8, trimShade: 0x1f2f6a, frame: 0x18265a, glass: 0x2f5aa4,
     lit: 0xffc078, roof: 0x2a3a78, snow: true,
   },
+  // A sandstone tower in the evening light, with cloth, tiles and hanging lanterns.
+  desert: {
+    wall: 0x9c5466, brick: 0x84446a, trim: 0xe09a78, trimShade: 0x6a3460, frame: 0x3a2050, glass: 0x35527e,
+    lit: 0xffb868, roof: 0x1f7f86, snow: false,
+  },
+  // A tall timbered bell tower: blue-green plaster, oak beams and red tiles.
+  countryside: {
+    wall: 0x6f9fa6, brick: 0x5f8f9c, trim: 0xb07a54, trimShade: 0x5a3a3c, frame: 0x4a3038, glass: 0x3f7fae,
+    lit: 0xffcf88, roof: 0xb84a40, snow: false,
+  },
 };
 
 const TILE = 128;
@@ -42,12 +54,16 @@ const WINDOW = { w: 56, h: 74 };
 const WINDOW_SPACING = 200;
 const WINDOW_GLOW = 30;
 const DEEP = 0x0e1038;
+const WHITE = 0xffffff;
+const SHADOW = 0x1c3a6a;
 const DEPTH = -9; // behind decor and tracks, in front of the far scenery
 
 function wallTexture(scene: Phaser.Scene, theme: ThemeId): string {
   const look = LOOKS[theme];
   const size = TILE * 4;
   return canvasTexture(scene, `facade-${theme}`, size, size, (c) => {
+    if (theme === 'desert') return paintSandstone(c, look, size);
+    if (theme === 'countryside') return paintTimberWall(c, look, size);
     const rand = random(theme.length * 13);
     c.fillStyle = css(mix(look.brick, DEEP, 0.28));
     c.fillRect(0, 0, size, size);
@@ -72,14 +88,90 @@ function wallTexture(scene: Phaser.Scene, theme: ThemeId): string {
   });
 }
 
+/** Big sandstone blocks in uneven courses, with a band of glazed tiles. The picture repeats both ways. */
+function paintSandstone(c: C, look: Look, size: number): void {
+  const rand = random(77);
+  c.fillStyle = css(mix(look.brick, DEEP, 0.4));
+  c.fillRect(0, 0, size, size);
+  const tints = [look.wall, look.wall, look.brick, mix(look.wall, 0xc07060, 0.4), mix(look.wall, look.trim, 0.2), mix(look.brick, 0x5a3a7a, 0.35)];
+  const heights = [30, 22, 34, 26, 30, 24, 32, 28, 30]; // 256 in all, twice over
+  let y = 0;
+  for (let row = 0; row < heights.length * 2; row++) {
+    const high = heights[row % heights.length];
+    // Widths come in a fixed sum, so each course meets itself at the edges.
+    const cuts = [0];
+    while (cuts[cuts.length - 1] < size - 90) cuts.push(cuts[cuts.length - 1] + 40 + Math.round(rand() * 34));
+    const shift = rand() * 60;
+    cuts.forEach((at, i) => {
+      const wide = (cuts[i + 1] ?? size) - at;
+      const tone = tints[Math.floor(rand() * tints.length)];
+      for (const dx of [0, -size]) {
+        const x = at + shift + dx;
+        if (x > size || x + wide < 0) continue;
+        roundRect(c, x + 1, y + 1, wide - 2, high - 2, 4);
+        c.fillStyle = gradient(c, 0, y, 0, y + high, [[0, mix(tone, look.trim, 0.24)], [0.3, tone], [1, mix(tone, DEEP, 0.2)]]);
+        c.fill();
+        // Layers inside the stone.
+        c.fillStyle = css(i % 2 ? look.trim : DEEP, 0.1);
+        c.fillRect(x + 4, y + high * 0.42, wide - 8, 3);
+        c.fillRect(x + 8, y + high * 0.66, wide - 20, 2);
+      }
+    });
+    y += high;
+  }
+  for (let i = 0; i < 16; i++) {
+    const [x, gy, r] = [70 + rand() * (size - 140), 60 + rand() * (size - 120), 34 + rand() * 38];
+    glow(c, x, gy, r, i % 2 ? 0x3a1c58 : 0xe08a6a, i % 2 ? 0.3 : 0.14);
+  }
+  grain(c, size, size, 0.12);
+}
+
+/** Painted plaster between oak posts. The storey bands finish the frame. */
+function paintTimberWall(c: C, look: Look, size: number): void {
+  const rand = random(31);
+  c.fillStyle = css(look.wall);
+  c.fillRect(0, 0, size, size);
+  for (let i = 0; i < 70; i++) {
+    const [x, y, r] = [60 + rand() * (size - 120), 50 + rand() * (size - 100), 20 + rand() * 40];
+    glow(c, x, y, r, i % 3 ? 0x3f6a90 : 0xd8e8d0, i % 3 ? 0.13 : 0.16);
+  }
+  // Brick showing where the plaster has worn away.
+  for (const [x, y] of [[92, 84], [352, 210], [220, 392], [460, 430]] as const) {
+    for (let row = 0; row < 4; row++) for (let i = 0; i < 3 - (row % 2); i++) {
+      if (rand() < 0.2) continue;
+      c.fillStyle = css(mix(0xa86458, 0x5a5a88, rand() * 0.5), 0.8);
+      c.fillRect(x - 24 + i * 17 + (row % 2) * 8, y - 16 + row * 8, 15, 6.4);
+    }
+  }
+  const beam = (x0: number, y0: number, x1: number, y1: number, w: number): void => {
+    for (const [d, colour, wide] of [[2.5, DEEP, w], [0, mix(0x7c5244, DEEP, 0.12), w], [-w * 0.24, 0xa8765a, w * 0.3]] as const) {
+      c.strokeStyle = css(colour, d === 2.5 ? 0.24 : 0.95);
+      c.lineWidth = wide;
+      c.beginPath();
+      c.moveTo(x0 + d, y0 + (x0 === x1 ? 0 : d));
+      c.lineTo(x1 + d, y1 + (x0 === x1 ? 0 : d));
+      c.stroke();
+    }
+  };
+  // Long braces lean from post to post. A storey band may cross one anywhere and it still looks built.
+  for (const [x, y, s] of [[20, 14, 1], [276, 150, -1], [148, 300, 1], [404, 330, -1]] as const) {
+    for (const dx of [0, -size]) beam(x + dx + (s > 0 ? 0 : 128), y, x + dx + (s > 0 ? 128 : 0), y + 170, 9);
+  }
+  for (const x of [20, 148, 276, 404]) beam(x, -10, x, size + 10, 13);
+  for (const x of [20, 148, 276, 404]) for (let y = 40; y < size; y += 128) ellipse(c, x, y, 2.2, 2.2, css(0x3f2a34));
+  grain(c, size, size, 0.1);
+}
+
 function windowTexture(scene: Phaser.Scene, theme: ThemeId, lit: boolean): string {
   const look = LOOKS[theme];
   const warm = look.lit;
   const w = WINDOW.w + 16 + WINDOW_GLOW * 2;
   const h = WINDOW.h + 20 + WINDOW_GLOW * 2;
   return canvasTexture(scene, `window-${theme}-${lit ? 'lit' : 'dark'}`, w, h, (c) => {
-    if (lit) glow(c, w / 2, h / 2, w / 2, STYLE.lamplight, 0.62);
+    if (lit) glow(c, w / 2, h / 2, w / 2, STYLE.lamplight, theme === 'countryside' ? 0.3 : 0.62);
     c.translate(WINDOW_GLOW, WINDOW_GLOW);
+    if (theme === 'desert') return paintLatticeWindow(c, look, lit);
+    if (theme === 'countryside') return paintShutterWindow(c, look, lit);
     const mid = WINDOW.w / 2 + 8;
     const arch = (x: number, y: number, aw: number, ah: number): void => {
       c.beginPath();
@@ -134,6 +226,86 @@ function windowTexture(scene: Phaser.Scene, theme: ThemeId, lit: boolean): strin
   });
 }
 
+/** A pointed window behind a carved lattice, with a cloth awning when somebody is home. */
+function paintLatticeWindow(c: C, look: Look, lit: boolean): void {
+  const mid = WINDOW.w / 2 + 8;
+  const foot = WINDOW.h + 4;
+  pointed(c, mid, foot, WINDOW.w + 4, WINDOW.h + 2);
+  c.fillStyle = gradient(c, 6, 0, 66, 0, [[0, mix(look.trimShade, DEEP, 0.2)], [0.5, mix(look.trim, look.trimShade, 0.45)], [1, look.trim]]);
+  c.fill();
+  pointed(c, mid, foot, WINDOW.w - 10, WINDOW.h - 10);
+  c.fillStyle = gradient(c, 0, 14, 0, foot, lit ? [[0, 0xffe2a8], [0.5, look.lit], [1, 0xd8705a]] : [[0, mix(look.glass, WHITE, 0.14)], [1, mix(look.glass, DEEP, 0.55)]]);
+  c.fill();
+  c.save();
+  c.clip();
+  c.strokeStyle = css(look.frame, lit ? 0.85 : 0.6);
+  c.lineWidth = 2;
+  c.beginPath();
+  for (let d = -80; d < 160; d += 13) {
+    c.moveTo(d, foot);
+    c.lineTo(d + 80, foot - 80);
+    c.moveTo(d, foot - 80);
+    c.lineTo(d + 80, foot);
+  }
+  c.stroke();
+  // The lower half opens on to the sill, with a pot in it.
+  c.fillStyle = lit ? gradient(c, 0, foot - 34, 0, foot, [[0, look.lit], [1, 0xe07a58]]) : css(mix(look.glass, DEEP, 0.5));
+  c.fillRect(mid - 15, foot - 34, 30, 36);
+  c.restore();
+  c.strokeStyle = css(look.frame);
+  c.lineWidth = 2.6;
+  c.strokeRect(mid - 15, foot - 34, 30, 36);
+  pot(c, mid + 4, foot, 20, lit ? 0xa8505a : 0x3a6f88, lit ? 1 : 2);
+  if (lit) awning(c, 0, 6, WINDOW.w + 16, 15, 0x1d8f8c, 0xe8c0a0);
+  c.fillStyle = css(DEEP, 0.4);
+  c.fillRect(4, WINDOW.h + 12, WINDOW.w + 8, 6);
+  roundRect(c, 0, WINDOW.h + 3, WINDOW.w + 16, 10, 3);
+  c.fillStyle = gradient(c, 0, 0, WINDOW.w + 16, 0, [[0, look.trimShade], [1, look.trim]]);
+  c.fill();
+}
+
+/** A square window with painted shutters and a flower box. */
+function paintShutterWindow(c: C, look: Look, lit: boolean): void {
+  const paint = lit ? 0xb84a48 : 0x3a6f9c;
+  for (const [x, tone] of [[-13, mix(paint, DEEP, 0.24)], [60, mix(paint, WHITE, 0.12)]] as const) {
+    roundRect(c, x, 8, 25, 68, 2);
+    c.fillStyle = css(tone);
+    c.fill();
+    c.fillStyle = css(DEEP, 0.22);
+    for (let y = 13; y < 72; y += 6) c.fillRect(x + 4, y, 17, 2);
+    c.fillStyle = css(WHITE, 0.22);
+    c.fillRect(x, 8, 25, 2);
+  }
+  c.fillStyle = css(0xf6e8d0);
+  c.fillRect(12, 6, 48, 72);
+  c.fillStyle = gradient(c, 16, 10, 56, 74, lit ? [[0, 0xffeac0], [0.5, look.lit], [1, 0xf0a06a]] : [[0, 0x2f5f94], [0.55, 0x5a9cc4], [1, 0xb4dcea]]);
+  c.fillRect(16, 10, 40, 64);
+  if (lit) {
+    for (const s of [-1, 1]) {
+      c.fillStyle = css(0xf4ecdc, 0.85);
+      c.beginPath();
+      c.moveTo(36 + s * 20, 10);
+      c.quadraticCurveTo(36 + s * 4, 24, 36 + s * 15, 54);
+      c.lineTo(36 + s * 20, 54);
+      c.fill();
+    }
+  } else {
+    path(c, [[16, 50], [44, 10], [54, 10], [16, 64]]);
+    c.fillStyle = css(WHITE, 0.3);
+    c.fill();
+  }
+  c.fillStyle = css(0xf6e8d0);
+  c.fillRect(34.5, 8, 3, 68);
+  c.fillRect(14, 36, 44, 3);
+  c.fillStyle = css(DEEP, 0.3);
+  c.fillRect(6, WINDOW.h + 14, 60, 5);
+  roundRect(c, 4, WINDOW.h - 1, 64, 15, 3);
+  c.fillStyle = gradient(c, 0, WINDOW.h - 1, 0, WINDOW.h + 14, [[0, 0xb07a54], [1, 0x5f3d3a]]);
+  c.fill();
+  foliage(c, [[12, 71, 7], [22, 70, 8], [34, 72, 7], [46, 70, 8], [59, 71, 7]], [0x1b5a40, 0x2c8a3e, 0x66b838, 0xb4dc58], lit ? 3 : 8, 2.6);
+  for (let i = 0; i < 11; i++) ellipse(c, 9 + i * 5.4, 66 + ((i * 7) % 8), 2.7, 2.5, css([0xe8648a, 0xfaf4ff, 0xb87ad8][(i + (lit ? 0 : 1)) % 3]));
+}
+
 /** What dresses the wall between windows: awnings, ivy, lamps, flags and frost. */
 function paintDressing(c: C, theme: ThemeId, w: number, seed: number): void {
   const p = PALETTES[theme];
@@ -153,6 +325,21 @@ function paintDressing(c: C, theme: ThemeId, w: number, seed: number): void {
   c.fillStyle = css(DEEP);
   c.fillRect(lx - 7, 48, 14, 4);
   c.fillRect(lx - 7, 66, 14, 3);
+  if (theme === 'desert') {
+    // Rugs hung out from a pole, and a band of glazed tiles above them.
+    for (let i = 0; i < 8; i++) {
+      const tx = w * 0.18 + i * 13;
+      path(c, [[tx, 6], [tx + 6, 13], [tx, 20], [tx - 6, 13]]);
+      c.fillStyle = css(i % 2 ? 0x1f8a8c : 0xc87a78, 0.9);
+      c.fill();
+    }
+    c.fillStyle = css(mix(0xc07a5a, DEEP, 0.2));
+    c.fillRect(w * 0.18, 27, 88, 4);
+    const pick = seed % RUGS.length;
+    rug(c, w * 0.21, 30, 32, 68, RUGS[pick], RUGS[3], seed);
+    rug(c, w * 0.4, 30, 25, 50, RUGS[(pick + 1) % 3], 0xe8c0a0, seed + 1);
+    return;
+  }
   if (theme === 'ice') {
     // Frost gathered in the corner of the wall, and slim blunt icicles.
     for (let i = 0; i < 15; i++) {
@@ -207,7 +394,7 @@ export function buildRaceScenery(scene: Phaser.Scene, level: LevelData): void {
   const floors = [...new Set(level.oneWay.map((p) => p.y))].filter((fy) => fy > y + 40).sort((a, b) => a - b);
   floors.push(level.spawn.y);
   const trim = shapes();
-  const lightsOn = theme === 'ice' ? 0.28 : 0.35; // share of windows with a light on
+  const lightsOn = theme === 'ice' ? 0.28 : theme === 'countryside' ? 0.3 : 0.38; // share of windows with a light on
   floors.forEach((floorY, row) => {
     const columns = Math.floor((w - 120) / WINDOW_SPACING) + 1;
     const first = x + (w - (columns - 1) * WINDOW_SPACING) / 2;
@@ -268,7 +455,7 @@ export function buildRaceScenery(scene: Phaser.Scene, level: LevelData): void {
       for (let i = 0; i < 4; i++) {
         const [a, b] = [(w * i) / 4 + 6, (w * (i + 1)) / 4 - 6];
         if (theme === 'ice' || i % 2) lampString(c, a, 8, b, 8, 26, PALETTES[theme].warm, look.frame, 30, 4);
-        else bunting(c, a, 8, b, 8, 24, [0x2fa39a, 0xd8557c, 0x8a5fc0, 0xe58a72], 13);
+        else bunting(c, a, 8, b, 8, 24, theme === 'countryside' ? CLOTHS : [0x2fa39a, 0xd8557c, 0x8a5fc0, 0xe58a72], 13);
       }
     });
     picture.drawFrame(key, undefined, MARGIN.side, floorY + 30 - top);
@@ -286,16 +473,21 @@ export function buildRaceScenery(scene: Phaser.Scene, level: LevelData): void {
 /** A cornice, a parapet and a few chimneys along the top edge. */
 function drawRoof(g: G, level: LevelData, look: Look): void {
   const { x, y, w } = level.race!.building;
+  if (level.theme === 'desert') return drawDomes(g, x, y, w, look);
+  if (level.theme === 'countryside') drawBelfry(g, x + w * 0.5, y);
   // Chimneys and a water tank stand on the roof, behind the runners.
-  for (const [at, height] of [[0.27, 86], [0.55, 62], [0.72, 104]] as const) {
+  for (const [at, height] of level.theme === 'countryside' ? ([[0.2, 78], [0.76, 92]] as const) : ([[0.27, 86], [0.55, 62], [0.72, 104]] as const)) {
     const cx = x + w * at;
+    const own = level.theme === 'countryside';
+    const brick = own ? 0x8a4a4c : look.brick;
+    const face = own ? 0xb0645a : look.wall;
     // Brick courses, shaded on the left and catching the light on the right.
-    g.fillStyle(look.brick).fillRect(cx - 22, y - height, 44, height);
+    g.fillStyle(brick).fillRect(cx - 22, y - height, 44, height);
     for (let by = y - height + 2, row = 0; by < y; by += 12, row++) {
       for (let bx = cx - 21 - (row % 2) * 7; bx < cx + 20; bx += 15) {
         const from = Math.max(cx - 21, bx);
         const to = Math.min(cx + 21, bx + 13);
-        g.fillStyle((row + bx) % 3 < 1 ? lighten(look.wall, 0.08) : look.wall).fillRect(from, by, to - from, 10);
+        g.fillStyle((row + bx) % 3 < 1 ? lighten(face, 0.08) : face).fillRect(from, by, to - from, 10);
       }
     }
     g.fillStyle(DEEP, 0.34).fillRect(cx - 22, y - height, 12, height).fillRect(cx - 22, y - height, 44, 7);
@@ -311,6 +503,70 @@ function drawRoof(g: G, level: LevelData, look: Look): void {
   if (look.snow) {
     g.fillStyle(0xdcebff).fillRoundedRect(x - 32, y - 18, w + 64, 12, 6);
     for (let px = x - 20; px < x + w; px += 41) g.fillCircle(px, y - 7, 5 + (Math.abs(px) % 5));
+  }
+}
+
+/** The bell and clock at the top of the timbered tower. */
+function drawBelfry(g: G, cx: number, y: number): void {
+  const wall = 0xf0e2cc;
+  const oak = 0x7c5244;
+  g.fillStyle(wall).fillRect(cx - 56, y - 74, 112, 74);
+  g.fillStyle(SHADOW, 0.3).fillRect(cx - 56, y - 74, 34, 74).fillRect(cx - 56, y - 74, 112, 9);
+  g.fillStyle(oak);
+  for (const px of [cx - 56, cx - 34, cx + 28, cx + 50]) g.fillRect(px, y - 74, 6, 74);
+  g.fillRect(cx - 58, y - 76, 116, 6);
+  g.fillCircle(cx, y - 36, 27);
+  g.fillStyle(0xfbf4e4).fillCircle(cx, y - 36, 23);
+  g.fillStyle(0x3a4a70);
+  for (let i = 0; i < 12; i++) g.fillCircle(cx + Math.cos((i * Math.PI) / 6) * 19, y - 36 + Math.sin((i * Math.PI) / 6) * 19, 1.6);
+  g.lineStyle(3, 0x3a4a70).lineBetween(cx, y - 36, cx, y - 51).lineBetween(cx, y - 36, cx + 10, y - 30);
+  // Skirt roof, the open bell chamber, and the cap.
+  const slope = (top: number, foot: number, half0: number, half1: number): void => {
+    g.fillStyle(0xb84a40).fillPoints([{ x: cx - half0, y: top }, { x: cx + half0, y: top }, { x: cx + half1, y: foot }, { x: cx - half1, y: foot }] as Phaser.Math.Vector2[], true);
+    g.fillStyle(0x7c3048, 0.6).fillPoints([{ x: cx - half0, y: top }, { x: cx - half0 * 0.2, y: top }, { x: cx - half1 * 0.3, y: foot }, { x: cx - half1, y: foot }] as Phaser.Math.Vector2[], true);
+    g.fillStyle(0xf09a74).fillRect(cx - half1, foot - 2, half1 * 2, 2);
+  };
+  g.fillStyle(0x24406c).fillRect(cx - 22, y - 108, 44, 26);
+  g.fillStyle(0xa8704e).fillPoints([{ x: cx - 6, y: y - 104 }, { x: cx + 6, y: y - 104 }, { x: cx + 11, y: y - 86 }, { x: cx - 11, y: y - 86 }] as Phaser.Math.Vector2[], true);
+  g.fillStyle(wall).fillRect(cx - 26, y - 108, 6, 26).fillRect(cx + 20, y - 108, 6, 26);
+  slope(y - 86, y - 72, 30, 68);
+  slope(y - 130, y - 106, 3, 36);
+}
+
+/** A roof terrace with stepped battlements, glazed domes and a pennant. */
+function drawDomes(g: G, x: number, y: number, w: number, look: Look): void {
+  for (const [at, half, rise] of [[0.24, 42, 86], [0.52, 58, 112], [0.76, 34, 74]] as const) {
+    const cx = x + w * at;
+    const wallH = 34;
+    g.fillStyle(look.brick).fillRect(cx - half, y - wallH, half * 2, wallH);
+    g.fillStyle(look.wall).fillRect(cx - half * 0.4, y - wallH, half * 1.4, wallH);
+    g.fillStyle(look.trim).fillRect(cx + half * 0.7, y - wallH, half * 0.3, wallH);
+    // The dome in slices, lit from the right.
+    const slices = 44;
+    for (let i = 0; i < slices; i++) {
+      const u0 = -1 + (2 * i) / slices;
+      const u1 = -1 + (2 * (i + 1)) / slices;
+      const top = (u: number): number => y - wallH - Math.sqrt(Math.max(0, 1 - u * u)) * (rise - wallH) * 0.86 - Math.max(0, 1 - Math.abs(u) * 5) * 10;
+      const t = i / (slices - 1);
+      const tone = t < 0.6 ? mix(0x1b3560, 0x258088, t / 0.6) : mix(0x258088, 0xf0c49a, (t - 0.6) / 0.5);
+      g.fillStyle(tone).fillPoints([{ x: cx + u0 * half, y: y - wallH + 1 }, { x: cx + u0 * half, y: top(u0) }, { x: cx + u1 * half + 0.6, y: top(u1) }, { x: cx + u1 * half + 0.6, y: y - wallH + 1 }] as Phaser.Math.Vector2[], true);
+    }
+    g.fillStyle(look.trim).fillRect(cx - half - 5, y - wallH - 4, half * 2 + 10, 8);
+    g.fillStyle(look.trimShade).fillRect(cx - half, y - wallH + 4, half * 2, 3);
+    g.fillStyle(lighten(look.trim, 0.3)).fillRect(cx - 1.5, y - rise - 14, 3, 20);
+    g.fillStyle(0xb8476a).fillTriangle(cx + 1, y - rise - 14, cx + 20, y - rise - 8, cx + 1, y - rise - 2);
+  }
+  g.fillStyle(look.brick).fillRect(x - 24, y - 6, w + 48, 30);
+  g.fillStyle(look.trim).fillRect(x - 30, y - 12, w + 60, 9);
+  g.fillStyle(lighten(look.trim, 0.4)).fillRect(x - 30, y - 12, w + 60, 2);
+  g.fillStyle(look.trimShade).fillRect(x - 24, y + 24, w + 48, 6);
+  // A frieze of glazed tiles.
+  for (let px = x - 14, i = 0; px < x + w + 10; px += 26, i++) {
+    g.fillStyle(i % 2 ? look.roof : 0xb8476a).fillPoints([{ x: px, y: y + 10 }, { x: px + 9, y: y + 1 }, { x: px + 18, y: y + 10 }, { x: px + 9, y: y + 19 }] as Phaser.Math.Vector2[], true);
+  }
+  for (let px = x - 26; px < x + w + 14; px += 38) {
+    g.fillStyle(look.wall).fillRect(px, y - 22, 20, 11).fillRect(px + 5, y - 29, 10, 8);
+    g.fillStyle(look.trim).fillRect(px + 15, y - 22, 5, 11).fillRect(px, y - 23, 20, 2);
   }
 }
 

@@ -35,7 +35,7 @@ export type Beat =
   | { at: number; who: string; do: 'look'; facing: 1 | -1 }
   | { at: number; who: string; do: 'show' | 'hide' };
 
-export type SetId = 'rooftop' | 'snow' | 'towerFoot' | 'summit' | 'meadow';
+export type SetId = 'rooftop' | 'snow' | 'towerFoot' | 'summit' | 'meadow' | 'desert' | 'desertTower' | 'countryside' | 'countrysideTower';
 
 export interface Story {
   set: SetId;
@@ -82,6 +82,8 @@ const openingEnd = (won: boolean): Story => ({
     { at: 10_000, who: 'hero', do: 'vanish', ms: 500 },
   ],
 });
+
+const nibName = NAMES.thief.split(' ')[0];
 
 const STORIES: Record<string, Story> = {
   'openingRace:won': openingEnd(true),
@@ -187,6 +189,207 @@ const STORIES: Record<string, Story> = {
       { at: 10_500, who: 'hero', do: 'vanish', ms: 400 },
     ],
   },
+};
+
+Object.assign(STORIES, {
+  'world:desert:start': {
+    set: 'desert',
+    theme: 'desert',
+    music: 'story',
+    ms: 10_500,
+    actors: [
+      hero(80, { y: 210, hidden: true }),
+      { id: 'house', kind: 'house', x: 640, y: 356, hidden: true },
+      { id: 'prints', kind: 'prints', x: 290, y: GROUND - 3, hidden: true },
+      coin('c1', 330, 390), coin('c2', 400, 366), coin('c3', 470, 390),
+    ],
+    beats: [
+      { at: 700, sfx: 'jump' },
+      { at: 700, who: 'hero', do: 'show' },
+      { at: 700, who: 'hero', do: 'move', ms: 1100, x: 200, y: GROUND, arc: 70, spin: true },
+      { at: 1800, sfx: 'land' },
+      { at: 2000, caption: `Phew, warm! ${NAMES.worlds.desert}!` },
+      { at: 2200, who: 'hero', do: 'hop', ms: 900 },
+      { at: 3400, who: 'c1', do: 'show' },
+      { at: 3500, who: 'c1', do: 'hop', ms: 2000 },
+      { at: 3700, who: 'c2', do: 'show' },
+      { at: 3800, who: 'c2', do: 'hop', ms: 2000 },
+      { at: 4000, who: 'c3', do: 'show' },
+      { at: 4100, who: 'c3', do: 'hop', ms: 2000 },
+      { at: 4200, who: 'hero', do: 'alarm', ms: 900 },
+      { at: 5000, who: 'prints', do: 'show' },
+      { at: 5200, who: 'house', do: 'show' },
+      { at: 5200, caption: `Footprints! ${nibName} went this way.` },
+      { at: 5600, who: 'hero', do: 'move', ms: 1700, x: 300, y: GROUND },
+      { at: 6000, who: 'c1', do: 'hide' },
+      { at: 6000, sfx: 'coin' },
+      { at: 7600, who: 'hero', do: 'hop', ms: 1200 },
+      { at: 7800, caption: `Collect 100 coins to find ${nibName}!` },
+    ],
+  },
+
+  'race:desert:start': {
+    set: 'desertTower',
+    theme: 'desert',
+    music: 'storyTense',
+    ms: 8500,
+    actors: [hero('offLeft'), thief(360, { facing: 1 })],
+    beats: [
+      { at: 0, caption: 'A hundred coins jingle...' },
+      { at: 200, who: 'hero', do: 'move', ms: 1700, x: 150, y: GROUND },
+      { at: 2000, who: 'thief', do: 'look', facing: -1 },
+      { at: 2000, who: 'thief', do: 'alarm', ms: 1000 },
+      { at: 2100, who: 'thief', do: 'hop', ms: 600 },
+      { at: 2200, caption: 'Oh! You again!' },
+      { at: 3800, who: 'thief', do: 'look', facing: 1 },
+      { at: 3900, who: 'thief', do: 'move', ms: 1000, x: 540, y: GROUND, dash: true },
+      { at: 4900, who: 'thief', do: 'move', ms: 1900, x: 540, y: -60, dash: true },
+      { at: 5000, who: 'hero', do: 'alarm', ms: 900 },
+      { at: 5600, caption: 'Race up the sandstone tower!' },
+      { at: 6300, who: 'hero', do: 'move', ms: 1300, x: 520, y: GROUND },
+      { at: 7600, sfx: 'jump' },
+      { at: 7600, who: 'hero', do: 'move', ms: 900, x: 520, y: 250 },
+    ],
+  },
+
+  'world:desert:end': {
+    set: 'summit',
+    theme: 'desert',
+    music: 'storyHappy',
+    ms: 11_000,
+    actors: [
+      hero('offLeft'), thief(330),
+      coin('c1', 300, 396), coin('c2', 300, 396), coin('c3', 300, 396), coin('c4', 300, 396),
+    ],
+    beats: [
+      { at: 0, caption: 'First to the top!' },
+      { at: 200, who: 'hero', do: 'move', ms: 1500, x: 150, y: GROUND },
+      { at: 1400, who: 'thief', do: 'shake', ms: 900 },
+      { at: 2300, sfx: 'hurt' },
+      { at: 2300, who: 'thief', do: 'move', ms: 600, x: 420, y: GROUND, arc: 60, spin: true },
+      { at: 2400, who: 'c1', do: 'show' }, { at: 2400, who: 'c2', do: 'show' },
+      { at: 2400, who: 'c3', do: 'show' }, { at: 2400, who: 'c4', do: 'show' },
+      { at: 2400, who: 'c1', do: 'move', ms: 900, x: 215, y: GROUND - 12, arc: 150 },
+      { at: 2400, who: 'c2', do: 'move', ms: 1000, x: 255, y: GROUND - 12, arc: 190 },
+      { at: 2400, who: 'c3', do: 'move', ms: 800, x: 295, y: GROUND - 12, arc: 120 },
+      { at: 2400, who: 'c4', do: 'move', ms: 1100, x: 335, y: GROUND - 12, arc: 210 },
+      { at: 3000, caption: 'Whoops! My sack!' },
+      { at: 3600, sfx: 'coin' },
+      { at: 4200, who: 'hero', do: 'hop', ms: 1800 },
+      { at: 4300, caption: 'The desert coins are back!' },
+      { at: 6200, music: 'storyTense' },
+      { at: 6200, who: 'thief', do: 'look', facing: -1 },
+      { at: 6300, caption: 'Too much sand in my shoes. Bye!' },
+      { at: 6500, who: 'thief', do: 'hop', ms: 900 },
+      { at: 7600, who: 'thief', do: 'look', facing: 1 },
+      { at: 7700, sfx: 'jump' },
+      { at: 7700, who: 'thief', do: 'move', ms: 800, x: SLIDE.x, y: SLIDE.y - 14, arc: 110, spin: true },
+      { at: 8500, who: 'thief', do: 'vanish', ms: 500 },
+      { at: 8800, caption: 'Wait for me!' },
+      { at: 8900, who: 'hero', do: 'move', ms: 1000, x: 470, y: GROUND },
+      { at: 9900, sfx: 'jump' },
+      { at: 9900, who: 'hero', do: 'move', ms: 600, x: SLIDE.x, y: SLIDE.y - 14, arc: 110 },
+      { at: 10_500, who: 'hero', do: 'vanish', ms: 400 },
+    ],
+  },
+} satisfies Record<string, Story>);
+
+// World 3, the Normal world. The thief's first name comes from NAMES, as in the Ice stories.
+STORIES['world:normal:start'] = {
+  set: 'countryside',
+  theme: 'countryside',
+  music: 'story',
+  ms: 10_000,
+  actors: [
+    hero(80, { y: 210, hidden: true }),
+    { id: 'house', kind: 'house', x: 640, y: 356, hidden: true },
+    { id: 'prints', kind: 'prints', x: 290, y: GROUND - 3, hidden: true },
+    coin('c1', 330, 390), coin('c2', 400, 366), coin('c3', 470, 390),
+  ],
+  beats: [
+    { at: 500, sfx: 'jump' },
+    { at: 500, who: 'hero', do: 'show' },
+    { at: 500, who: 'hero', do: 'move', ms: 1100, x: 200, y: GROUND, arc: 70, spin: true },
+    { at: 1600, sfx: 'land' },
+    { at: 1700, who: 'hero', do: 'hop', ms: 900 },
+    { at: 1700, caption: `Sunny ${NAMES.worlds.normal}!` },
+    { at: 3000, who: 'c1', do: 'show' }, { at: 3200, who: 'c2', do: 'show' }, { at: 3400, who: 'c3', do: 'show' },
+    { at: 3500, who: 'c1', do: 'hop', ms: 1800 }, { at: 3700, who: 'c2', do: 'hop', ms: 1800 }, { at: 3900, who: 'c3', do: 'hop', ms: 1800 },
+    { at: 3900, who: 'hero', do: 'alarm', ms: 900 },
+    { at: 4700, who: 'prints', do: 'show' },
+    { at: 4900, who: 'house', do: 'show' },
+    { at: 4900, caption: `Footprints! ${NAMES.thief.split(' ')[0]} went that way.` },
+    { at: 5300, who: 'hero', do: 'move', ms: 1700, x: 300, y: GROUND },
+    { at: 5700, who: 'c1', do: 'hide' },
+    { at: 5700, sfx: 'coin' },
+    { at: 7200, who: 'hero', do: 'hop', ms: 1200 },
+    { at: 7300, caption: `Collect 100 coins to find ${NAMES.thief.split(' ')[0]}!` },
+  ],
+};
+
+STORIES['race:normal:start'] = {
+  set: 'countrysideTower',
+  theme: 'countryside',
+  music: 'storyTense',
+  ms: 8500,
+  actors: [hero('offLeft'), thief(360, { facing: 1 })],
+  beats: [
+    { at: 0, caption: 'Tick, tock... who is that?' },
+    { at: 200, who: 'hero', do: 'move', ms: 1700, x: 150, y: GROUND },
+    { at: 2000, who: 'thief', do: 'look', facing: -1 },
+    { at: 2000, who: 'thief', do: 'alarm', ms: 1000 },
+    { at: 2100, who: 'thief', do: 'hop', ms: 600 },
+    { at: 2200, caption: 'Eek! You found me!' },
+    { at: 3800, who: 'thief', do: 'look', facing: 1 },
+    { at: 3900, who: 'thief', do: 'move', ms: 1000, x: 540, y: GROUND, dash: true },
+    { at: 4900, who: 'thief', do: 'move', ms: 1900, x: 540, y: -60, dash: true },
+    { at: 5000, who: 'hero', do: 'alarm', ms: 900 },
+    { at: 5600, caption: 'Race up the clock tower!' },
+    { at: 6300, who: 'hero', do: 'move', ms: 1300, x: 520, y: GROUND },
+    { at: 7600, sfx: 'jump' },
+    { at: 7600, who: 'hero', do: 'move', ms: 900, x: 520, y: 250 },
+  ],
+};
+
+STORIES['world:normal:end'] = {
+  set: 'summit',
+  theme: 'countryside',
+  music: 'storyHappy',
+  ms: 11_000,
+  actors: [
+    hero('offLeft'), thief(330),
+    coin('c1', 300, 396), coin('c2', 300, 396), coin('c3', 300, 396), coin('c4', 300, 396),
+  ],
+  beats: [
+    { at: 0, caption: 'Ding dong! You won the race!' },
+    { at: 200, who: 'hero', do: 'move', ms: 1500, x: 150, y: GROUND },
+    { at: 1400, who: 'thief', do: 'shake', ms: 900 },
+    { at: 2300, sfx: 'hurt' },
+    { at: 2300, who: 'thief', do: 'move', ms: 600, x: 420, y: GROUND, arc: 60, spin: true },
+    { at: 2400, who: 'c1', do: 'show' }, { at: 2400, who: 'c2', do: 'show' },
+    { at: 2400, who: 'c3', do: 'show' }, { at: 2400, who: 'c4', do: 'show' },
+    { at: 2400, who: 'c1', do: 'move', ms: 900, x: 215, y: GROUND - 12, arc: 150 },
+    { at: 2400, who: 'c2', do: 'move', ms: 1000, x: 255, y: GROUND - 12, arc: 190 },
+    { at: 2400, who: 'c3', do: 'move', ms: 800, x: 295, y: GROUND - 12, arc: 120 },
+    { at: 2400, who: 'c4', do: 'move', ms: 1100, x: 335, y: GROUND - 12, arc: 210 },
+    { at: 3000, caption: 'Oh, butterfingers!' },
+    { at: 3600, sfx: 'coin' },
+    { at: 4200, who: 'hero', do: 'hop', ms: 1800 },
+    { at: 4300, caption: 'The market has its coins back!' },
+    { at: 6200, music: 'storyTense' },
+    { at: 6200, who: 'thief', do: 'look', facing: -1 },
+    { at: 6300, caption: 'I still have one sack. Bye!' },
+    { at: 6500, who: 'thief', do: 'hop', ms: 900 },
+    { at: 7600, who: 'thief', do: 'look', facing: 1 },
+    { at: 7700, sfx: 'jump' },
+    { at: 7700, who: 'thief', do: 'move', ms: 800, x: SLIDE.x, y: SLIDE.y - 14, arc: 110, spin: true },
+    { at: 8500, who: 'thief', do: 'vanish', ms: 500 },
+    { at: 8800, caption: 'After that rascal!' },
+    { at: 8900, who: 'hero', do: 'move', ms: 1000, x: 470, y: GROUND },
+    { at: 9900, sfx: 'jump' },
+    { at: 9900, who: 'hero', do: 'move', ms: 600, x: SLIDE.x, y: SLIDE.y - 14, arc: 110 },
+    { at: 10_500, who: 'hero', do: 'vanish', ms: 400 },
+  ],
 };
 
 const worldName = (id: string): string => (NAMES.worlds as Record<string, string>)[id] ?? 'somewhere new';

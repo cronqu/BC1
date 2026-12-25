@@ -6,8 +6,9 @@
  *  2. Landmarks. Every stretch has a large set piece behind the play layer (see landmarks.ts):
  *     cabin rocks and crystals, a clock tower and domes, tree-houses and waterfalls.
  *  3. Colour. Ice is indigo and teal with amber lamps and an aurora; town is a coral, magenta
- *     and teal dusk; meadow is deep teal-green shade against golden sun. No milky pastels and
- *     no pure black.
+ *     and teal dusk; meadow is deep teal-green shade against golden sun; desert is glowing sand
+ *     against plum and teal under a low sun; countryside is a clear blue midday over green fields
+ *     and red roofs. No milky pastels and no pure black.
  *  4. Surface. Terrain reads as material: a lit top that overhangs the body (grass, snow,
  *     moss), a textured body (strata, stones, facets, planks, bricks) and a dark underside.
  *     The walkable top edge stays exactly on the collision top.
@@ -66,7 +67,7 @@ export interface Palette {
   warm: number; // lantern and window light
 }
 
-export type ThemeId = 'meadow' | 'town' | 'ice';
+export type ThemeId = 'meadow' | 'town' | 'ice' | 'desert' | 'countryside';
 
 export const PALETTES: Record<ThemeId, Palette> = {
   // Practice yard, title and, later, the Normal world: deep teal shade against golden sunlight.
@@ -98,6 +99,26 @@ export const PALETTES: Record<ThemeId, Palette> = {
     block: 0x93daec, stone: 0x5d70a4, wood: 0xa4613a,
     foliage: 0x1d6a76, trunk: 0x523a42, warm: 0xffa24e,
     hazard: 0xd8f4ff, hazardLight: 0x5ad1ff, accent: 0xff7aa8,
+  },
+  // World 2: a low sun in a teal and rose sky, glowing sand, plum and teal shade, turquoise cloth.
+  desert: {
+    skyTop: 0x125a78, skyMid: 0x4a9aa2, skyBottom: 0xf2a48c, skyHorizon: 0xffc49a,
+    sun: 0xfff0cc, sunGlow: 0xffb070, cloud: 0xffd2b4, cloudShade: 0xb8708e, haze: 0xd88a92,
+    hillFar: 0xb8707f, ridge: 0x96568c, hillNear: 0x5c3a7a, close: 0x43306c,
+    groundTop: 0xffdf9e, groundFill: 0xb5584a, groundSpot: 0x5e2c50,
+    block: 0xd08058, stone: 0x9a7fa6, wood: 0x9a5638,
+    foliage: 0x1f8274, trunk: 0x6a4038, warm: 0xffa24e,
+    hazard: 0xf0f3fb, hazardLight: 0xff6b6b, accent: 0x1d9a98,
+  },
+  // World 3: high sun, tall white clouds, green fields, pale stone and red tiles.
+  countryside: {
+    skyTop: 0x1462c4, skyMid: 0x3c9cec, skyBottom: 0x9cdcf6, skyHorizon: 0xe2f6ee,
+    sun: 0xfffbe0, sunGlow: 0xfff0b4, cloud: 0xffffff, cloudShade: 0x7fb0de, haze: 0xb8e4e0,
+    hillFar: 0x6fb268, ridge: 0x57a04c, hillNear: 0x2c8042, close: 0x145040,
+    groundTop: 0x9ade48, groundFill: 0xa86a48, groundSpot: 0x5a3440,
+    block: 0xc8a888, stone: 0x8fa0b4, wood: 0xb0703f,
+    foliage: 0x2c8a3e, trunk: 0x74503c, warm: 0xffb45c,
+    hazard: 0xeef3fa, hazardLight: 0xff6b6b, accent: 0xc04e3e,
   },
 };
 

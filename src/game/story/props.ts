@@ -1,9 +1,12 @@
 /** Scenery and props only the story scenes need, drawn in code. Stage coordinates. */
 import type Phaser from 'phaser';
+import type { DecorKind } from '../../levels/types';
 import { cottage } from '../art/backdrop';
-import { canvasTexture } from '../art/canvas';
+import { canvasTexture, ellipse, foliage, gradient } from '../art/canvas';
+import { homestead, LEAVES } from '../art/countryScenery';
 import { decorTexture } from '../art/decorArt';
-import { PALETTES, STYLE, lighten, shade } from '../art/style';
+import { adobe } from '../art/desertScenery';
+import { PALETTES, STYLE, lighten, mix, shade } from '../art/style';
 import { ground, hills, sky, type Piece } from '../ui/scenery';
 import { GROUND, SLIDE, STAGE_WIDTH, type Story } from './data';
 
@@ -24,6 +27,14 @@ const PIECES: Record<Story['theme'], readonly Piece[]> = {
   meadow: [
     { id: 'isle', x: 350, scale: 0.7, up: 180 }, { id: 'treeHouse', x: 40, scale: 0.95 }, { id: 'cliff', x: 720, scale: 0.95 },
     { id: 'treeHouse', x: 960, flip: true }, { id: 'cliff', x: -240 },
+  ],
+  desert: [
+    { id: 'mesaTown', x: 30, scale: 0.95 }, { id: 'sandArch', x: 352, scale: 0.72 }, { id: 'oasisHall', x: 712, scale: 0.95 },
+    { id: 'cactusHouse', x: -230 }, { id: 'caravan', x: 1010, scale: 0.9 },
+  ],
+  countryside: [
+    { id: 'kite', x: 290, scale: 0.8, up: 220 }, { id: 'windmill', x: 50, scale: 0.95 }, { id: 'stoneBridge', x: 372, scale: 0.7 }, { id: 'redVillage', x: 730, scale: 0.92 },
+    { id: 'greatOak', x: -230 }, { id: 'barn', x: 1050 },
   ],
 };
 
@@ -69,16 +80,22 @@ function lightPool(scene: Phaser.Scene, x: number, y: number, w: number): void {
   scene.add.image(x, y, 'soft-glow').setDisplaySize(w, w * 0.2).setTint(STYLE.lamplight).setAlpha(0.6);
 }
 
+/** Where the stage is. The house and the footprints are dressed to match it. */
+let place: Story['theme'] = 'ice';
+
 /** Draws the background of a story. */
 export function drawSet(scene: Phaser.Scene, story: Story): void {
   const { theme, set } = story;
+  place = theme;
+  const atTower = set === 'towerFoot' || set === 'desertTower' || set === 'countrysideTower';
   const high = set === 'rooftop' || set === 'summit';
   sky(scene, theme, -EDGE, STAGE_WIDTH + EDGE);
   // A big building needs clear sky behind it.
-  const pieces = set === 'towerFoot' ? PIECES[theme].filter((q) => Math.abs(q.x - 580) > 200) : PIECES[theme];
+  const pieces = atTower ? PIECES[theme].filter((q) => Math.abs(q.x - 580) > 200) : PIECES[theme];
   hills(scene, theme, high ? 470 : 400, -EDGE, STAGE_WIDTH + EDGE, pieces);
   ground(scene, theme, GROUND, -EDGE, STAGE_WIDTH + EDGE, high);
-  if (set === 'towerFoot') tower(scene, theme);
+  if (atTower) tower(scene, theme);
+  if (set === 'desert' || set === 'countryside' || set === 'desertTower' || set === 'countrysideTower') dress(scene, theme, set);
   if (high) {
     // Lamp posts light the roof.
     for (const x of [-90, 250, 840]) {
@@ -88,7 +105,7 @@ export function drawSet(scene: Phaser.Scene, story: Story): void {
     }
     slideMouth(scene, SLIDE.x, SLIDE.y, set === 'rooftop' ? 0x3d9bd9 : 0x8a6fd6);
   }
-  if (set === 'snow') {
+  if (set === 'snow' || set === 'desert' || set === 'countryside') {
     // The end of the waterslide the hero rode in on.
     const g = scene.add.graphics();
     tube(g, -EDGE, 40, 68, 196, 52, 0x3d9bd9);
@@ -99,23 +116,63 @@ export function drawSet(scene: Phaser.Scene, story: Story): void {
   }
 }
 
+/** Decor at the sides of the stage, well clear of where the story plays. */
+function dress(scene: Phaser.Scene, theme: Story['theme'], set: Story['set']): void {
+  const put = (kind: DecorKind, x: number, scale = 1): void => {
+    scene.add.image(x, GROUND + 3, decorTexture(scene, theme, kind)).setOrigin(0.5, 1).setScale(scale);
+  };
+  const near: Partial<Record<Story['set'], [DecorKind, number, number?][]>> = {
+    desert: [['palm', -120, 1.25], ['pot', -30], ['cactus', 24, 0.9], ['palm', 700, 1.2], ['rock', 640], ['scrub', 790], ['tent', 900]],
+    desertTower: [['palm', -110, 1.25], ['rug', 16], ['pot', 392, 0.9], ['scrub', 720], ['palm', 800, 1.3]],
+    countryside: [['oak', -150], ['fence', -20], ['flowerBed', 24, 0.8], ['fence', 660], ['appleTree', 716, 1.1], ['hedge', 850], ['haystack', 960]],
+    countrysideTower: [['appleTree', -110, 1.1], ['flowerBed', 10], ['well', 370, 0.95], ['fence', 740], ['oak', 860]],
+  };
+  for (const [kind, x, scale] of near[set] ?? []) put(kind, x, scale);
+}
+
 /** A trail of footprints leading to the right from x, y. */
 export function prints(scene: Phaser.Scene): Phaser.GameObjects.Container {
   const g = scene.add.graphics();
-  g.fillStyle(0x3f6fb8);
+  g.fillStyle(place === 'desert' ? 0x9a4a56 : place === 'countryside' ? 0x2c6a34 : 0x3f6fb8);
   for (let i = 0; i < 9; i++) g.fillEllipse(i * 34, (i % 2) * 8, 20, 9);
   return scene.add.container(0, 0, [g]);
 }
 
 /** A little house far away, with smoke. */
 export function house(scene: Phaser.Scene): Phaser.GameObjects.Container {
-  const p = PALETTES.ice;
-  const key = canvasTexture(scene, 'story-house', 130, 120, (c) => {
+  const ownHome = place === 'desert' || place === 'countryside';
+  const p = PALETTES[ownHome ? place : 'ice'];
+  // The new worlds have no snow bank for it, so their house stands on a rise of its own that reaches down to the ground.
+  const [w, h] = ownHome ? [230, 202] : [130, 120];
+  const key = canvasTexture(scene, ownHome ? `story-house-${place}` : 'story-house', w, h, (c) => {
+    if (ownHome) {
+      const [lit, low] = place === 'desert' ? [0xf0b088, 0x9a5474] : [0x9ad850, 0x23704a];
+      const slope = (shift: number, top: number): void => {
+        c.beginPath();
+        c.moveTo(0, h);
+        c.bezierCurveTo(62 + shift, h - 14, 58 + shift, top, 115 + shift, top);
+        c.bezierCurveTo(172 + shift, top, 168 + shift, h - 14, w, h);
+        c.closePath();
+      };
+      slope(0, 110);
+      c.fillStyle = gradient(c, 30, 0, 200, 0, [[0, low], [0.5, mix(lit, low, 0.45)], [1, lit]]);
+      c.fill();
+      // A nearer fold in shade, then bushes or stones at the foot.
+      slope(-26, 150);
+      c.fillStyle = gradient(c, 0, 150, 0, h, [[0, mix(lit, low, 0.5)], [1, low]]);
+      c.fill();
+      if (place === 'desert') {
+        for (const [x, y, r] of [[64, 192, 9], [82, 196, 6], [158, 190, 7]] as const) ellipse(c, x, y, r * 1.4, r, gradient(c, x - r, 0, x + r, 0, [[0, 0x6a3460], [1, 0xe09a78]]));
+      } else foliage(c, [[74, 122, 8], [156, 124, 9], [168, 146, 9], [58, 176, 11], [76, 184, 11], [148, 184, 12], [170, 188, 11]], LEAVES, 8, 2.8);
+      if (place === 'desert') adobe(c, 80, 118, 70, 58, { wall: 0xb8685e, rim: 0xffc088, warm: p.warm, lit: 1 }, 6, true);
+      else homestead(c, 84, 118, 62, 46, { wall: 0xf6e8cc, roof: 0xc04e3e, timber: 0x8a5a44, paint: 0x2f86a8 }, 6, 0, true);
+      return;
+    }
     cottage(c, 34, 116, 62, 42, { wall: 0x7a4c44, roof: 0x39306a, warm: p.warm, rim: 0x9ac4ee, snow: 0xe6f2ff, lit: 1 }, 6);
   });
   const smoke = [[14, -86, 0.6], [26, -102, 0.8], [42, -120, 1]].map(([x, y, k]) => scene.add.image(x, y, 'smoke').setScale(k).setAlpha(0.7));
   const light = scene.add.image(0, -22, 'soft-glow').setDisplaySize(170, 130).setTint(STYLE.lamplight).setAlpha(0.5);
-  return scene.add.container(0, 0, [light, ...smoke, scene.add.image(0, 4, key).setOrigin(0.5, 1)]);
+  return scene.add.container(0, 0, [light, ...smoke, scene.add.image(0, 4, key).setOrigin(0.5, ownHome ? 120 / h : 1)]);
 }
 
 /** Drifting snowflakes, redrawn each frame from the time passed. */

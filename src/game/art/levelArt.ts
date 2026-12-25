@@ -63,7 +63,7 @@ export function addPlatformImages(
 export function crumbleTexture(scene: Phaser.Scene, theme: ThemeId, w: number, cracked: boolean): string {
   const h = CONFIG.crumble.height;
   const p = PALETTES[theme];
-  const colour = theme === 'ice' ? p.block : p.wood;
+  const colour = theme === 'ice' ? p.block : theme === 'desert' ? 0xe0926a : p.wood;
   return canvasTexture(scene, `crumble-${theme}-${w}-${cracked ? 'cracked' : 'whole'}`, w, h + 10, (c) => {
     // Little icicles or splinters underneath say "this is fragile".
     for (let x = 10; x < w - 14; x += 18) {

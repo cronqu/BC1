@@ -385,18 +385,18 @@ async function ends(browser) {
     await t.page.waitForTimeout(900);
     await t.page.keyboard.press('Enter');
     const shown = await t.storyScene('world:ice:end', 3000);
-    if (watch) await t.until(async () => (await t.menu())?.scene === 'ComingSoon', 15_000);
-    else await t.page.keyboard.press('Enter');
-    await t.scene('ComingSoon', 3000);
+    if (!watch) await t.page.keyboard.press('Enter');
+    const onward = await t.storyScene('world:desert:start', watch ? 15_000 : 3000);
     // Play time differs from run to run by how long the race took.
     const facts = JSON.parse(await gameFacts(t));
     delete facts.playTime;
     await t.context.close();
-    return { shown, facts: JSON.stringify(facts) };
+    return { shown, onward, facts: JSON.stringify(facts) };
   };
   const watched = await finish(true);
   const skipped = await finish(false);
   check('winning the thief race plays the world end story', watched.shown && skipped.shown);
+  check('after it the Desert start story follows', watched.onward && skipped.onward);
   check('watching or skipping it gives the same game', watched.facts === skipped.facts, watched.facts);
 }
 

@@ -11,3 +11,4 @@ export * from './mansion';
 export * from './easyMode';
 export * from './newGame';
 export * from './save';
+export * from './secrets';

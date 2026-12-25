@@ -34,7 +34,7 @@ export const testWorld: LevelData = {
   name: NAMES.worlds.ice,
   kind: 'world',
   theme: 'ice',
-  width: 3900,
+  width: 6400, // a storm 2000 wide from 4420 must not fit (tests/levels.test.ts)
   height: 540,
   spawn: { x: 90, y: GROUND },
   platforms: [
@@ -43,6 +43,11 @@ export const testWorld: LevelData = {
     { x: 1130, y: GROUND, w: 520, h: DIRT, style: 'ground' },
     { x: 1950, y: GROUND, w: 130, h: DIRT, style: 'ground' },
     { x: 2360, y: GROUND, w: 1540, h: DIRT, style: 'ground' },
+    // The Desert effects, past the far end: a gap filled with quicksand, then a windy stretch with a rock.
+    { x: 3900, y: GROUND, w: 200, h: DIRT, style: 'ground' },
+    { x: 4300, y: GROUND, w: 700, h: DIRT, style: 'ground' },
+    { x: 4540, y: GROUND - 56, w: 44, h: 56, style: 'stone' },
+    { x: 5000, y: GROUND, w: 1400, h: DIRT, style: 'ground' }, // room for the secrets
   ],
   oneWay: [{ x: 2485, y: 240, w: 130, h: 20, style: 'slab', surface: 'ice' }],
   coins,
@@ -85,6 +90,19 @@ export const testWorld: LevelData = {
     { x: 700, y: GROUND },
     { x: 2550, y: 240 },
     { x: 3700, y: GROUND },
+  ],
+  quicksand: [{ id: 'sand1', x: 4100, y: GROUND, w: 200, depth: 40 }],
+  storms: [{ id: 'storm1', x: 4420, w: 480, direction: 1, idleMs: 3000, warnMs: 1800, activeMs: 3500 }],
+  secrets: [
+    {
+      id: 'test-chimes', kind: 'chime', name: 'Gate chimes', skin: 'ice',
+      x: 5320, y: GROUND, chimes: [{ x: 5230, y: 318 }, { x: 5320, y: 318 }, { x: 5410, y: 318 }],
+    },
+    { id: 'test-shower', kind: 'catch', name: 'Coin shower', x: 5720, y: GROUND, area: { x: 5620, w: 260, floorY: GROUND } },
+    {
+      id: 'test-trail', kind: 'trail', name: 'Star trail', skin: 'ice', x: 6060, y: GROUND,
+      path: [{ x: 6130, y: 398 }, { x: 6190, y: 398 }, { x: 6250, y: 340 }, { x: 6310, y: 398 }, { x: 6370, y: 398 }],
+    },
   ],
   levers: [],
   bridges: [],

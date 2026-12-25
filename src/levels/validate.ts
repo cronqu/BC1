@@ -1,6 +1,6 @@
 /** Checks level data for mistakes. Pure, so tests can run it without a browser. */
 import { CONFIG } from '../config';
-import type { LevelData, Rect } from './types';
+import type { LevelData, Rect, SecretData } from './types';
 
 const inside = (x: number, y: number, r: Rect): boolean => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
 
@@ -12,6 +12,7 @@ export function validateLevel(level: LevelData): string[] {
   const inBounds = (x: number, y: number): boolean => x >= 0 && x <= level.width && y >= 0 && y <= level.height;
 
   const idLists = {
+    secret: (level.secrets ?? []).map((c) => c.id),
     coin: level.coins.map((c) => c.id),
     crumbling: (level.crumbling ?? []).map((c) => c.id),
     mover: (level.movers ?? []).map((c) => c.id),
@@ -41,9 +42,13 @@ export function validateLevel(level: LevelData): string[] {
     if (!inBounds(spot.x, spot.y)) problems.push('a portal spot is outside the level');
   }
 
+  for (const secret of level.secrets ?? []) problems.push(...secretProblems(secret, inBounds));
+
   for (const stop of level.peek ?? []) {
     if (!inBounds(stop.x, stop.y)) problems.push('a peek stop is outside the level');
   }
+
+  problems.push(...desertProblems(level));
 
   if (level.kind === 'openingRace' || level.kind === 'thiefRace') problems.push(...raceProblems(level, inBounds));
 
@@ -58,6 +63,74 @@ export function validateLevel(level: LevelData): string[] {
     if (value < CONFIG.world.minCoinValue) {
       problems.push(`coins and stash are worth ${value}, a world needs ${CONFIG.world.minCoinValue}`);
     }
+  }
+  return problems;
+}
+
+function desertProblems(level: LevelData): string[] {
+  const problems: string[] = [];
+  const Q = CONFIG.desert.quicksand;
+  const S = CONFIG.desert.storm;
+  const sand = level.quicksand ?? [];
+  const storms = level.storms ?? [];
+  for (const id of duplicates(sand.map((q) => q.id))) problems.push(`quicksand id "${id}" is used twice`);
+  for (const id of duplicates(storms.map((s) => s.id))) problems.push(`storm id "${id}" is used twice`);
+
+  // The deepest a player can be and still jump clear.
+  const jumpHeight = (CONFIG.player.jumpSpeed * Q.jumpMultiplier) ** 2 / (2 * CONFIG.player.gravity);
+  for (const q of sand) {
+    if (q.w <= 0 || q.depth <= 0) problems.push(`quicksand ${q.id} needs a positive width and depth`);
+    if (q.depth > jumpHeight - Q.minJumpClearPx) problems.push(`quicksand ${q.id} is too deep to jump out of`);
+    if (q.x < 0 || q.x + q.w > level.width || q.y < 0 || q.y + q.depth > level.height) {
+      problems.push(`quicksand ${q.id} is outside the level`);
+    }
+    const covered = [...level.platforms, ...level.oneWay].some(
+      (p) => p.x < q.x + q.w && p.x + p.w > q.x && p.y < q.y + q.depth && p.y + p.h > q.y,
+    );
+    if (covered) problems.push(`quicksand ${q.id} has a platform inside it`);
+  }
+
+  for (const s of storms) {
+    const top = s.y ?? 0;
+    const height = s.h ?? level.height - top;
+    if (s.w <= 0 || height <= 0) problems.push(`storm ${s.id} needs a positive size`);
+    if (s.x < 0 || s.x + s.w > level.width || top < 0 || top + height > level.height) {
+      problems.push(`storm ${s.id} is outside the level`);
+    }
+    if (s.direction !== 1 && s.direction !== -1) problems.push(`storm ${s.id} needs a direction of 1 or -1`);
+    if ((s.warnMs ?? S.warnMs) < S.minWarnMs) problems.push(`storm ${s.id} warns for too short a time`);
+    if ((s.idleMs ?? S.idleMs) <= 0 || (s.activeMs ?? S.activeMs) <= 0 || (s.offsetMs ?? 0) < 0) {
+      problems.push(`storm ${s.id} has a bad timing`);
+    }
+    const strength = s.strength ?? 1;
+    if (strength <= 0 || strength > S.maxStrength) problems.push(`storm ${s.id} has a bad strength`);
+  }
+  return problems;
+}
+
+/** The most coins a secret pays. */
+export function secretPayout(secret: SecretData): number {
+  if (secret.kind === 'trail') return secret.path.length;
+  return secret.coins ?? CONFIG.secrets.maxCoinsPerSecret;
+}
+
+function secretProblems(secret: SecretData, inBounds: (x: number, y: number) => boolean): string[] {
+  const problems: string[] = [];
+  const bad = (what: string): void => void problems.push(`secret ${secret.id} ${what}`);
+  const points = [{ x: secret.x, y: secret.y }];
+  if (secret.kind === 'chime') {
+    if (secret.chimes.length < CONFIG.secrets.chimeNotes || secret.chimes.length > 4) bad('needs 3 or 4 chimes');
+    points.push(...secret.chimes);
+  } else if (secret.kind === 'catch') {
+    const { x, w, floorY } = secret.area;
+    if (!(w > 0)) bad('has an empty area');
+    points.push({ x, y: floorY }, { x: x + w, y: floorY });
+  } else points.push(...secret.path);
+  if (!secret.name) bad('needs a name');
+  if (points.some((p) => !inBounds(p.x, p.y))) bad('is outside the level');
+  const pays = secretPayout(secret);
+  if (!Number.isInteger(pays) || pays < 1 || pays > CONFIG.secrets.maxCoinsPerSecret) {
+    bad(`must pay 1 to ${CONFIG.secrets.maxCoinsPerSecret} coins, not ${pays}`);
   }
   return problems;
 }

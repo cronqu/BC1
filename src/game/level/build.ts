@@ -3,6 +3,9 @@ import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import type { BridgeData, LevelData, Platform, Rect } from '../../levels/types';
 import { canvasTexture, css, glow, gradient, roundRect, type C } from '../art/canvas';
+import { paintSails } from '../art/countryScenery';
+import { DECOR_MILL } from '../art/decorWorlds';
+import { rug, RUGS } from '../art/desertScenery';
 import { addPlatformImages, decorTexture, spikesTexture } from '../art/levelArt';
 import { addSnowman } from './snowman';
 import { edge, lighten, PALETTES, shade, STYLE } from '../art/style';
@@ -159,14 +162,24 @@ export function buildDecor(ctx: LevelContext): void {
   for (const d of ctx.level.decor ?? []) {
     if (d.text) buildBoard(ctx, d.x, d.y, d.text);
     if (d.kind === 'snowman') addSnowman(ctx, d);
-    ctx.scene.add
+    const image = ctx.scene.add
       .image(d.x, d.y + 2, decorTexture(ctx.scene, ctx.level.theme, d.kind))
       .setOrigin(0.5, 1)
       .setScale(d.scale ?? 1)
       .setFlipX(d.flip ?? false)
       // The forest backdrop sits behind all other decor.
       .setDepth(d.kind === 'grove' ? -7 : -6);
+    if (d.kind === 'windmill') addSails(ctx, image);
   }
+}
+
+/** Turning sails on the hub of a windmill. */
+function addSails({ scene }: LevelContext, mill: Phaser.GameObjects.Image): void {
+  const { h, hubY, sails } = DECOR_MILL;
+  const key = canvasTexture(scene, 'decor-windmill-sails', sails, sails, (c) => paintSails(c, sails));
+  const k = mill.scale;
+  const image = scene.add.image(mill.x, mill.y - (h - hubY) * k, key).setScale(k).setDepth(mill.depth + 0.1);
+  scene.tweens.add({ targets: image, angle: 360, duration: 21_000, repeat: -1 });
 }
 
 /** A readable board floating above a sign post. */
@@ -197,6 +210,10 @@ export function buildHouses(ctx: LevelContext): void {
   const H = CONFIG.house;
   const p = PALETTES[ctx.level.theme];
   const snowy = ctx.level.theme === 'ice';
+  const desert = ctx.level.theme === 'desert';
+  const country = ctx.level.theme === 'countryside';
+  // Sandstone walls in the desert, pale plaster between oak boards in the countryside.
+  const wallColour = desert ? 0xb0604e : p.wood;
   (ctx.level.houses ?? []).forEach((house, index) => {
     const { x, y, w, h } = house;
     const top = y - h;
@@ -216,11 +233,28 @@ export function buildHouses(ctx: LevelContext): void {
 
     // The back wall: warm boards, a lit window and a shelf with jars.
     picture('back', x, top, w, h, -5, (c) => {
-      const inside = shade(p.wood, 0.34);
+      const inside = desert ? 0x7a3c50 : country ? 0x80503c : shade(p.wood, 0.34);
       c.fillStyle = gradient(c, 0, 0, 0, h, [[0, shade(inside, 0.35)], [0.45, inside], [1, shade(inside, 0.12)]]);
       c.fillRect(0, 0, w, h);
       c.fillStyle = css(shade(inside, 0.4), 0.7);
-      for (let px = 24; px < w; px += 24) c.fillRect(px, 0, 2, h);
+      if (desert) {
+        // Courses of cut stone, and rugs on the wall.
+        for (let py = 20, k = 0; py < h; py += 20, k++) {
+          c.fillRect(0, py, w, 1.6);
+          for (let px = (k % 2) * 17 + 12; px < w; px += 34) c.fillRect(px, py, 1.6, 20);
+        }
+        rug(c, w * 0.02 + 8, 34, 24, 58, RUGS[2], RUGS[3], 1);
+        rug(c, w * 0.44, 40, 22, 48, RUGS[0], 0xeac4a4, 2);
+      } else for (let px = 24; px < w; px += 24) c.fillRect(px, 0, 2, h);
+      if (country) {
+        // A plaster band with oak braces.
+        c.fillStyle = css(0xc09a84, 0.55);
+        c.fillRect(0, 22, w, 58);
+        c.fillStyle = css(shade(inside, 0.35));
+        c.fillRect(0, 19, w, 5);
+        c.fillRect(0, 78, w, 5);
+        for (const px of [w * 0.13, w * 0.5]) c.fillRect(px, 22, 6, 58);
+      }
       const wx = w * 0.22;
       glow(c, wx + 22, 49, 66, p.warm, 0.55);
       roundRect(c, wx, 30, 44, 38, 6);
@@ -245,8 +279,8 @@ export function buildHouses(ctx: LevelContext): void {
       if (wallH <= 0) continue;
       const wall: Rect = { x: wx, y: top, w: H.wallWidth, h: wallH };
       picture(side, wx - 1, top - 1, H.wallWidth + 2, wallH + 2, 3, (c) => {
-        block(c, 1, 1, H.wallWidth, wallH, p.wood);
-        c.fillStyle = css(shade(p.wood, 0.4), 0.7);
+        block(c, 1, 1, H.wallWidth, wallH, wallColour);
+        c.fillStyle = css(shade(wallColour, 0.4), 0.7);
         for (let py = 16; py < wallH; py += 16) c.fillRect(2, py, H.wallWidth - 2, 2);
       });
       staticBox(ctx, ctx.solids, wall);
@@ -259,13 +293,29 @@ export function buildHouses(ctx: LevelContext): void {
     });
     picture('roof', roof.x - 2, roof.y - 2, roof.w + 4, roof.h + 14, 3, (c) => {
       block(c, 2, 2, roof.w, roof.h, p.accent, 8);
+      if (desert) {
+        // Striped cloth with a scalloped edge.
+        const wide = 22;
+        c.save();
+        roundRect(c, 3, 3, roof.w - 2, roof.h + 8, 7);
+        c.clip();
+        for (let px = 2, k = 0; px < roof.w; px += wide, k++) {
+          const tone = k % 2 ? 0xe8bc9c : p.accent;
+          c.beginPath();
+          c.rect(px, 2, wide, roof.h - 4);
+          c.arc(px + wide / 2, roof.h - 3, wide / 2, 0, Math.PI);
+          c.fillStyle = gradient(c, 0, 2, 0, roof.h + 8, [[0, lighten(tone, 0.2)], [0.5, tone], [1, shade(tone, 0.35)]]);
+          c.fill();
+        }
+        c.restore();
+      }
       c.fillStyle = css(shade(p.accent, 0.28));
-      for (let px = 14; px < roof.w - 6; px += 20) {
+      if (!desert) for (let px = 14; px < roof.w - 6; px += 20) {
         c.beginPath();
         c.arc(px, roof.h - 4, 6, 0, Math.PI);
         c.fill();
       }
-      const cap = snowy ? 0xfafdff : lighten(p.accent, 0.4);
+      const cap = snowy ? 0xfafdff : desert ? 0xffe6c4 : lighten(p.accent, 0.4);
       roundRect(c, 2, 2, roof.w, 9, 4);
       c.fillStyle = css(cap);
       c.fill();

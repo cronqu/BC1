@@ -116,7 +116,16 @@ async function driver(page, context, touch) {
     });
 
   /** State and level elements in one round trip, to keep the reaction time short. */
-  const look = () => page.evaluate(() => ({ s: window.__coinChase.getState(), e: window.__coinChase.elements() }));
+  // "e" is null once the level has closed (the thief has been called and the scene has changed).
+  const look = () =>
+    page.evaluate(() => {
+      const s = window.__coinChase.getState();
+      try {
+        return { s, e: window.__coinChase.elements() };
+      } catch {
+        return { s, e: null };
+      }
+    });
   // Time between reading the game and a key or touch taking effect, in seconds.
   const LAG = 0.1;
 
@@ -129,11 +138,14 @@ async function driver(page, context, touch) {
     const dir = Math.sign(target - first.x) || 1;
     const todo = [...jumps];
     let jumpUntil = 0;
+    let hopping = false; // in the air after jumping over a helper
+    // Find the touch buttons before setting off: the first search is too slow to do in front of a helper.
+    if (touch) for (const name of ['left', 'right', 'jump']) await buttonPoint(name);
     const end = Date.now() + ms;
     let ok = false;
     while (Date.now() < end) {
       const { s, e } = await look();
-      if (s.lives < first.lives || s.alerting) break;
+      if (!e || s.lives < first.lives || s.alerting) break;
       const gap = (target - s.x) * dir;
       if (!stop && gap <= 0) {
         ok = true;
@@ -155,14 +167,28 @@ async function driver(page, context, touch) {
       const listed = todo.length && (s.x - todo[0]) * dir >= -20;
       if (s.onGround && (listed || helperAhead) && Date.now() > jumpUntil) {
         if (listed) todo.shift();
+        hopping = !listed;
         await release('jump');
         await press('jump');
         await steer(dir);
         jumpUntil = Date.now() + 450;
         continue;
       }
-      if (Date.now() > jumpUntil) await release('jump');
-      if (trapAhead && s.onGround) await steer(0);
+      // Jump stays held until landing: on a slow machine the game falls behind the clock, and letting go by
+      // the clock would cut the jump short.
+      if (Date.now() > jumpUntil && s.onGround) {
+        await release('jump');
+        hopping = false;
+      }
+      // A hop over a helper can carry on into a trap that has started to warn. Once the helper is behind,
+      // a careful player pulls back and lands short.
+      const landingInTrap =
+        hopping &&
+        !s.onGround &&
+        e.traps.some((t) => t.phase !== 'idle' && (t.x - s.x) * dir > 0 && (t.x - s.x) * dir < 150 && Math.abs(t.y - s.y) < 260) &&
+        !e.helpers.some((h) => (h.x - s.x) * dir > -40 && (h.x - s.x) * dir < 120 && Math.abs(h.y - s.y) < 120);
+      if (landingInTrap) await steer(s.vx * dir > 40 ? -dir : 0);
+      else if (trapAhead && s.onGround) await steer(0);
       else if (stop && s.onGround) {
         const coast = (s.vx * Math.abs(s.vx)) / (2 * (s.surface === 'ice' ? 330 : 2200)) + s.vx * LAG;
         if (Math.abs(d) < 70 && Math.abs(s.vx) < 50) {
@@ -724,6 +750,17 @@ async function budget(d, page) {
   check('entering with 60: the stash reaches 100 and calls the thief', fired && took.stashTaken && took.score >= 100, `score ${took.score}`);
 
   await enter(0);
+  // The level changes to the race a moment after the thief is called, which a slow machine can miss
+  // between two readings. So the page itself notes the state in the frame the alert fires.
+  await hook(() => {
+    window.__alertAt = null;
+    const watch = () => {
+      const s = window.__coinChase.getState();
+      if (s?.levelId === 'world:ice' && s.alerting) window.__alertAt = s;
+      else requestAnimationFrame(watch);
+    };
+    watch();
+  });
   // This check is about how many coins the main path holds, not about how well the walking bot plays. So
   // after each part it is given the main coins it walked under without jumping for, and the points that a
   // lost life took. The detail line says how much that was.
@@ -737,7 +774,13 @@ async function budget(d, page) {
       const api = window.__coinChase;
       const at = api.getState();
       if (lost) api.setScore(at.score + lost);
-      const ids = api.elements().coins.filter((c) => c.id.startsWith('m') && c.x <= at.x).map((c) => c.id);
+      let coins;
+      try {
+        coins = api.elements().coins;
+      } catch {
+        return 0; // the level closed for the thief between the two reads
+      }
+      const ids = coins.filter((c) => c.id.startsWith('m') && c.x <= at.x).map((c) => c.id);
       for (const id of ids) api.collectCoin(id);
       return ids.length;
     }, Math.max(0, lives - s.lives) * 10);
@@ -748,7 +791,7 @@ async function budget(d, page) {
   };
   await follow('far end', { each: tidy, house: () => d.tap('action') });
   await d.until((s) => s.alerting, 1500);
-  const end = await d.state();
+  const end = (await hook(() => window.__alertAt)) ?? (await d.state());
   check(
     'entering with 0: the main path with the stash reaches 100 before the level ends',
     end.alerting && end.stashTaken && end.score >= 100 && end.x < 10900,
