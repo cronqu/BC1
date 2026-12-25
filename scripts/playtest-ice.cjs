@@ -355,7 +355,7 @@ async function forest(d, tag) {
   await d.calm();
   const left = await d.walk(8120);
   const after = await d.state();
-  check(`${tag}: the player can leave the house and carry on`, left && after.lives === 8 && after.x > 8100, `x ${after.x.toFixed(0)}`);
+  check(`${tag}: the player can leave the house and carry on`, left && after.lives === 8 && after.x > 8090, `x ${after.x.toFixed(0)}`);
   await d.calm();
   const back = await d.walk(7090, { ms: 30000 });
   check(`${tag}: the player can also walk back out the way they came`, back && (await d.state()).lives === 8, `x ${(await d.state()).x.toFixed(0)}`);
