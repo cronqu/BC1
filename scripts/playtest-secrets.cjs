@@ -64,7 +64,9 @@ async function player(page, context, touch) {
   /** Stands under one chime and jumps into it. */
   const bump = async (id, index) => {
     const s = await secret(id);
-    await d.walk(s.game.chimes[index].x, { tolerance: 14 });
+    // A bell is 18 px across and the hero wider still, so 20 px either side is under it. A finer stop
+    // can take the walking bot so long that the answer time runs out.
+    await d.walk(s.game.chimes[index].x, { tolerance: 20 });
     const before = `${s.game.step}/${s.game.misses}/${s.game.stage}`;
     await d.press('jump');
     await poll(id, (q) => `${q.game.step}/${q.game.misses}/${q.game.stage}` !== before, 1500);

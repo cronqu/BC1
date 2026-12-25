@@ -194,6 +194,8 @@ async function driver(page, context, touch) {
         if (Math.abs(d) < 70 && Math.abs(s.vx) < 50) {
           // Nearly there: nudge with a short tap.
           await steer(Math.sign(d));
+          // Hold until the game shows the hero moving: a tap shorter than a frame is often missed.
+          await until((q) => q.vx * Math.sign(d) > 60, 300);
           await steer(0);
           await wait(120);
         } else if (Math.sign(d - coast) === Math.sign(d) && Math.abs(d - coast) > 20) await steer(Math.sign(d));
