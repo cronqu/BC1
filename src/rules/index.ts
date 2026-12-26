@@ -12,3 +12,5 @@ export * from './easyMode';
 export * from './newGame';
 export * from './save';
 export * from './secrets';
+export * from './powerUps';
+export * from './costs';

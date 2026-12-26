@@ -3,6 +3,7 @@
  * hop, loose cubes that break, a toy ferry and a lift.
  */
 import { CONFIG } from '../config';
+import { outerRails } from './rails';
 import type { LevelData, PathPoint, Platform, CoinData } from './types';
 
 const GROUND = 1730;
@@ -74,6 +75,26 @@ const thiefPath: PathPoint[] = [
   p(1300, 8),
 ];
 
+/** The ledges, storey by storey. Those reaching the sides of the tower end in a rail. */
+const ledges: Platform[] = [
+  // 1: two loose cubes, then a jump.
+  wood(1000, 1420, 1), blocks(420, 790, 1), wood(90, 300, 1),
+  // 2: an easy run with one cube to hop.
+  wood(90, 600, 2), blocks(600, 1000, 2), wood(1000, 1420, 2),
+  // 3: two jumps.
+  blocks(990, 1420, 3), blocks(630, 890, 3), wood(90, 530, 3),
+  // 4: a ride on the toy ferry.
+  wood(90, 460, 4), wood(890, 1420, 4),
+  // 5: a long bridge, then the lift.
+  wood(90, 200, 5), blocks(200, 520, 5), wood(835, 1420, 5),
+  // 6: two little hops by way of a block in the middle.
+  wood(230, 575, 6), blocks(640, 740, 6), blocks(805, 1180, 6), wood(1180, 1420, 6),
+  // 7: two cubes to hop.
+  wood(90, 600, 7), blocks(600, 1420, 7),
+  // The roof.
+  wood(90, 600, 8), blocks(720, 1150, 8), wood(1150, 1420, 8),
+];
+
 export const cubeRace: LevelData = {
   name: 'Block Tower',
   kind: 'thiefRace',
@@ -86,24 +107,8 @@ export const cubeRace: LevelData = {
     cube(574, 2),
     cube(908, 7), cube(490, 7),
   ],
-  oneWay: [
-    // 1: two loose cubes, then a jump.
-    wood(1000, 1420, 1), blocks(420, 790, 1), wood(90, 300, 1),
-    // 2: an easy run with one cube to hop.
-    wood(90, 600, 2), blocks(600, 1000, 2), wood(1000, 1420, 2),
-    // 3: two jumps.
-    blocks(990, 1420, 3), blocks(630, 890, 3), wood(90, 530, 3),
-    // 4: a ride on the toy ferry.
-    wood(90, 460, 4), wood(890, 1420, 4),
-    // 5: a long bridge, then the lift.
-    wood(90, 200, 5), blocks(200, 520, 5), wood(835, 1420, 5),
-    // 6: two little hops by way of a block in the middle.
-    wood(230, 575, 6), blocks(640, 740, 6), blocks(805, 1180, 6), wood(1180, 1420, 6),
-    // 7: two cubes to hop.
-    wood(90, 600, 7), blocks(600, 1420, 7),
-    // The roof.
-    wood(90, 600, 8), blocks(720, 1150, 8), wood(1150, 1420, 8),
-  ],
+  oneWay: ledges,
+  rails: outerRails(ledges, 90, 1420),
   coins,
   hazards: [],
   helpers: [],

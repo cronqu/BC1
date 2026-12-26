@@ -170,7 +170,7 @@ export class RaceController {
 
   private run(ms: number): void {
     // The player is checked first, so a dead heat goes their way.
-    if (overlaps(this.scene.playerRect, this.race.finish)) {
+    if (!this.scene.climb.active && overlaps(this.scene.playerRect, this.race.finish)) {
       this.order.push(PLAYER);
       this.finishForPlayer();
       return;

@@ -249,17 +249,24 @@ async function losingLives(browser) {
   const t = await helpers(page, context, false);
   const { state, teleport, until, wait, press, releaseAll, calm, falling } = t;
   const piece = async (id) => (await t.elements()).crumbling.find((p) => p.id === id)?.state;
-  /** Holds towards the helper until it takes a life. */
+  /**
+   * Holds towards the helper until it bumps, which costs coins only. Then the hero is hurt where they are, as
+   * a hazard would, to check how a lost life works inside a drop.
+   */
   const meetHelper = async () => {
+    const before = (await state()).bumps;
     const end = Date.now() + 9000;
     while (Date.now() < end) {
       const s = await state();
-      if (s.lives < 8) break;
+      if (s.bumps > before) break;
       const h = (await t.elements()).helpers[0];
       if (s.onGround && s.y === 2760) await t.steer(Math.abs(h.x - s.x) < 8 ? 0 : Math.sign(h.x - s.x));
       await wait(16);
     }
     await releaseAll();
+    const bumped = await state();
+    if (bumped.bumps === before || bumped.lives !== 8) return false;
+    await page.evaluate(() => window.__coinChase.hurt());
     return (await state()).lives === 7;
   };
 
@@ -274,7 +281,7 @@ async function losingLives(browser) {
   await wait(700);
   const back = await state();
   const now = await falling();
-  check('a helper in a drop takes a life', hit);
+  check('a helper in a drop costs no life, and a hazard there takes one', hit);
   check('the hero returns to safe ground in view', back.x > 790 && back.x < 890 && back.y === 2690 && back.onGround, `x ${back.x.toFixed(0)}, y ${back.y.toFixed(0)}`);
   check('the drop carries on from where it was', was.drop === 'guarded' && now.drop === 'guarded' && now.scrollY >= atHit.scrollY - 0.5, `${atHit.scrollY.toFixed(0)} then ${now.scrollY.toFixed(0)}`);
   check('never above the view or in mid-air', back.y - HERO_H >= now.camera.y && back.y - now.camera.y <= VIEW_H, `feet ${(back.y - now.camera.y).toFixed(0)} px down`);

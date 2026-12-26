@@ -302,16 +302,18 @@ async function elements(d) {
   await d.shot('10-helpers');
   await d.fresh();
   await d.teleport(3700);
+  await d.hook(() => window.__coinChase.setScore(25));
   await d.press('right');
-  const hit = await d.until((s) => s.lives === 7, 6000);
+  const hit = await d.until((s) => s.bumps >= 1, 6000);
   await d.releaseAll();
   await d.wait(900);
   const s = await d.state();
-  check('walking into a helper costs one life and returns to safe ground', hit && s.lives === 7 && s.x < 3820 - 40, `x ${s.x.toFixed(0)}`);
+  check('walking into a helper costs coins, not a life, and the hero stays nearby', hit && s.lives === 8 && s.score < 25 && s.x > 3700 && s.x < 3940, `x ${s.x.toFixed(0)}, score ${s.score}`);
   await d.calm();
   await d.teleport(3700);
+  const bumped = (await d.state()).bumps; // the one just shown
   await d.walk(4520, { stop: false });
-  check('both helpers can be jumped over', (await d.state()).lives === 8);
+  check('both helpers can be jumped over', (await d.state()).lives === 8 && (await d.state()).bumps === bumped);
 
   // The lever: without it the high bank cannot be reached, with it the bridge slides out.
   await d.fresh();
@@ -326,7 +328,7 @@ async function elements(d) {
   await d.wait(3000);
   await d.releaseAll();
   let q = await d.state();
-  check('without the lever the bank cannot be reached, and nothing is lost', q.x < 5040 && q.lives === 8, `x ${q.x.toFixed(0)} y ${q.y.toFixed(0)}`);
+  check('without the lever the bank cannot be reached, and nothing is lost', q.x < 5040 && q.lives === 8 && q.bumps === 0, `x ${q.x.toFixed(0)} y ${q.y.toFixed(0)}`);
   await d.shot('11-ditch-before');
   await d.teleport(4560);
   await lever(d);
@@ -334,7 +336,7 @@ async function elements(d) {
   await d.shot('12-bridge');
   await d.walk(5100, { jumps: [4640], stop: false });
   q = await d.state();
-  check('the bridge leads to the high bank', q.x >= 5060 && q.lives === 8, `x ${q.x.toFixed(0)}`);
+  check('the bridge leads to the high bank', q.x >= 5060 && q.lives === 8 && q.bumps === 0, `x ${q.x.toFixed(0)}`);
 
   await d.fresh();
   await d.teleport(8000);
@@ -371,7 +373,7 @@ async function elements(d) {
   await d.release('right');
   const landed = await d.until((s2) => s2.onGround && s2.x > 9790 && s2.y >= 316 && s2.y <= 328, 3000);
   await d.releaseAll();
-  check('the second swing carries the hero from one ledge to the other', boarded && landed && (await d.state()).lives === 8, `boarded ${boarded}, x ${(await d.state()).x.toFixed(0)}`);
+  check('the second swing carries the hero from one ledge to the other', boarded && landed && (await d.state()).lives === 8 && (await d.state()).bumps === 0, `boarded ${boarded}, x ${(await d.state()).x.toFixed(0)}`);
 
   // Walking off either side of either ledge, or letting go of the swing part way, lands on clear grass.
   for (const [name, x, dir] of [['left ledge, towards the swing', 9540, 'right'], ['left ledge, backwards', 9540, 'left'], ['right ledge, towards the swing', 9840, 'left']]) {
@@ -382,7 +384,7 @@ async function elements(d) {
     await d.releaseAll();
     await d.wait(3000);
     const q = await d.state();
-    check(`stepping off the ${name} is safe`, down && q.lives === 8 && q.y === G, `x ${q.x.toFixed(0)} y ${q.y.toFixed(0)}, lives ${q.lives}`);
+    check(`stepping off the ${name} is safe`, down && q.lives === 8 && q.bumps === 0 && q.y === G, `x ${q.x.toFixed(0)} y ${q.y.toFixed(0)}, lives ${q.lives}`);
   }
   await d.fresh();
   const near = (await d.elements()).helpers.filter((h) => h.x > 9300 && h.x < 10100);
@@ -392,7 +394,7 @@ async function elements(d) {
   await d.teleport(9950, G, 100);
   const broke = await d.until((s2) => s2.y > 470 && s2.onGround, 3000);
   await d.shot('18-planks-broken');
-  check('old planks break under a still hero, onto a safe floor', broke && (await d.state()).lives === 8);
+  check('old planks break under a still hero, onto a safe floor', broke && (await d.state()).lives === 8 && (await d.state()).bumps === 0);
   // Out of the cellar and well away, then they mend.
   await d.teleport(9600);
   await d.wait(3600);
@@ -406,7 +408,7 @@ async function forest(d, tag) {
   await d.shot(`${tag}-19-forest`);
   const sneaked = await d.walk(7430);
   const inside = await d.state();
-  check(`${tag}: the wood can be crossed into the house`, sneaked && inside.lives === 8, `x ${inside.x.toFixed(0)}, lives ${inside.lives}`);
+  check(`${tag}: the wood can be crossed into the house`, sneaked && inside.lives === 8 && inside.bumps === 0, `x ${inside.x.toFixed(0)}, lives ${inside.lives}`);
   await d.calm();
   await d.wait(150);
   const before = (await d.state()).score;
@@ -438,7 +440,7 @@ async function forest(d, tag) {
     was = x;
   }
   const back = await d.walk(7110);
-  check(`${tag}: and can walk back out the way they came`, back && (await d.state()).lives === 8, `x ${(await d.state()).x.toFixed(0)}`);
+  check(`${tag}: and can walk back out the way they came`, back && (await d.state()).lives === 8 && (await d.state()).bumps === 0, `x ${(await d.state()).x.toFixed(0)}`);
 }
 
 async function portals(d, level) {
@@ -475,7 +477,7 @@ async function portals(d, level) {
     const s = await d.state();
     await d.shot(`21-portal-${i + 1}`);
     const there = Math.abs(s.x - spot.x) < 40 && Math.abs(s.y - spot.y) < 3;
-    check(`portal spot ${i + 1} is reached by real keys`, there && s.lives === 8, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)}`);
+    check(`portal spot ${i + 1} is reached by real keys`, there && s.lives === 8 && s.bumps === 0, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)}`);
     await d.tap('action');
     await d.wait(600);
     const p = await d.hook(() => window.__coinChase.portal());
@@ -555,7 +557,7 @@ async function secrets(d) {
   await d.releaseAll();
   await d.wait(150);
   now = await secret('normal-dash');
-  check('meadow dash: catching the trail pays 4', now.finished && now.paid === 4 && (await d.state()).score === base + 4 && (await d.state()).lives === 8, `paid ${now.paid}`);
+  check('meadow dash: catching the trail pays 4', now.finished && now.paid === 4 && (await d.state()).score === base + 4 && (await d.state()).lives === 8 && (await d.state()).bumps === 0, `paid ${now.paid}`);
 }
 
 async function neverStuck(d, level) {
@@ -612,7 +614,7 @@ async function neverStuck(d, level) {
       ok = ok && out;
       if (!out) console.log(`      ${name} ${dir}: at ${JSON.stringify(await d.state())}`);
     }
-    check(`${name}: the hero can get out`, ok && (await d.state()).lives === 8);
+    check(`${name}: the hero can get out`, ok && (await d.state()).lives === 8 && (await d.state()).bumps === 0);
   }
   await d.fresh();
   await d.teleport(10600);
@@ -620,7 +622,7 @@ async function neverStuck(d, level) {
   await d.until((s) => s.x > level.width - 20, 4000);
   await d.releaseAll();
   await d.shot('25-far-end');
-  check('the far end can be reached and walked back from', (await d.walk(10250, { ms: 8000 })) && (await d.state()).lives === 8);
+  check('the far end can be reached and walked back from', (await d.walk(10250, { ms: 8000 })) && (await d.state()).lives === 8 && (await d.state()).bumps === 0);
 }
 
 async function hundred(d) {

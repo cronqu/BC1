@@ -1,4 +1,5 @@
 import { CONFIG } from '../config';
+import type { PowerUpId } from './powerUps';
 
 export type WorldId = (typeof CONFIG.worlds.defaultOrder)[number];
 export type FloorStyle = (typeof CONFIG.mansion.floorStyles)[number];
@@ -41,6 +42,9 @@ export interface WorldProgress {
   finishedSecretIds: string[];
   /** Bonus coins each secret has paid in this world attempt, so retries stay within the cap. */
   secretCoins: Record<string, number>;
+  /** Power-ups gained from secrets in this world attempt, and those already used up. */
+  powerUps: PowerUpId[];
+  spentPowerUps: PowerUpId[];
 }
 
 export interface FloorVisit {

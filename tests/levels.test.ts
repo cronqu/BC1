@@ -116,8 +116,9 @@ describe('race levels', () => {
   it('gives the thief a time a competent run can beat', () => {
     const time = typical('race:ice', 0, CONFIG.race.thiefBaseSpeed, CONFIG.race.thief);
     console.log('ice race, typical thief seconds:', time.toFixed(1));
-    expect(time).toBeGreaterThan(98);
-    expect(time).toBeLessThan(116);
+    // The thief is about 10% slower than in the first build (kinder play): 114 to 103.
+    expect(time).toBeGreaterThan(108);
+    expect(time).toBeLessThan(128);
   });
 
   it('keeps the clock tower thief fair when Meadowmere is the third world', () => {
@@ -128,8 +129,8 @@ describe('race levels', () => {
     const desert = typical('race:desert', 0, CONFIG.race.thiefBaseSpeed * (1 + CONFIG.race.thiefStepPerPosition), CONFIG.race.thief);
     console.log('at default positions, ice and desert thief seconds:', ice.toFixed(1), desert.toFixed(1));
     // Short enough to lose by dawdling, long enough that a clean climb of about 55 seconds wins by far.
-    expect(time).toBeGreaterThan(80);
-    expect(time).toBeLessThan(100);
+    expect(time).toBeGreaterThan(89);
+    expect(time).toBeLessThan(111);
   });
 });
 
@@ -147,8 +148,8 @@ describe('the Desert world', () => {
       }
     }
     console.log('desert race, typical thief seconds:', (total / 100).toFixed(1));
-    expect(total / 100).toBeGreaterThan(98);
-    expect(total / 100).toBeLessThan(120);
+    expect(total / 100).toBeGreaterThan(108);
+    expect(total / 100).toBeLessThan(133);
   });
 });
 

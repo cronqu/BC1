@@ -4,6 +4,7 @@ import { dropHolding, insideDrop } from '../game/level/fallingPlan';
 import { isSafeSpot } from '../game/level/safeGround';
 import { allCoins, cubeRoomProblems } from './cubeRoom';
 import type { LevelData, Rect, SecretData } from './types';
+import { POWER_UPS } from '../rules/powerUps';
 
 const inside = (x: number, y: number, r: Rect): boolean => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
 
@@ -53,6 +54,7 @@ export function validateLevel(level: LevelData): string[] {
 
   problems.push(...desertProblems(level));
   problems.push(...dropProblems(level));
+  problems.push(...climbProblems(level));
 
   problems.push(...cubeRoomProblems(level));
   if (level.kind === 'openingRace' || level.kind === 'thiefRace') problems.push(...raceProblems(level, inBounds));
@@ -109,6 +111,24 @@ function desertProblems(level: LevelData): string[] {
     }
     const strength = s.strength ?? 1;
     if (strength <= 0 || strength > S.maxStrength) problems.push(`storm ${s.id} has a bad strength`);
+  }
+  return problems;
+}
+
+/** Rails stand on a ledge, and climb zones lie inside the level. */
+function climbProblems(level: LevelData): string[] {
+  const problems: string[] = [];
+  const ledges = [...level.platforms, ...level.oneWay];
+  for (const r of level.rails ?? []) {
+    if (!ledges.some((p) => Math.abs(p.y - r.y) < 1 && r.x >= p.x && r.x <= p.x + p.w)) {
+      problems.push(`a rail at ${r.x},${r.y} has no ledge under it`);
+    }
+  }
+  const zones = typeof level.climb === 'object' ? (level.climb.zones ?? []) : [];
+  for (const z of zones) {
+    if (z.w <= 0 || z.h <= 0 || z.x < 0 || z.x + z.w > level.width || z.y < 0 || z.y + z.h > level.height) {
+      problems.push('a climb zone is outside the level');
+    }
   }
   return problems;
 }
@@ -178,6 +198,7 @@ function secretProblems(secret: SecretData, inBounds: (x: number, y: number) => 
     points.push({ x, y: floorY }, { x: x + w, y: floorY });
   } else points.push(...secret.path);
   if (!secret.name) bad('needs a name');
+  if (secret.powerUp !== undefined && !POWER_UPS.includes(secret.powerUp)) bad(`gives an unknown power-up "${secret.powerUp}"`);
   if (points.some((p) => !inBounds(p.x, p.y))) bad('is outside the level');
   const pays = secretPayout(secret);
   if (!Number.isInteger(pays) || pays < 1 || pays > CONFIG.secrets.maxCoinsPerSecret) {

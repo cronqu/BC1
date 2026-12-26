@@ -11,7 +11,11 @@ export type SfxId = 'coin' | 'jump' | 'land' | 'hurt' | 'click' | 'countdown' | 
   // Cube world
   | 'turn'
   // Secrets (mini games)
-  | 'chime0' | 'chime1' | 'chime2' | 'chime3' | 'secretStart' | 'secretFound' | 'tick' | 'tryAgain';
+  | 'chime0' | 'chime1' | 'chime2' | 'chime3' | 'secretStart' | 'secretFound' | 'tick' | 'tryAgain'
+  // Power-ups
+  | 'powerUp' | 'pop'
+  // Kinder play: a bump from a helper, and the rescue bubble
+  | 'bump' | 'rescue';
 
 export interface Settings {
   musicVolume: number;
@@ -297,6 +301,14 @@ export class AudioEngine {
         case 'hurt':
           play(440, 0, 0.3, 0.18, 180, 'triangle');
           break;
+        case 'bump': // a soft double tap and two little coin notes
+          play(330, 0, 0.12, 0.12, 250, 'triangle');
+          play(1047, 0.09, 0.09, 0.05);
+          play(784, 0.17, 0.14, 0.05);
+          break;
+        case 'rescue': // a gentle rising bubble
+          [523, 659, 784, 1047].forEach((hz, i) => play(hz, i * 0.12, 0.3, 0.08, hz * 1.06));
+          break;
         case 'click':
           play(660, 0, 0.06, 0.12, 880, 'triangle');
           break;
@@ -322,6 +334,14 @@ export class AudioEngine {
           break;
         case 'secretFound':
           [72, 76, 79, 84, 79, 84].forEach((n, i) => play(hertz(n), i * 0.11, i === 5 ? 0.5 : 0.16, 0.13, undefined, 'triangle'));
+          break;
+        // A gentle rising shimmer, after the "secret found" tune has had its say.
+        case 'powerUp':
+          [76, 83, 88].forEach((n, i) => play(hertz(n), 0.7 + i * 0.09, i === 2 ? 0.5 : 0.2, 0.09));
+          break;
+        case 'pop':
+          play(520, 0, 0.09, 0.13, 1040);
+          this.hiss(out, t, 1600, 0.05, 0.05);
           break;
         case 'tick':
           play(1568, 0, 0.04, 0.06);

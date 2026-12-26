@@ -115,12 +115,15 @@ const around = (pad, far, degrees) => ({
   y: pad.y + far * Math.sin((degrees * Math.PI) / 180),
 });
 
+/** A long bare stretch of the test world: no traps, helpers or hazards, whatever their timing. */
+const CLEAR = 3300;
+
 async function padChecks(browser) {
   const t = await open(browser, 'pad', '/?level=test:world');
   await ready(t);
   const level = await t.info();
   const ground = level.spawn.y;
-  await t.teleport(1200, ground);
+  await t.teleport(CLEAR, ground);
   let at = await t.places();
 
   for (const name of ['left', 'right', 'up', 'down']) {
@@ -148,7 +151,7 @@ async function padChecks(browser) {
   await t.up(1);
 
   // Slide from one side to the other without lifting.
-  await t.teleport(1250, ground);
+  await t.teleport(CLEAR, ground);
   await t.down(1, at.right);
   await t.wait(500);
   const going = await t.state();
@@ -173,7 +176,7 @@ async function padChecks(browser) {
   check('lifting stops', gone === '' && (await t.held()) === '' && Math.abs((await t.state()).vx) < 5);
 
   // Walk and jump with two thumbs.
-  await t.teleport(1200, ground);
+  await t.teleport(CLEAR, ground);
   await t.down(1, at.right);
   await t.wait(200);
   await t.down(2, at.jump);
@@ -188,7 +191,7 @@ async function padChecks(browser) {
   await t.wait(900);
 
   const height = async (ms) => {
-    await t.teleport(1200, ground);
+    await t.teleport(CLEAR, ground);
     await t.down(2, at.jump);
     const from = Date.now();
     let top = ground;
@@ -209,7 +212,7 @@ async function padChecks(browser) {
   const long = await height(700);
   check('holding jump longer jumps higher', long > short + 20, `${short.toFixed(0)} then ${long.toFixed(0)} px`);
 
-  await t.teleport(1200, ground);
+  await t.teleport(CLEAR, ground);
   await t.down(2, at.jump);
   await t.move(2, { x: at.jump.x + at.jump.r * 1.3, y: at.jump.y - 6 });
   await t.wait(60);
@@ -217,7 +220,7 @@ async function padChecks(browser) {
   await t.lift();
   await t.wait(900);
 
-  await t.teleport(1200, ground);
+  await t.teleport(CLEAR, ground);
   await t.down(1, at.up);
   let highest = ground;
   for (let i = 0; i < 12; i++) {
@@ -229,7 +232,7 @@ async function padChecks(browser) {
 
   // The use button: dim in the open, bright beside the stash.
   await t.startLevel('test:world');
-  await t.teleport(1200, ground);
+  await t.teleport(CLEAR, ground);
   at = await t.places();
   check('away from the stash the use button shows, dim', at.action.visible && !at.action.enabled);
   await t.down(3, at.action);

@@ -47,6 +47,7 @@ export const EVENTS = {
   toast: 'coin:toast',
   outOfLives: 'coin:out-of-lives',
   levelStart: 'coin:level-start',
+  powerUp: 'coin:power-up',
 } as const;
 
 export type HintId = 'move' | 'jump' | 'climb' | 'interact' | 'stash' | 'ice' | 'crumble' | 'portal' | 'quicksand' | 'storm' | 'glide' | 'turn';

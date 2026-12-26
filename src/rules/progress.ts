@@ -10,5 +10,7 @@ export function freshProgress(): WorldProgress {
     portal: { spot: null, used: false, swap: null },
     finishedSecretIds: [],
     secretCoins: {},
+    powerUps: [],
+    spentPowerUps: [],
   };
 }

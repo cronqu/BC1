@@ -7,6 +7,7 @@ import { CONFIG } from '../../config';
 import type { DropData, LevelData } from '../../levels/types';
 import { cloudEdge, gliderView, gustPuff } from '../art/fallingFx';
 import { audio } from '../audio';
+import { session } from '../session';
 import { dropEntered, dropHolding, endScroll, headRoom, nextScroll, scrollSpeed, startScroll, stillInView } from './fallingPlan';
 
 /** Switches for the development hooks. */
@@ -49,6 +50,11 @@ export class Falling {
   ) {
     this.glider = level.glide ? gliderView(scene) : null;
     this.edge = level.drops?.length ? cloudEdge(scene) : null;
+  }
+
+  /** The big leaf power-up slows the glide, and the view with it. */
+  private get leafScale(): number {
+    return session.hasPowerUp('bigLeaf') ? CONFIG.powerUps.bigLeafGlide : 1;
   }
 
   get drop(): DropData | null {
@@ -116,7 +122,7 @@ export class Falling {
     this.scroll = nextScroll({
       scroll: this.scroll,
       dt,
-      speed: scrollSpeed(this.active!, reducedMotion()),
+      speed: scrollSpeed(this.active!, reducedMotion()) * this.leafScale,
       end: this.end,
       feetY: who.feetY,
       viewH: this.viewH,
@@ -172,7 +178,8 @@ export class Falling {
   /** The glider and the cloud edge. `hero` is null while nothing should show above the hero. */
   animate(dt: number, hero: { x: number; feetY: number; vx: number; gliding: boolean } | null): void {
     this.clockMs += dt;
-    this.glider?.update(hero?.gliding ?? false, hero?.x ?? 0, hero?.feetY ?? 0, hero?.vx ?? 0, dt);
+    const size = session.hasPowerUp('bigLeaf') ? CONFIG.powerUps.bigLeafSize : 1;
+    this.glider?.update(hero?.gliding ?? false, hero?.x ?? 0, hero?.feetY ?? 0, hero?.vx ?? 0, dt, size);
     if (!this.edge) return;
     const cam = this.scene.cameras.main;
     const near = hero && this.scrolling ? 1 - headRoom(hero.feetY, this.scroll) / CONFIG.falling.topEdgeWarnPx : 0;
@@ -186,7 +193,7 @@ export class Falling {
       scrolling: this.scrolling,
       scrollY: this.scroll,
       end: this.end,
-      speed: this.active ? scrollSpeed(this.active, reducedMotion()) : 0,
+      speed: this.active ? scrollSpeed(this.active, reducedMotion()) * this.leafScale : 0,
       topEdge: this.active ? this.scroll + CONFIG.falling.topEdgePx : null,
       done: [...this.done],
       costsLife: fallTuning.topEdgeCostsLife,

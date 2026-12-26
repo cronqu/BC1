@@ -292,13 +292,13 @@ export const fallingWorld: LevelData = {
   secrets: [
     {
       // A star pad just past the first landing.
-      id: 'falling-trail', kind: 'trail', name: 'Feather dash', skin: 'sky',
+      id: 'falling-trail', kind: 'trail', name: 'Feather dash', skin: 'sky', powerUp: 'bigLeaf',
       x: 1800, y: Y[1],
       path: [{ x: 1875, y: 916 }, { x: 1940, y: 862 }, { x: 2005, y: 862 }, { x: 2070, y: 916 }],
     },
     {
       // Wind chimes over a quiet ledge past the old planks.
-      id: 'falling-chimes', kind: 'chime', name: 'Wind chimes', skin: 'sky',
+      id: 'falling-chimes', kind: 'chime', name: 'Wind chimes', skin: 'sky', powerUp: 'cloudBoots',
       x: 3850, y: Y[2] - 92, chimes: [{ x: 3785, y: 1408 }, { x: 3850, y: 1408 }, { x: 3915, y: 1408 }], coins: 3,
     },
   ],

@@ -44,8 +44,12 @@ export class PlayerController {
   /** Set by levels that allow it: jump held while falling glides. */
   canGlide = false;
   gliding = false;
+  /** Below 1 the glide is slower (the big leaf power-up). */
+  glideScale = 1;
   private noGlideMs = 0;
   private dropThroughMs = 0;
+  /** While above 0 the hero is hopping back from a bump, and the pad is ignored. */
+  private recoilMs = 0;
 
   constructor(
     private body: Phaser.Physics.Arcade.Body,
@@ -74,6 +78,7 @@ export class PlayerController {
     this.gliding = false;
     this.noGlideMs = 0;
     this.dropThroughMs = 0;
+    this.recoilMs = 0;
   }
 
   /** True while a puff of wind is pushing the hero down through a one-way platform. */
@@ -93,6 +98,13 @@ export class PlayerController {
     this.dropThroughMs = throughMs;
     this.noGlideMs = noGlideMs;
     this.body.velocity.y = speed;
+  }
+
+  /** A small hop away from a bump. */
+  recoil(speedX: number, upSpeed: number, holdMs: number): void {
+    this.push(-upSpeed, 0, 0);
+    this.body.velocity.x = speedX;
+    this.recoilMs = holdMs;
   }
 
   nearestLadder(distance: number): Climbable | null {
@@ -121,7 +133,8 @@ export class PlayerController {
     const jumpPressed = input.jumpPressed();
     this.bufferMs = jumpPressed ? P.jumpBufferMs : Math.max(0, this.bufferMs - dtMs);
 
-    const moveX = input.moveX;
+    this.recoilMs = Math.max(0, this.recoilMs - dtMs);
+    const moveX = this.recoilMs > 0 ? 0 : input.moveX;
     const climbY = input.climbY;
     if (moveX !== 0) this.facing = moveX;
 
@@ -159,7 +172,7 @@ export class PlayerController {
       rate = speeding || moveX !== 0 ? P.airAccel : P.airDecel;
     }
     const target = moveX * P.runSpeed * (surface.speedMultiplier ?? 1) + (surface.drift ?? 0);
-    body.velocity.x = approach(body.velocity.x, target, rate * dt);
+    if (this.recoilMs <= 0) body.velocity.x = approach(body.velocity.x, target, rate * dt);
 
     if (this.bufferMs > 0 && this.coyoteMs > 0) this.jump(result, surface.jumpMultiplier);
 
@@ -171,7 +184,7 @@ export class PlayerController {
 
     body.velocity.y = Math.min(body.velocity.y + P.gravity * dt, P.maxFallSpeed);
     if (this.canGlide && !grounded && input.jumpHeld && this.noGlideMs <= 0 && body.velocity.y > 0) {
-      body.velocity.y = Math.min(body.velocity.y, CONFIG.falling.glideSpeed);
+      body.velocity.y = Math.min(body.velocity.y, CONFIG.falling.glideSpeed * this.glideScale);
       this.gliding = true;
     }
     this.fallSpeed = body.velocity.y;

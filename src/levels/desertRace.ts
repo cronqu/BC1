@@ -3,6 +3,7 @@
  * Old planks break, a rug ledge ferries across, and one storey has a light sandstorm. That storey has
  * no gaps and the wind stops well short of its ends, so the storm can only slow a climber down.
  */
+import { outerRails } from './rails';
 import type { CoinData, LevelData, PathPoint, Platform } from './types';
 
 const GROUND = 1730;
@@ -73,6 +74,26 @@ const thiefPath: PathPoint[] = [
   p(1300, 8),
 ];
 
+/** The ledges, storey by storey. Those reaching the sides of the tower end in a rail. */
+const ledges: Platform[] = [
+  // 1: two old planks, then a jump.
+  wood(1000, 1420, 1), stone(420, 790, 1), wood(90, 300, 1),
+  // 2: an easy run with one rock to hop.
+  wood(90, 600, 2), stone(600, 1000, 2), wood(1000, 1420, 2),
+  // 3: the rug ledge.
+  wood(900, 1420, 3), wood(90, 450, 3),
+  // 4: the windy storey, with no gaps.
+  wood(90, 600, 4), stone(600, 900, 4), wood(900, 1420, 4),
+  // 5: a long plank bridge, then the lift.
+  wood(90, 200, 5), stone(200, 520, 5), wood(835, 1420, 5),
+  // 6: the swing.
+  wood(230, 575, 6), stone(805, 1180, 6), wood(1180, 1420, 6),
+  // 7: two jumps.
+  wood(1000, 1420, 7), stone(640, 860, 7), wood(90, 500, 7),
+  // The roof.
+  wood(90, 600, 8), stone(720, 1150, 8), wood(1150, 1420, 8),
+];
+
 export const desertRace: LevelData = {
   name: 'Sandstone Tower',
   kind: 'thiefRace',
@@ -85,24 +106,8 @@ export const desertRace: LevelData = {
     rock(640, 2, 48),
     rock(480, 4), rock(900, 4),
   ],
-  oneWay: [
-    // 1: two old planks, then a jump.
-    wood(1000, 1420, 1), stone(420, 790, 1), wood(90, 300, 1),
-    // 2: an easy run with one rock to hop.
-    wood(90, 600, 2), stone(600, 1000, 2), wood(1000, 1420, 2),
-    // 3: the rug ledge.
-    wood(900, 1420, 3), wood(90, 450, 3),
-    // 4: the windy storey, with no gaps.
-    wood(90, 600, 4), stone(600, 900, 4), wood(900, 1420, 4),
-    // 5: a long plank bridge, then the lift.
-    wood(90, 200, 5), stone(200, 520, 5), wood(835, 1420, 5),
-    // 6: the swing.
-    wood(230, 575, 6), stone(805, 1180, 6), wood(1180, 1420, 6),
-    // 7: two jumps.
-    wood(1000, 1420, 7), stone(640, 860, 7), wood(90, 500, 7),
-    // The roof.
-    wood(90, 600, 8), stone(720, 1150, 8), wood(1150, 1420, 8),
-  ],
+  oneWay: ledges,
+  rails: outerRails(ledges, 90, 1420),
   coins,
   hazards: [],
   helpers: [],

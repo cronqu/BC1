@@ -1,4 +1,5 @@
 import { CONFIG } from '../config';
+import { POWER_UPS } from './powerUps';
 import type { GameState, HeroLook, WorldId } from './types';
 import { currentWorld } from './worldOrder';
 
@@ -133,6 +134,8 @@ const gameState = shape<GameState>({
     }),
     finishedSecretIds: list(text),
     secretCoins: record(amount),
+    powerUps: list(oneOf(POWER_UPS)),
+    spentPowerUps: list(oneOf(POWER_UPS)),
   }),
   mansion: shape({
     styleOrder: permutation(CONFIG.mansion.floorStyles),
@@ -163,12 +166,25 @@ function fromVersion1(data: Loose): Loose {
   };
 }
 
+/** Version 2 had no power-ups: add them, empty. A level gives back those of secrets already finished. */
+function fromVersion2(data: Loose): Loose {
+  const state = data.state as Loose | null | undefined;
+  if (state?.version !== 2) return fail();
+  const progress = state.progress as Loose | null | undefined;
+  return {
+    ...data,
+    version: 3,
+    state: { ...state, version: 3, progress: progress && { powerUps: [], spentPowerUps: [], ...progress } },
+  };
+}
+
 export function deserialize(saved: string | null | undefined): LoadResult {
   if (saved === null || saved === undefined || saved === '') return { ok: false, reason: 'missing' };
   try {
     let data = JSON.parse(saved) as Record<string, unknown>;
     if (typeof data?.version !== 'number') return { ok: false, reason: 'damaged' };
     if (data.version === 1) data = fromVersion1(data);
+    if (data.version === 2) data = fromVersion2(data);
     if (data.version !== CONFIG.saveVersion) return { ok: false, reason: 'version' };
     const savedAt = amount(data.savedAt);
     const state = gameState(data.state);

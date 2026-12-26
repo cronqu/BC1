@@ -121,7 +121,7 @@ describe('the Cube world', () => {
     }
     console.log('cube race, typical thief seconds at its default position:', (total / 100).toFixed(1));
     // A clean climb by real keys takes about 66 seconds (scripts/playtest-cube.cjs).
-    expect(total / 100).toBeGreaterThan(90);
-    expect(total / 100).toBeLessThan(105);
+    expect(total / 100).toBeGreaterThan(100);
+    expect(total / 100).toBeLessThan(116);
   });
 });

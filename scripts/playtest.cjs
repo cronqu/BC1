@@ -178,16 +178,17 @@ async function desktop(browser) {
   const route = level.helpers[0];
   await teleport(route.x1 - 160, ground, 600);
   await shot('desktop-10-helper');
+  await page.evaluate(() => window.__coinChase.setScore(25));
   const beforeHelper = await state();
-  await teleport((route.x1 + route.x2) / 2, ground, 0);
-  await page.evaluate(() => 0);
-  const hit = await until((s) => s.lives < beforeHelper.lives, 6000);
+  const middle = (route.x1 + route.x2) / 2;
+  await teleport(middle, ground, 0);
+  const hit = await until((s) => s.bumps > beforeHelper.bumps, 6000);
   await page.waitForTimeout(900);
   const afterHelper = await state();
   check(
-    'touching the helper costs a life and respawns clear of it',
-    hit && (afterHelper.x < route.x1 - 60 || afterHelper.x > route.x2 + 60),
-    `x ${afterHelper.x.toFixed(0)}`,
+    'touching the helper costs coins, not a life, and leaves the player where they are',
+    hit && afterHelper.lives === beforeHelper.lives && afterHelper.score === beforeHelper.score - 10 && Math.abs(afterHelper.x - middle) < 120,
+    `x ${afterHelper.x.toFixed(0)}, lives ${afterHelper.lives}, score ${beforeHelper.score} to ${afterHelper.score}`,
   );
 
   const lever = level.levers[0];
@@ -596,7 +597,8 @@ async function world(browser, { tag, options }) {
   await picture('14-restarted');
 
   // Coins come back only when too few are left, and never in view.
-  await teleport(1450, 420, 900);
+  // Stand clear of the helper at 1470: a bump now drops coins and hops the hero over others.
+  await teleport(1380, 420, 900);
   const early = await hook(() => {
     const api = window.__coinChase;
     // Leave 105 coins' worth, with the score at 0: enough to reach 100.

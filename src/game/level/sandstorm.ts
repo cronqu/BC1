@@ -65,7 +65,7 @@ export class Sandstorms {
         top,
         height,
         idle: data.idleMs ?? S.idleMs,
-        warn: (data.warnMs ?? S.warnMs) * (easyMode ? S.easyWarnMultiplier : 1),
+        warn: (data.warnMs ?? S.warnMs) * S.warnMultiplier * (easyMode ? S.easyWarnMultiplier : 1),
         active: data.activeMs ?? S.activeMs,
         timeMs: -(data.offsetMs ?? 0),
         phase: 'idle',

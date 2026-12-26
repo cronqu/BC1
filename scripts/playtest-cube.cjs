@@ -266,7 +266,7 @@ async function effects(d) {
   await d.until((s) => s.x > 1400, 3000);
   await d.shot('02-note-blocks');
   await d.releaseAll();
-  check('walking over the note blocks is harmless', (await d.travel(1760)) && (await d.state()).y === G && (await d.state()).lives === 8);
+  check('walking over the note blocks is harmless', (await d.travel(1760)) && (await d.state()).y === G && (await d.state()).lives === 8 && (await d.state()).bumps === 0);
   await d.tap('action');
   await d.wait(500);
   check('a switch does nothing from outside the room', (await d.room('first')).orientation === 0);
@@ -436,7 +436,7 @@ async function forest(d, tag, name) {
   await d.shot(name.grove);
   await d.calm();
   const entered = await d.walk(7020, { tolerance: 20 });
-  check(`${tag}: the house can be entered`, entered && (await d.state()).lives === 8, `x ${(await d.state()).x.toFixed(0)}`);
+  check(`${tag}: the house can be entered`, entered && (await d.state()).lives === 8 && (await d.state()).bumps === 0, `x ${(await d.state()).x.toFixed(0)}`);
   await d.calm();
   const before = (await d.state()).score;
   await d.tap('action');
@@ -451,10 +451,10 @@ async function forest(d, tag, name) {
   // Just past the house (it ends at 7100), well short of the next lookout, whose patrol starts at 7220.
   const on = await d.travel(7110);
   const there = await d.state();
-  check(`${tag}: the player can leave the house and carry on`, on && there.lives === 8, `x ${there.x.toFixed(0)}, lives ${there.lives}`);
+  check(`${tag}: the player can leave the house and carry on`, on && there.lives === 8 && there.bumps === 0, `x ${there.x.toFixed(0)}, lives ${there.lives}`);
   const back = await d.travel(6760);
   const home = await d.state();
-  check(`${tag}: and walk back out the way they came`, back && home.lives === 8, `x ${home.x.toFixed(0)}, lives ${home.lives}`);
+  check(`${tag}: and walk back out the way they came`, back && home.lives === 8 && home.bumps === 0, `x ${home.x.toFixed(0)}, lives ${home.lives}`);
 }
 
 async function portals(d) {
@@ -553,7 +553,7 @@ async function stuck(d, level) {
       await d.teleport(x, 478);
       const out = await d.travel(dir > 0 ? right : left, { ms: 9000 });
       const s = await d.state();
-      check(`out of the ${name}, ${dir > 0 ? 'forward' : 'back'}`, out && s.lives === 8 && s.y === G, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)}`);
+      check(`out of the ${name}, ${dir > 0 ? 'forward' : 'back'}`, out && s.lives === 8 && s.bumps === 0 && s.y === G, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)}`);
     }
   }
   const drop = async (name, from, to, wait) => {
@@ -589,7 +589,7 @@ async function stuck(d, level) {
       ok = ok && (await d.leaveRoom(data.id, side));
       log.push(`o${(await d.room(data.id)).orientation} ${side} ${ok ? 'out' : 'STUCK'}`);
     }
-    check(`room "${data.id}": turned by hand, then out of either side`, ok && (await d.state()).lives === 8, log.join(', '));
+    check(`room "${data.id}": turned by hand, then out of either side`, ok && (await d.state()).lives === 8 && (await d.state()).bumps === 0, log.join(', '));
   }
 }
 

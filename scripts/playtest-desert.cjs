@@ -197,7 +197,7 @@ async function effects(d, level) {
   await d.shot('plank');
   const across = await d.travel(2060);
   s = await d.state();
-  check('the plank is a dry way over a pool', up && across && s.lives === 8);
+  check('the plank is a dry way over a pool', up && across && s.lives === 8 && s.bumps === 0);
 
   // The first storm: a warning, then a push; the rock shelters.
   await calm(d);
@@ -405,7 +405,7 @@ async function forest(d, tag) {
   await d.teleport(6920);
   await d.shot(`${tag}-grove-house`);
   const sneaked = await d.walk(7280);
-  check(`${tag}: the house can be entered`, sneaked && (await d.state()).lives === 8, `x ${(await d.state()).x.toFixed(0)}`);
+  check(`${tag}: the house can be entered`, sneaked && (await d.state()).lives === 8 && (await d.state()).bumps === 0, `x ${(await d.state()).x.toFixed(0)}`);
   await d.calm();
   const before = (await d.state()).score;
   await d.tap('action');
@@ -417,7 +417,7 @@ async function forest(d, tag) {
   const left = await d.walk(7460);
   check(`${tag}: the player can leave the house and carry on`, left && (await d.state()).x > 7430);
   const back = await d.walk(6980);
-  check(`${tag}: and walk back out the way they came`, back && (await d.state()).lives === 8, `x ${(await d.state()).x.toFixed(0)}`);
+  check(`${tag}: and walk back out the way they came`, back && (await d.state()).lives === 8 && (await d.state()).bumps === 0, `x ${(await d.state()).x.toFixed(0)}`);
 }
 
 async function portals(d) {
@@ -576,7 +576,7 @@ async function stuck(d, level) {
   await d.until((s) => s.x > level.width - 20, 4000);
   await d.releaseAll();
   await d.shot('far-end');
-  check('the far end can be reached and walked back from', (await d.travel(10100)) && (await d.state()).lives === 8);
+  check('the far end can be reached and walked back from', (await d.travel(10100)) && (await d.state()).lives === 8 && (await d.state()).bumps === 0);
 }
 
 async function extras(d) {

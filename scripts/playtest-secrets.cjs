@@ -106,7 +106,7 @@ async function player(page, context, touch) {
       const next = [...s.game.coins].sort((a, b) => Math.abs(a.x - me.x) - Math.abs(b.x - me.x))[0];
       const dx = next.x - me.x;
       await d.steer(Math.abs(dx) < 8 ? 0 : Math.sign(dx));
-      if (next.y < 370 && Math.abs(dx) < 45 && me.onGround) {
+      if (next.y < me.y - 50 && Math.abs(dx) < 45 && me.onGround) {
         await d.press('jump');
         jumping = Date.now() + 350;
       } else if (Date.now() > jumping) await d.release('jump');
@@ -417,7 +417,10 @@ async function phone(browser) {
   await context.close();
 }
 
-(async () => {
+// The other playtests borrow the helpers that play each mini game.
+module.exports = { player };
+
+if (require.main === module) (async () => {
   fs.mkdirSync(SHOTS, { recursive: true });
   const browser = await chromium.launch();
   try {

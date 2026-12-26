@@ -3,6 +3,7 @@
  * One new thing per storey: jumping, rope climbing, a bridge, a moving ledge, a swinging platform, a lift.
  * No helpers, spikes or traps, and nearly every fall lands on the storey below.
  */
+import { outerRails } from './rails';
 import type { CoinData, LevelData, PathPoint, Platform, RacerKey } from './types';
 
 const GROUND = 1600;
@@ -87,6 +88,24 @@ const route = (dx: number, startX: number): PathPoint[] => {
 /** dx keeps the rivals in slightly different lanes; startX is where each waits for "Go". */
 const racer = (character: RacerKey, dx: number, startX: number) => ({ character, path: route(dx, startX) });
 
+/** The ledges, storey by storey. Those reaching the sides of the tower end in a rail. */
+const ledges: Platform[] = [
+  // 1: a bridge, then a first small gap.
+  brick(90, 440, 1), brick(560, 780, 1), bridge(780, 1000, 1), brick(1000, 1420, 1),
+  // 2: the moving ledge.
+  brick(90, 520, 2), brick(860, 1420, 2),
+  // 3: the swinging platform.
+  brick(90, 575, 3), brick(805, 1420, 3),
+  // 4: a long bridge between two jumps.
+  brick(90, 400, 4), brick(530, 760, 4), bridge(760, 1080, 4), brick(1210, 1420, 4),
+  // 5: a longer run with one jump, then the lift.
+  brick(230, 700, 5), bridge(830, 1080, 5), brick(1080, 1420, 5),
+  // 6: swing and bridge together.
+  brick(230, 575, 6), bridge(805, 1100, 6), brick(1100, 1420, 6),
+  // The roof.
+  brick(90, 1420, 7),
+];
+
 export const openingRace: LevelData = {
   name: 'The Great Rooftop Dash',
   kind: 'openingRace',
@@ -102,22 +121,8 @@ export const openingRace: LevelData = {
     // A low chimney on the roof.
     { x: 800, y: at(7) - 44, w: 60, h: 44, style: 'block' },
   ],
-  oneWay: [
-    // 1: a bridge, then a first small gap.
-    brick(90, 440, 1), brick(560, 780, 1), bridge(780, 1000, 1), brick(1000, 1420, 1),
-    // 2: the moving ledge.
-    brick(90, 520, 2), brick(860, 1420, 2),
-    // 3: the swinging platform.
-    brick(90, 575, 3), brick(805, 1420, 3),
-    // 4: a long bridge between two jumps.
-    brick(90, 400, 4), brick(530, 760, 4), bridge(760, 1080, 4), brick(1210, 1420, 4),
-    // 5: a longer run with one jump, then the lift.
-    brick(230, 700, 5), bridge(830, 1080, 5), brick(1080, 1420, 5),
-    // 6: swing and bridge together.
-    brick(230, 575, 6), bridge(805, 1100, 6), brick(1100, 1420, 6),
-    // The roof.
-    brick(90, 1420, 7),
-  ],
+  oneWay: ledges,
+  rails: outerRails(ledges, 90, 1420),
   coins,
   hazards: [],
   helpers: [],

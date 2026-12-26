@@ -253,12 +253,12 @@ export const iceWorld: LevelData = {
   secrets: [
     {
       // A snow globe on the first step of the high route sets off a shower over the snow below.
-      id: 'ice-snowfall', kind: 'catch', name: 'Coin snowfall', skin: 'ice',
+      id: 'ice-snowfall', kind: 'catch', name: 'Coin snowfall', skin: 'ice', powerUp: 'grip',
       x: 3015, y: 338, area: { x: 2950, w: 260, floorY: GROUND }, coins: 3,
     },
     {
       // Chimes over a quiet ledge past the moving platform.
-      id: 'ice-chimes', kind: 'chime', name: 'Snow chimes', skin: 'ice',
+      id: 'ice-chimes', kind: 'chime', name: 'Snow chimes', skin: 'ice', powerUp: 'shield',
       x: 4165, y: 328, chimes: [{ x: 4090, y: 228 }, { x: 4165, y: 228 }, { x: 4240, y: 228 }], coins: 3,
     },
   ],

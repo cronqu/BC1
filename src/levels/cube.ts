@@ -286,12 +286,12 @@ export const cubeWorld: LevelData = {
   secrets: [
     {
       // Coins shower over a quiet stretch past the loose cubes.
-      id: 'cube-catch', kind: 'catch', name: 'Block shower', skin: 'cube',
+      id: 'cube-catch', kind: 'catch', name: 'Block shower', skin: 'cube', powerUp: 'magnet',
       x: 3600, y: GROUND, area: { x: 3560, w: 210, floorY: GROUND }, coins: 3,
     },
     {
       // Chimes on a quiet ledge past the choice room.
-      id: 'cube-chimes', kind: 'chime', name: 'Toy chimes', skin: 'cube',
+      id: 'cube-chimes', kind: 'chime', name: 'Toy chimes', skin: 'cube', powerUp: 'shield',
       x: 5645, y: 328, chimes: [{ x: 5580, y: 228 }, { x: 5645, y: 228 }, { x: 5710, y: 228 }], coins: 3,
     },
   ],

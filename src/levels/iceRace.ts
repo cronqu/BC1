@@ -2,6 +2,7 @@
  * The thief race in the Ice world: up a frosty tower.
  * Ice ledges are slippery, the ice bridges break, and icicles drop from the ledge above after a warning.
  */
+import { outerRails } from './rails';
 import type { CoinData, LevelData, PathPoint, Platform, TrapData } from './types';
 
 const GROUND = 1730;
@@ -75,6 +76,26 @@ const thiefPath: PathPoint[] = [
   p(1300, 8),
 ];
 
+/** The ledges, storey by storey. Those reaching the sides of the tower end in a rail. */
+const ledges: Platform[] = [
+  // 1: a first ice bridge that breaks.
+  ice(90, 380, 1), ice(500, 790, 1), wood(1000, 1420, 1),
+  // 2: icicles, with a wide safe start.
+  wood(90, 600, 2), ice(600, 1000, 2), wood(1000, 1420, 2),
+  // 3: a moving ledge.
+  wood(90, 200, 3), ice(200, 450, 3), wood(450, 620, 3), wood(900, 1420, 3),
+  // 4: a long ice bridge.
+  wood(90, 420, 4), wood(735, 900, 4), wood(1030, 1420, 4),
+  // 5: snow bursts and an icicle, then the lift.
+  wood(230, 600, 5), ice(600, 1000, 5), wood(1000, 1420, 5),
+  // 6: the swing over to an ice ledge.
+  wood(230, 575, 6), ice(805, 1180, 6), wood(1180, 1420, 6),
+  // 7: two breaking pieces and a jump.
+  wood(90, 500, 7), ice(640, 790, 7), wood(1000, 1420, 7),
+  // The roof.
+  wood(90, 600, 8), ice(720, 1150, 8), wood(1150, 1420, 8),
+];
+
 export const iceRace: LevelData = {
   name: 'Frostfern Tower',
   kind: 'thiefRace',
@@ -83,24 +104,8 @@ export const iceRace: LevelData = {
   height: 1830,
   spawn: { x: 150, y: GROUND },
   platforms: [street(0, 500), street(500, 900, 'ice'), street(900, 1120), street(1230, 1500)],
-  oneWay: [
-    // 1: a first ice bridge that breaks.
-    ice(90, 380, 1), ice(500, 790, 1), wood(1000, 1420, 1),
-    // 2: icicles, with a wide safe start.
-    wood(90, 600, 2), ice(600, 1000, 2), wood(1000, 1420, 2),
-    // 3: a moving ledge.
-    wood(90, 200, 3), ice(200, 450, 3), wood(450, 620, 3), wood(900, 1420, 3),
-    // 4: a long ice bridge.
-    wood(90, 420, 4), wood(735, 900, 4), wood(1030, 1420, 4),
-    // 5: snow bursts and an icicle, then the lift.
-    wood(230, 600, 5), ice(600, 1000, 5), wood(1000, 1420, 5),
-    // 6: the swing over to an ice ledge.
-    wood(230, 575, 6), ice(805, 1180, 6), wood(1180, 1420, 6),
-    // 7: two breaking pieces and a jump.
-    wood(90, 500, 7), ice(640, 790, 7), wood(1000, 1420, 7),
-    // The roof.
-    wood(90, 600, 8), ice(720, 1150, 8), wood(1150, 1420, 8),
-  ],
+  oneWay: ledges,
+  rails: outerRails(ledges, 90, 1420),
   coins,
   hazards: [],
   helpers: [],

@@ -237,13 +237,13 @@ export const desertWorld: LevelData = {
   secrets: [
     {
       // A star pad between the first two pools.
-      id: 'desert-trail', kind: 'trail', name: 'Caravan stars', skin: 'desert',
+      id: 'desert-trail', kind: 'trail', name: 'Caravan stars', skin: 'desert', powerUp: 'sandShoes',
       x: 1360, y: GROUND,
       path: [{ x: 1430, y: 396 }, { x: 1500, y: 340 }, { x: 1570, y: 340 }, { x: 1640, y: 396 }],
     },
     {
       // Chimes on a quiet ledge past the first storm.
-      id: 'desert-chimes', kind: 'chime', name: 'Camel bells', skin: 'desert',
+      id: 'desert-chimes', kind: 'chime', name: 'Camel bells', skin: 'desert', powerUp: 'goggles',
       x: 4095, y: 328, chimes: [{ x: 4030, y: 228 }, { x: 4095, y: 228 }, { x: 4160, y: 228 }], coins: 3,
     },
   ],

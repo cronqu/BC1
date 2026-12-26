@@ -1,5 +1,6 @@
 /** Level data types. A level is plain data; LevelScene builds it. */
 import type { ThemeId } from '../game/art/style';
+import type { PowerUpId } from '../rules/powerUps';
 
 /** What the level is for. It decides what happens on a fall, at the finish and when the target is reached. */
 export type LevelKind = 'practice' | 'openingRace' | 'world' | 'thiefRace';
@@ -196,6 +197,7 @@ export interface SecretBase {
   x: number; // the trigger: its centre
   y: number; // the trigger: the floor the player stands on
   skin?: string; // art dressing, default "plain" (see art/secretArt.ts)
+  powerUp?: PowerUpId; // winning it gives this for the rest of the world (see rules/powerUps.ts)
 }
 
 /** Bells light up in an order; the player jumps into them in the same order. */
@@ -219,6 +221,18 @@ export interface TrailSecret extends SecretBase {
 }
 
 export type SecretData = ChimeSecret | CatchSecret | TrailSecret;
+
+/** Safe climbing (game/level/climb.ts): a long fall is caught and the hero floats back up. */
+export interface ClimbData {
+  zones?: Rect[]; // where it works, judged from side to side; without any, the whole level
+  fallPx?: number; // how far below the highest safe ledge before a catch, default CONFIG.climb.rescueFallPx
+}
+
+/** A low rail on a ledge's end: x is its middle, y the ledge it stands on. */
+export interface RailData {
+  x: number;
+  y: number;
+}
 
 /**
  * A tall shaft the view scrolls down (the Falling world). The hero leaves the ledge at the top,
@@ -280,6 +294,8 @@ export interface LevelData {
   hints: HintZone[];
   cubeRooms?: CubeRoomData[]; // turning rooms, see game/level/cubeRooms.ts
   race?: RaceData; // race levels only
+  climb?: boolean | ClimbData; // race levels have safe climbing unless false; worlds only when set
+  rails?: RailData[];
   secrets?: SecretData[]; // two in every world level
   peek?: PeekPoint[]; // fly-over stops in order; without any, they are worked out from the level
   glide?: boolean; // holding jump while falling glides (the Falling world)

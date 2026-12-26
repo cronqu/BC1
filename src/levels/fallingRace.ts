@@ -4,6 +4,7 @@
  * glide over them. A fall only drops the climber to the storey below; under both wide gaps that storey is
  * solid, so it is quick to try again.
  */
+import { outerRails } from './rails';
 import type { CoinData, LevelData, PathPoint, Platform } from './types';
 
 const GROUND = 1730;
@@ -79,6 +80,26 @@ const thiefPath: PathPoint[] = [
   p(1300, 8),
 ];
 
+/** The ledges, storey by storey. Those reaching the sides of the tower end in a rail. */
+const ledges: Platform[] = [
+  // 1: two old pieces, then a jump.
+  wood(1000, 1420, 1), cloud(420, 790, 1), wood(90, 300, 1),
+  // 2: a ride on the little cloud.
+  wood(90, 700, 2), wood(1000, 1420, 2),
+  // 3: an easy run with two rocks.
+  wood(90, 600, 3), cloud(600, 900, 3), wood(900, 1420, 3),
+  // 4: glide across.
+  wood(90, 450, 4), wood(800, 1420, 4, LOW),
+  // 5: a long bridge, then the lift.
+  wood(90, 200, 5), cloud(200, 830, 5), wood(830, 1420, 5),
+  // 6: the swing.
+  wood(230, 575, 6), cloud(805, 1180, 6), wood(1180, 1420, 6),
+  // 7: glide back.
+  wood(1210, 1420, 7), wood(90, 860, 7, LOW),
+  // The roof.
+  wood(90, 600, 8), cloud(720, 1150, 8), wood(1150, 1420, 8),
+];
+
 export const fallingRace: LevelData = {
   name: 'Wind Tower',
   kind: 'thiefRace',
@@ -91,24 +112,8 @@ export const fallingRace: LevelData = {
     { x: 0, y: GROUND, w: 1500, h: 100, style: 'ground' },
     rock(480, 3), rock(700, 3),
   ],
-  oneWay: [
-    // 1: two old pieces, then a jump.
-    wood(1000, 1420, 1), cloud(420, 790, 1), wood(90, 300, 1),
-    // 2: a ride on the little cloud.
-    wood(90, 700, 2), wood(1000, 1420, 2),
-    // 3: an easy run with two rocks.
-    wood(90, 600, 3), cloud(600, 900, 3), wood(900, 1420, 3),
-    // 4: glide across.
-    wood(90, 450, 4), wood(800, 1420, 4, LOW),
-    // 5: a long bridge, then the lift.
-    wood(90, 200, 5), cloud(200, 830, 5), wood(830, 1420, 5),
-    // 6: the swing.
-    wood(230, 575, 6), cloud(805, 1180, 6), wood(1180, 1420, 6),
-    // 7: glide back.
-    wood(1210, 1420, 7), wood(90, 860, 7, LOW),
-    // The roof.
-    wood(90, 600, 8), cloud(720, 1150, 8), wood(1150, 1420, 8),
-  ],
+  oneWay: ledges,
+  rails: outerRails(ledges, 90, 1420),
   coins,
   hazards: [],
   helpers: [],

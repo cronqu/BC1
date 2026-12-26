@@ -11,6 +11,9 @@ import { go, raceStartStop, SCENE } from '../flow';
 import { input } from '../input';
 import { showThiefAlert } from '../level/alert';
 import { Background } from '../level/background';
+import { dropCoins } from '../level/bump';
+import { hopSpeedAway } from '../level/bumpPlan';
+import { Climb } from '../level/climb';
 import { buildClimbables, buildDecor, buildHouses, buildPlatforms, buildScenery, buildSpikes, climbables, Levers } from '../level/build';
 import { Coins } from '../level/coins';
 import { overlaps, type LevelContext, type PlayerRef } from '../level/context';
@@ -23,6 +26,7 @@ import { startSpot } from '../level/fallingPlan';
 import { addHens } from '../level/hens';
 import { MovingPlatforms } from '../level/movingPlatforms';
 import { Portal } from '../level/portal';
+import { PowerUpView } from '../level/powerUps';
 import { Peek } from '../level/peek';
 import { isSafeSpot } from '../level/safeGround';
 import { Secrets } from '../level/secrets';
@@ -35,7 +39,7 @@ import { Stash } from '../level/stash';
 import { surfaceAt, surfaceFeel } from '../level/surfaces';
 import { Traps } from '../level/traps';
 import { HeroView } from '../player/HeroView';
-import { PlayerController } from '../player/PlayerController';
+import { NORMAL_SURFACE, PlayerController, type Surface } from '../player/PlayerController';
 import { buildRaceScenery } from '../art/raceArt';
 import { RaceController } from '../level/race/RaceController';
 import { session } from '../session';
@@ -65,6 +69,15 @@ export class LevelScene extends Phaser.Scene {
   secrets!: Secrets;
   /** Gliding and the scrolling drops of the Falling world. */
   falling!: Falling;
+  /** The bubble shield and its pop (power-ups from secrets). */
+  powers!: PowerUpView;
+
+  /** Rails and the rescue bubble, in climbs. */
+  climb!: Climb;
+  /** Times a helper has bumped the hero here, for the test hooks. */
+  bumps = 0;
+  /** The first bump says what happened. */
+  private toldBump = false;
 
   /** The turning rooms of the Cube world. */
   cubes!: CubeRooms;
@@ -139,6 +152,7 @@ export class LevelScene extends Phaser.Scene {
     this.sampleMs = 0;
     this.atFlag = false;
     this.leaving = false;
+    this.bumps = 0;
     ui.outOfLives = false;
     ui.frozen = false;
     ui.paused = false;
@@ -166,6 +180,7 @@ export class LevelScene extends Phaser.Scene {
     buildHouses(ctx);
     buildPlatforms(ctx);
     buildClimbables(ctx);
+    this.climb = new Climb(ctx);
     this.levers = new Levers(ctx);
     buildSpikes(ctx);
     this.crumbling = new Crumbling(ctx);
@@ -194,6 +209,7 @@ export class LevelScene extends Phaser.Scene {
     this.controller = new PlayerController(body, climbables(level));
     this.controller.canGlide = level.glide === true;
     this.hero = new HeroView(this);
+    this.powers = new PowerUpView(this);
     this.falling = new Falling(this, level);
 
     this.physics.add.collider(zone, ctx.solids);
@@ -283,7 +299,8 @@ export class LevelScene extends Phaser.Scene {
       onLadder: c.onLadder !== null,
     });
     const blinkOff = this.invulnerableMs > 0 && Math.floor(this.invulnerableMs / CONFIG.player.blinkMs) % 2 === 0;
-    this.hero.setAlpha((blinkOff ? 0.25 : 1) * this.cubes.alpha);
+    this.hero.setAlpha((blinkOff ? 0.25 : 1) * this.cubes.alpha * this.climb.alpha);
+    this.powers.update(dt, turning?.x ?? c.x, turning?.feetY ?? c.feetY);
     this.background.update(dt);
     this.quicksand.animate(dt / 1000);
     this.storms.animate(dt / 1000);
@@ -301,6 +318,15 @@ export class LevelScene extends Phaser.Scene {
   /** The surface under the player right now. */
   get surface(): SurfaceKind {
     return this.movers.riding?.surface ?? surfaceAt(this.level, this.controller.x, this.controller.feetY);
+  }
+
+  /** The ground underfoot and the jump from it, with grip boots and spring shoes. */
+  private underfoot(): Surface {
+    const grip = this.surface === 'ice' && session.hasPowerUp('grip');
+    const feel = this.quicksand.feel(grip ? NORMAL_SURFACE : surfaceFeel(this.surface));
+    if (!session.hasPowerUp('spring')) return feel;
+    // Jump height goes with the square of the speed.
+    return { ...feel, jumpMultiplier: (feel.jumpMultiplier ?? 1) * Math.sqrt(CONFIG.powerUps.springJumpHeight) };
   }
 
   get alerting(): boolean {
@@ -362,16 +388,18 @@ export class LevelScene extends Phaser.Scene {
       if (this.hurtMs <= 0) this.respawn();
       return;
     }
+    if (this.climb.active) return this.floatBack(ms); // the race carries on meanwhile
     this.invulnerableMs = Math.max(0, this.invulnerableMs - ms);
     if (!this.controlEnabled) return;
 
     const c = this.controller;
     this.storms.advance(dt);
     this.quicksand.update(dt, this.player, input.moveX);
-    const feel = this.quicksand.feel(surfaceFeel(this.surface));
+    const feel = this.underfoot();
+    c.glideScale = session.hasPowerUp('bigLeaf') ? CONFIG.powerUps.bigLeafGlide : 1;
     const who = { x: c.x, feetY: c.feetY, onGround: c.onGround, onLadder: c.onLadder !== null };
     // In quicksand the wind pushes less, so it can still be walked against.
-    const drift = this.storms.pushOn(who, this.invulnerableMs > 0) * (feel.speedMultiplier ?? 1);
+    const drift = this.storms.pushOn(who, this.invulnerableMs > 0 || session.hasPowerUp('goggles')) * (feel.speedMultiplier ?? 1);
     const result = c.step(dt, input, { ...feel, drift });
     if (result.jumped) audio.sfx('jump');
     if (result.landedSpeed >= CONFIG.player.landDustMinSpeed) {
@@ -382,6 +410,7 @@ export class LevelScene extends Phaser.Scene {
 
     if (this.stepFalling(dt)) return;
 
+    this.coins.pull(dt, this.playerRect);
     this.coins.collectTouching(this.playerRect);
     this.secrets.update(dt, { rect: this.playerRect, onGround: c.onGround });
     this.handleInteraction();
@@ -393,7 +422,9 @@ export class LevelScene extends Phaser.Scene {
     this.sampleSafeGround(ms);
 
     if (c.feetY > this.level.height + CONFIG.player.fallOutMargin) this.hurt();
+    else if (this.catchFall()) return;
     else if (this.invulnerableMs <= 0 && (this.quicksand.swallowed || this.touchingDanger())) this.hurt();
+    else if (this.invulnerableMs <= 0 && this.touchingHelper()) this.bump(this.touchingHelper()!);
     else this.checkTarget();
   }
 
@@ -466,7 +497,7 @@ export class LevelScene extends Phaser.Scene {
     else if (this.stash.within(c.x, c.feetY)) hint('stash');
     else if (this.cubes.switchWithin(c.x, c.feetY, c.onGround)) hint('turn');
     else if (ui.canInteract) hint('interact');
-    if (c.onGround && this.surface === 'ice') hint('ice');
+    if (c.onGround && this.surface === 'ice' && !session.hasPowerUp('grip')) hint('ice');
     if (this.crumbling.near(c.x, c.feetY)) hint('crumble');
     if (this.quicksand.inSand) hint('quicksand');
     if (this.falling.wantsHint(c.x, c.feetY)) hint('glide');
@@ -514,12 +545,75 @@ export class LevelScene extends Phaser.Scene {
     if (this.level.kind === 'world' && !this.falling.holds(x, y)) session.setSafeGround({ x, y });
   }
 
-  private touchingDanger(): boolean {
+  /** Forgiving: the edges of a hazard or a helper do not count. */
+  private touches(r: Rect): boolean {
     const inset = CONFIG.effects.hazardInset;
-    const me = this.playerRect;
-    const hit = (r: Rect): boolean =>
-      overlaps(me, { x: r.x + inset, y: r.y + inset, w: r.w - inset * 2, h: r.h - inset });
-    return this.level.hazards.some(hit) || this.helpers.dangers().some(hit) || this.traps.dangers().some(hit) || this.cubes.touching(me);
+    return overlaps(this.playerRect, { x: r.x + inset, y: r.y + inset, w: r.w - inset * 2, h: r.h - inset });
+  }
+
+  /** Things that cost a life. Helpers are not among them. */
+  private touchingDanger(): boolean {
+    const hit = (r: Rect): boolean => this.touches(r);
+    return this.level.hazards.some(hit) || this.traps.dangers().some(hit) || this.cubes.touching(this.playerRect);
+  }
+
+  private touchingHelper(): Rect | undefined {
+    return this.helpers.dangers().find((r) => this.touches(r));
+  }
+
+  // ----- Kinder play: bumps and long falls -----
+
+  /** A helper: a hop back, a blink and a few coins dropped. No life, and no trip back to safe ground. */
+  private bump(helper: Rect): void {
+    const c = this.controller;
+    const lost = session.bump();
+    this.bumps += 1;
+    this.invulnerableMs = CONFIG.bump.protectionMs;
+    this.movers.release();
+    const vx = hopSpeedAway(this.level, c.x, c.feetY, helper.x + helper.w / 2);
+    c.recoil(vx, CONFIG.bump.hopJumpSpeed, CONFIG.bump.holdMs);
+    audio.sfx('bump');
+    if (lost <= 0) return;
+    dropCoins(this, c.x, c.feetY - CONFIG.player.height);
+    if (!this.toldBump) this.game.events.emit(EVENTS.toast, 'Bumped! You dropped some coins.');
+    this.toldBump = true;
+    this.coins.checkSupply();
+  }
+
+  /** In a climb, a long fall is caught by a bubble. True when one has just started. */
+  private catchFall(): boolean {
+    const c = this.controller;
+    const to = this.climb.watch({
+      x: c.x,
+      feetY: c.feetY,
+      vy: this.playerBody.velocity.y,
+      onGround: c.onGround,
+      onLadder: c.onLadder !== null,
+      riding: this.movers.riding !== null,
+    });
+    if (!to) return false;
+    this.secrets.abort();
+    this.movers.release();
+    this.playerBody.setVelocity(0, 0);
+    this.playerBody.moves = false;
+    this.playerBody.checkCollision.none = true; // the bubble floats through ledges
+    this.safe = { x: to.x, y: to.y };
+    ui.nearLadder = false;
+    ui.canInteract = false;
+    this.climb.start({ x: c.x, y: c.feetY }, to);
+    this.game.events.emit(EVENTS.toast, 'Saved! Floating back up.');
+    return true;
+  }
+
+  private floatBack(ms: number): void {
+    const at = this.climb.advance(ms);
+    this.controller.place(at.x, at.y);
+    if (!at.done) return;
+    this.playerBody.checkCollision.none = false;
+    this.playerBody.moves = this.controlEnabled;
+    this.invulnerableMs = CONFIG.climb.protectionMs;
+    this.quicksand.reset();
+    input.clearEdges();
   }
 
   hurt(): void {
@@ -528,10 +622,13 @@ export class LevelScene extends Phaser.Scene {
       this.hurtHandler();
       return;
     }
+    const shielded = session.hasPowerUp('shield'); // then the bubble pops instead (see PowerUpView)
     session.loseLife();
-    audio.sfx('hurt');
-    this.cameras.main.flash(220, 255, 90, 90);
-    this.hero.setTint(0xff8080);
+    if (!shielded) {
+      audio.sfx('hurt');
+      this.cameras.main.flash(220, 255, 90, 90);
+      this.hero.setTint(0xff8080);
+    }
     this.movers.release();
     this.playerBody.setVelocity(0, 0);
     this.playerBody.moves = false;
@@ -601,6 +698,8 @@ export class LevelScene extends Phaser.Scene {
     this.controller.place(x, feetY);
     this.quicksand.reset();
     this.falling.cancel();
+    this.climb.reset(feetY);
+    this.playerBody.checkCollision.none = false;
   }
 
   isBridgeOpen(id: string): boolean {

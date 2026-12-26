@@ -4,6 +4,7 @@
  * Six storeys, kept short so that a child with a few slips can still get there first.
  * No traps: the only danger is the gap in the street.
  */
+import { outerRails } from './rails';
 import type { CoinData, LevelData, PathPoint, Platform } from './types';
 
 const GROUND = 1390;
@@ -70,6 +71,22 @@ const thiefPath: PathPoint[] = [
   p(1300, 6),
 ];
 
+/** The ledges, storey by storey. Those reaching the sides of the tower end in a rail. */
+const ledges: Platform[] = [
+  // 1: a gap, then two old boards.
+  wood(90, 460, 1), stone(560, 790, 1), wood(1000, 1420, 1),
+  // 2: two easy jumps.
+  wood(90, 520, 2), stone(620, 900, 2), wood(1030, 1420, 2),
+  // 3: one jump, then the hoist.
+  wood(230, 400, 3), wood(500, 1420, 3),
+  // 4: the swing across.
+  wood(230, 575, 4), stone(805, 1180, 4), wood(1180, 1420, 4),
+  // 5: old boards and a jump.
+  wood(90, 470, 5), stone(580, 790, 5), wood(1000, 1420, 5),
+  // The roof.
+  wood(90, 600, 6), stone(720, 1150, 6), wood(1150, 1420, 6),
+];
+
 export const normalRace: LevelData = {
   name: 'Meadowmere Clock Tower',
   kind: 'thiefRace',
@@ -78,20 +95,8 @@ export const normalRace: LevelData = {
   height: 1490,
   spawn: { x: 150, y: GROUND },
   platforms: [street(0, 1120), street(1230, 1500)],
-  oneWay: [
-    // 1: a gap, then two old boards.
-    wood(90, 460, 1), stone(560, 790, 1), wood(1000, 1420, 1),
-    // 2: two easy jumps.
-    wood(90, 520, 2), stone(620, 900, 2), wood(1030, 1420, 2),
-    // 3: one jump, then the hoist.
-    wood(230, 400, 3), wood(500, 1420, 3),
-    // 4: the swing across.
-    wood(230, 575, 4), stone(805, 1180, 4), wood(1180, 1420, 4),
-    // 5: old boards and a jump.
-    wood(90, 470, 5), stone(580, 790, 5), wood(1000, 1420, 5),
-    // The roof.
-    wood(90, 600, 6), stone(720, 1150, 6), wood(1150, 1420, 6),
-  ],
+  oneWay: ledges,
+  rails: outerRails(ledges, 90, 1420),
   coins,
   hazards: [],
   helpers: [],

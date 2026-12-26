@@ -3,6 +3,7 @@ import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import type { CrumblingData } from '../../levels/types';
 import { crumbleTexture } from '../art/levelArt';
+import { session } from '../session';
 import { standsOn, staticBox, type LevelContext, type PlayerRef } from './context';
 import { burst } from './effects';
 
@@ -63,7 +64,7 @@ export class Crumbling {
       if (p.state === 'whole') {
         if (controller.onGround && standsOn(controller.x, controller.feetY, x, y, w, CONFIG.player.width / 2)) {
           p.state = 'cracking';
-          p.ms = C.crackMs;
+          p.ms = C.crackMs * (session.hasPowerUp('cloudBoots') ? CONFIG.powerUps.cloudBootsHold : 1);
           p.image.setTexture(crumbleTexture(scene, level.theme, w, true));
         }
         continue;

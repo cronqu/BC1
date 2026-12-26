@@ -4,7 +4,7 @@
  * Values marked ASSUMPTION are defaults the game's owner has not confirmed.
  */
 export const CONFIG = {
-  saveVersion: 2, // 2 added the secrets; version 1 saves are upgraded on load (rules/save.ts)
+  saveVersion: 3, // 2 added the secrets, 3 the power-ups; older saves are upgraded on load (rules/save.ts)
 
   points: {
     perCoin: 1,
@@ -47,6 +47,21 @@ export const CONFIG = {
     lastMs: 3000, // the ticking speeds up for this long at the end
   },
 
+  // Power-ups: finishing a secret gives one for the rest of that world, its thief race included.
+  powerUps: {
+    sandShoesSink: 0.5, // sand shoes: sinking speed in quicksand, compared with usual
+    springJumpHeight: 1.15, // spring shoes: jump height, compared with usual
+    magnetRadius: 110, // coin magnet: coins this close to the hero's middle fly over
+    magnetSpeed: 620, // how fast they fly, pixels per second
+    bigLeafGlide: 0.67, // big leaf: glide fall speed (and how fast a drop scrolls), compared with usual
+    bigLeafSize: 1.35, // how much bigger the leaf is drawn
+    cloudBootsHold: 2, // cloud boots: crumbling pieces take this many times as long to break
+    bannerMs: 3400, // "Grip boots! ..." stays this long
+    bannerY: 208, // under the "Secret found!" message
+    badgeSize: 44, // the badges beside the score
+    badgeGap: 6,
+  },
+
   lives: {
     start: 8,
     easyStart: 12, // ASSUMPTION
@@ -82,7 +97,7 @@ export const CONFIG = {
   },
 
   crumble: {
-    crackMs: 750, // from first step to breaking
+    crackMs: 975, // from first step to breaking (30% longer than the first build's 750)
     brokenMs: 2600, // how long it stays broken
     returnMargin: 70, // the player must be this far away before it comes back
     height: 18,
@@ -92,7 +107,7 @@ export const CONFIG = {
   },
 
   trap: {
-    warnMs: 900, // warning before a trap turns on
+    warnMs: 1170, // warning before a trap turns on (30% longer than the first build's 900)
     easyWarnMultiplier: 1.5,
     idleMs: 1800, // default rest between activations
     activeMs: 900, // default time a trap stays on
@@ -109,7 +124,7 @@ export const CONFIG = {
     countdownStepMs: 1000, // each of "3", "2", "1"
     goShowMs: 800,
     openingBaseSpeed: 126, // rivals finish in about 84, 88 and 109 seconds; a clean climb takes about 70
-    thiefBaseSpeed: 114, // the thief takes about 107 seconds on the Ice course; a clean climb takes about 83
+    thiefBaseSpeed: 103, // the thief takes about 119 seconds on the Ice course; a clean climb takes about 80
     thiefStepPerPosition: 0.03, // thief speed up per world position
     easySpeedMultiplier: 0.85, // thief and rivals in Easy mode
     variation: 0.08, // random speed change either way
@@ -196,8 +211,33 @@ export const CONFIG = {
     regrabMs: 260, // after jumping off a rope or ladder, before it can be grabbed again
   },
 
+  // Touching a helper: some coins are dropped, never a life.
+  bump: {
+    coinCost: 10, // points taken, never below 0
+    protectionMs: 2000, // no second bump (or hit) for this long
+    hopSpeed: 150, // back away from the helper, pixels per second
+    hopJumpSpeed: 260, // and a little way up
+    holdMs: 260, // the pad is ignored while the hop plays out
+    coinsShown: 6, // coins that pop out and fade (only a picture)
+    coinFlyPx: 56,
+    coinFadeMs: 650,
+  },
+
+  // Safe climbs: a long fall is caught and the hero floats back to the highest safe ledge reached.
+  climb: {
+    rescueFallPx: 255, // one and a half storeys below that ledge
+    floatMs: 1000, // control pauses while the bubble floats up
+    fadeMs: 400, // with reduced motion: half fading out, half fading in
+    protectionMs: 1500,
+    ledgeInset: 60, // comes back this far in from a ledge's ends where there is room
+    floatArcPx: 40, // the bubble's path bows up by this much
+    bubbleRadius: 34,
+    railHeight: 44, // rails on a tower's outer edges; a jump (116 px) clears them
+    railWidth: 12,
+  },
+
   helper: {
-    speed: 60,
+    speed: 51, // 15% slower than the first build's 60
     easySpeedMultiplier: 0.7,
     width: 36,
     height: 32,
@@ -213,6 +253,27 @@ export const CONFIG = {
     blinkEveryMs: 3200,
     blinkForMs: 130,
     bobMs: 1400,
+  },
+
+  // The waterslides after the opening race. Sizes are logical pixels. The ride lasts menu.rideMs.
+  slides: {
+    columnMaxWidth: 128, // each slide's share of the row; narrower on small windows
+    columnGap: 8,
+    trackHeight: 205, // from the top of a slide to its pool, on the choice screen
+    trackWidth: 22, // how wide the chutes are there
+    poolHeight: 54, // the pool, with room for the number and the question mark
+    revealScale: 0.86, // the row shrinks a little to make room for the values and Continue
+    ride: {
+      // Wide enough to look big, narrow enough to be the same shape as on the choice screen.
+      width: { chute: 300, spiral: 280, wave: 280, loop: 320, zigzag: 320, drop: 320, humps: 320, tunnel: 360 },
+      trackHeight: 296,
+      trackWidth: 56,
+      poolHeight: 84,
+      top: 156, // room for the rider's head under the heading
+      heroScale: 1.5,
+      splashMs: 380, // the end of the ride, bobbing in the pool
+      reducedMotionMs: 1500, // the whole ride with reduced motion on: a fade from top to pool
+    },
   },
 
   // Music and sound effects, all made in code. Levels are 0 to 1.
@@ -450,6 +511,7 @@ export const CONFIG = {
       shelterPx: 70, // how close behind a block counts as hiding
       idleMs: 3500,
       warnMs: 1800,
+      warnMultiplier: 1.3, // on every storm's warning, its level's own number included
       minWarnMs: 1500,
       easyWarnMultiplier: 1.4,
       activeMs: 3000,

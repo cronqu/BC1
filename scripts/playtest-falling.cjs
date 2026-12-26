@@ -264,7 +264,20 @@ async function effects(d, level) {
     const problem = safeProblem(level, t);
     check(`${name}: one life lost, back on safe ground`, lost && t.lives === 7 && t.onGround && !problem, `at ${t.x.toFixed(0)},${t.y.toFixed(0)} ${problem}`);
   };
-  await hurt('the lookout inside the last drop', 10135, 4920);
+  // The shelf in the last drop has a helper: it takes coins, never a life, and does not knock anyone off.
+  await d.calm();
+  await d.releaseAll();
+  await d.wait(2300);
+  const bumps = (await d.state()).bumps;
+  await d.teleport(10135, 4920, 50);
+  const bumped = await d.until((t) => t.bumps > bumps, 9000);
+  await d.wait(900);
+  const shelf = await d.state();
+  check(
+    'the lookout inside the last drop: a bump costs no life and leaves the hero on the shelf',
+    bumped && shelf.lives === 8 && shelf.onGround && Math.abs(shelf.y - 4920) < 3 && shelf.x > 9806 && shelf.x < 10174,
+    `at ${shelf.x.toFixed(0)},${shelf.y.toFixed(0)}, lives ${shelf.lives}`,
+  );
   await hurt('prickles inside a drop', 6010, 2450);
 
   // On the island: walk into the prickles, and come back close by.
@@ -293,7 +306,7 @@ async function extras(d) {
   await d.releaseAll();
   await d.until((s) => s.onGround, 8000);
   const left = await d.poll(async () => (await birds()).visible === 0, 3000);
-  check('birds fly along with a glide and leave when it ends', came && left && (await d.state()).lives === 8);
+  check('birds fly along with a glide and leave when it ends', came && left && (await d.state()).lives === 8 && (await d.state()).bumps === 0);
 }
 
 /** The main path, in parts that can be tried again. Each is [name, end x, end y, how]. */
@@ -404,7 +417,7 @@ async function forest(d, tag, name) {
   await d.teleport(7300, Y[4]);
   await d.shot(name.grove);
   const entered = await d.walk(7690, { tolerance: 20 });
-  check(`${tag}: the house can be entered`, entered && (await d.state()).lives === 8, `x ${(await d.state()).x.toFixed(0)}`);
+  check(`${tag}: the house can be entered`, entered && (await d.state()).lives === 8 && (await d.state()).bumps === 0, `x ${(await d.state()).x.toFixed(0)}`);
   await d.calm();
   const before = (await d.state()).score;
   await d.tap('action');
@@ -419,7 +432,7 @@ async function forest(d, tag, name) {
   const on = await d.walk(7860);
   check(`${tag}: the player can leave the house and carry on`, on && (await d.state()).x > 7820);
   const back = await d.walk(7300);
-  check(`${tag}: and walk back out the way they came`, back && (await d.state()).lives === 8, `x ${(await d.state()).x.toFixed(0)}`);
+  check(`${tag}: and walk back out the way they came`, back && (await d.state()).lives === 8 && (await d.state()).bumps === 0, `x ${(await d.state()).x.toFixed(0)}`);
 }
 
 async function portals(d) {
@@ -519,7 +532,7 @@ async function stuck(d, level) {
     await d.releaseAll();
     const off = await d.walk(EDGE[i] - 90);
     const s = await d.state();
-    check(`ladder ${i + 1} climbs back up from the bottom of its drop`, up && off && s.lives === 8 && Math.abs(s.y - Y[i]) < 3, `at ${s.x.toFixed(0)},${s.y.toFixed(0)}`);
+    check(`ladder ${i + 1} climbs back up from the bottom of its drop`, up && off && s.lives === 8 && s.bumps === 0 && Math.abs(s.y - Y[i]) < 3, `at ${s.x.toFixed(0)},${s.y.toFixed(0)}`);
   }
   // The two shallow dips are floors to jump out of.
   for (const [name, x, left, right, i] of [['the dip under the planks', 3585, 3480, 3690, 2], ['the dip under the ferry', 5035, 4900, 5170, 3]]) {
@@ -528,7 +541,7 @@ async function stuck(d, level) {
       await d.teleport(x, Y[i] + 58);
       const out = await d.travel(dir > 0 ? right + 60 : left - 60, { ms: 9000 });
       const s = await d.state();
-      check(`out of ${name}, ${dir > 0 ? 'forward' : 'back'}`, out && s.lives === 8 && s.y === Y[i], `at ${s.x.toFixed(0)},${s.y.toFixed(0)}`);
+      check(`out of ${name}, ${dir > 0 ? 'forward' : 'back'}`, out && s.lives === 8 && s.bumps === 0 && s.y === Y[i], `at ${s.x.toFixed(0)},${s.y.toFixed(0)}`);
     }
   }
   await d.calm();
@@ -536,7 +549,7 @@ async function stuck(d, level) {
   await d.press('right');
   await d.until((s) => s.x > level.width - 20, 4000);
   await d.releaseAll();
-  check('the far end can be reached and walked back from', (await d.travel(10650)) && (await d.state()).lives === 8);
+  check('the far end can be reached and walked back from', (await d.travel(10650)) && (await d.state()).lives === 8 && (await d.state()).bumps === 0);
 }
 
 /** Climbs the wind tower with real keys. */

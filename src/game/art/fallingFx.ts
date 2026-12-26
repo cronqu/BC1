@@ -75,7 +75,7 @@ const streakTexture = (scene: Phaser.Scene): string =>
 /** The glider above the hero's head, with air streaks rising past while it is open. */
 export function gliderView(scene: Phaser.Scene): {
   readonly visible: boolean;
-  update(on: boolean, x: number, feetY: number, vx: number, ms: number): void;
+  update(on: boolean, x: number, feetY: number, vx: number, ms: number, size?: number): void;
 } {
   const leaf = scene.add.image(0, 0, leafTexture(scene)).setOrigin(0.5, 1).setDepth(20.5).setVisible(false);
   const key = streakTexture(scene);
@@ -87,14 +87,14 @@ export function gliderView(scene: Phaser.Scene): {
     get visible() {
       return leaf.visible;
     },
-    update(on, x, feetY, vx, ms): void {
+    update(on, x, feetY, vx, ms, size = 1): void {
       clock += ms;
       open = on ? Math.min(1, open + ms / OPEN_MS) : 0;
       const tilt = Math.max(-1, Math.min(1, vx / CONFIG.player.runSpeed)) * 9 + Math.sin(clock / 260) * 3;
       leaf
         .setVisible(on)
         .setPosition(x, feetY - HANDS)
-        .setScale(0.4 + open * 0.6, 0.6 + open * 0.4)
+        .setScale((0.4 + open * 0.6) * size, (0.6 + open * 0.4) * size)
         .setAngle(tilt);
       streaks.forEach((s, i) => {
         const k = (clock / 520 + i * 0.37) % 1;

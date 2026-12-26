@@ -61,7 +61,11 @@ export class Secrets {
       const twinkle = scene.add.image(clueX, clueY, twinkleTexture(scene)).setDepth(13).setVisible(false);
       // The first clue comes soon after arriving, and two secrets do not twinkle together.
       this.list.push({ data, total, game, armed: true, twinkle, clueMs: this.list.length * 900 });
-      if (session.isSecretFinished(data.id)) this.sticker(data);
+      if (session.isSecretFinished(data.id)) {
+        this.sticker(data);
+        // A game saved before power-ups existed gets what it had already won.
+        if (data.powerUp) session.grantPowerUp(data.powerUp);
+      }
     }
   }
 
@@ -99,9 +103,13 @@ export class Secrets {
   }
 
   private found(data: SecretData, x: number, y: number): void {
-    session.finishSecret(data.id);
+    session.finishSecret(data.id, data.powerUp);
     audio.sfx('secretFound');
     this.scene.game.events.emit(EVENTS.toast, `Secret found! ${data.name}`);
+    if (data.powerUp) {
+      audio.sfx('powerUp');
+      this.scene.game.events.emit(EVENTS.powerUp, data.powerUp);
+    }
     burst(this.scene, 'spark', x, y - 20, 12, 52);
     this.sticker(data);
   }

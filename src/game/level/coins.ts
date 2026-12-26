@@ -6,6 +6,7 @@
 import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import type { CoinData, Rect } from '../../levels/types';
+import { magnetSparkleTexture } from '../art/powerUpArt';
 import { audio } from '../audio';
 import { session } from '../session';
 import { overlaps, type LevelContext } from './context';
@@ -14,6 +15,10 @@ import { burst } from './effects';
 interface Coin {
   data: CoinData;
   image: Phaser.GameObjects.Image;
+  /** How far the magnet has pulled it from its place. The level's own data is never changed. */
+  dx: number;
+  dy: number;
+  sparkle: Phaser.GameObjects.Image | null;
 }
 
 export class Coins {
@@ -44,7 +49,8 @@ export class Coins {
   }
 
   private add(data: CoinData): void {
-    this.present.push({ data, image: this.ctx.scene.add.image(data.x, data.y, 'coin').setDepth(10) });
+    const image = this.ctx.scene.add.image(data.x, data.y, 'coin').setDepth(10);
+    this.present.push({ data, image, dx: 0, dy: 0, sparkle: null });
   }
 
   /** A coin's picture while it is still there, so a turning room can carry it round. */
@@ -54,8 +60,50 @@ export class Coins {
 
   collectTouching(player: Rect): void {
     const r = CONFIG.effects.coinRadius;
-    const hit = this.present.filter((c) => overlaps(player, { x: c.data.x - r, y: c.data.y - r, w: r * 2, h: r * 2 }));
+    const hit = this.present.filter((c) =>
+      overlaps(player, { x: c.data.x + c.dx - r, y: c.data.y + c.dy - r, w: r * 2, h: r * 2 }),
+    );
     for (const coin of hit) this.collect(coin);
+  }
+
+  /** The coin magnet: close coins fly to the hero, and one left behind drifts back to its place. */
+  pull(dt: number, player: Rect): void {
+    if (!session.hasPowerUp('magnet')) return;
+    const P = CONFIG.powerUps;
+    const toX = player.x + player.w / 2;
+    const toY = player.y + player.h / 2;
+    const step = P.magnetSpeed * dt;
+    for (const coin of this.present) {
+      const x = coin.data.x + coin.dx;
+      const y = coin.data.y + coin.dy;
+      const near = Math.hypot(toX - x, toY - y) <= P.magnetRadius;
+      if (!near && coin.dx === 0 && coin.dy === 0) continue;
+      const gapX = (near ? toX : coin.data.x) - x;
+      const gapY = (near ? toY : coin.data.y) - y;
+      const gap = Math.hypot(gapX, gapY);
+      const k = gap > step ? step / gap : 1;
+      coin.dx = x + gapX * k - coin.data.x;
+      coin.dy = y + gapY * k - coin.data.y;
+      if (!near && gap <= step) coin.dx = coin.dy = 0; // home again
+      coin.image.setPosition(coin.data.x + coin.dx, coin.data.y + coin.dy);
+      if (near) {
+        coin.sparkle ??= this.ctx.scene.add.image(0, 0, magnetSparkleTexture(this.ctx.scene)).setDepth(11);
+        coin.sparkle.setPosition(coin.image.x + 10, coin.image.y - 10).setScale(1.4).setAngle(coin.sparkle.angle + 9);
+      } else {
+        coin.sparkle?.destroy();
+        coin.sparkle = null;
+      }
+    }
+  }
+
+  /** Where each coin in the level is now, for the development test hooks. */
+  get places(): { id: string; x: number; y: number; pulled: boolean }[] {
+    return this.present.map((c) => ({
+      id: c.data.id,
+      x: c.data.x + c.dx,
+      y: c.data.y + c.dy,
+      pulled: c.sparkle !== null,
+    }));
   }
 
   /** Also used by the development hooks. */
@@ -67,7 +115,10 @@ export class Coins {
 
   private collect(coin: Coin): void {
     const { scene } = this.ctx;
-    const { x, y, id } = coin.data;
+    const { id } = coin.data;
+    const x = coin.data.x + coin.dx;
+    const y = coin.data.y + coin.dy;
+    coin.sparkle?.destroy();
     this.present.splice(this.present.indexOf(coin), 1);
     audio.sfx('coin');
     scene.tweens.add({

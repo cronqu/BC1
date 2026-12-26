@@ -13,6 +13,9 @@ import { PortalPanel } from '../ui/PortalPanel';
 import { TouchControls, type Pad, type TouchButton } from '../ui/TouchControls';
 import { bevel, faceTexture } from '../ui/widgets';
 import { stickerTexture } from '../art/secretArt';
+import { badgeTexture } from '../art/powerUpArt';
+import { POWER_UP_WORDS } from '../level/powerUps';
+import type { PowerUpId } from '../../rules/powerUps';
 import type { LevelScene } from './LevelScene';
 
 const INK = 0x1d2433;
@@ -85,6 +88,9 @@ export class HudScene extends Phaser.Scene {
   private menuStatus: Phaser.GameObjects.Text | null = null;
   private race!: RaceOverlay;
   private portalPanel: PortalPanel | null = null;
+  /** The banner for a power-up just gained, and the badges of those working. */
+  private power: Message | null = null;
+  private badgeList: { id: PowerUpId; image: Phaser.GameObjects.Image }[] = [];
 
   constructor() {
     super('Hud');
@@ -102,13 +108,13 @@ export class HudScene extends Phaser.Scene {
     this.scene.pause(SCENE.level);
     touchSource.clear();
     input.clearEdges();
-    for (const message of [this.hint, this.toast, this.note, this.banner]) message?.box.setVisible(false);
+    for (const message of [this.hint, this.toast, this.note, this.banner, this.power]) message?.box.setVisible(false);
     this.portalPanel = new PortalPanel(this, () => this.closePortal(), () => this.portrait);
   }
 
   private closePortal(): void {
     this.dropPortalPanel();
-    for (const message of [this.hint, this.toast, this.note, this.banner]) message?.box.setVisible(true);
+    for (const message of [this.hint, this.toast, this.note, this.banner, this.power]) message?.box.setVisible(true);
     input.clearEdges(); // the key that closed the panel does nothing else
     if (!this.portrait) this.scene.resume(SCENE.level);
   }
@@ -153,7 +159,7 @@ export class HudScene extends Phaser.Scene {
 
   /** Where the messages are on screen now, for the development test hooks. */
   get messageBoxes(): { name: string; x: number; y: number; w: number; h: number; alpha: number }[] {
-    const list = { note: this.note, banner: this.banner, toast: this.toast, hint: this.hint };
+    const list = { note: this.note, banner: this.banner, toast: this.toast, hint: this.hint, power: this.power };
     return Object.entries(list).flatMap(([name, m]) => {
       if (!m || !m.box.visible) return [];
       const b = m.box.getBounds();
@@ -162,15 +168,16 @@ export class HudScene extends Phaser.Scene {
   }
 
   /** Text of the small notes and banner showing now, for the development test hooks. */
-  get messages(): { note: string; banner: string; toast: string; hint: string } {
+  get messages(): { note: string; banner: string; toast: string; hint: string; power: string } {
     const text = (m: Message | null): string =>
       (m?.box.list.find((o) => o instanceof Phaser.GameObjects.Text) as Phaser.GameObjects.Text | undefined)?.text ?? '';
-    return { note: text(this.note), banner: text(this.banner), toast: text(this.toast), hint: text(this.hint) };
+    return { note: text(this.note), banner: text(this.banner), toast: text(this.toast), hint: text(this.hint), power: text(this.power) };
   }
 
   create(): void {
     // The scene object is reused after leaving for a menu, so start from a clean slate.
-    this.hint = this.toast = this.note = this.banner = null;
+    this.hint = this.toast = this.note = this.banner = this.power = null;
+    this.badgeList = [];
     this.overlay = null;
     this.portalPanel = null;
     this.menuStatus = null;
@@ -207,6 +214,7 @@ export class HudScene extends Phaser.Scene {
     events.on(EVENTS.hint, this.queueHint, this);
     events.on(EVENTS.toast, this.showToast, this);
     events.on(EVENTS.outOfLives, this.showOutOfLives, this);
+    events.on(EVENTS.powerUp, this.showPowerUp, this);
 
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (p: Phaser.Input.Pointer) => {
@@ -248,6 +256,7 @@ export class HudScene extends Phaser.Scene {
     events.off(EVENTS.hint, this.queueHint, this);
     events.off(EVENTS.toast, this.showToast, this);
     events.off(EVENTS.outOfLives, this.showOutOfLives, this);
+    events.off(EVENTS.powerUp, this.showPowerUp, this);
   }
 
   update(_time: number, delta: number): void {
@@ -265,15 +274,15 @@ export class HudScene extends Phaser.Scene {
     if (ui.paused || this.portrait) return;
 
     this.updateSaveNotes(delta);
-    const shown = [this.hint, this.toast, this.note, this.banner];
+    const shown = [this.hint, this.toast, this.note, this.banner, this.power];
     for (const message of shown) if (message) message.msLeft -= delta;
     // The lever and stash hints go away as soon as there is nothing left to use.
     if ((this.hint?.id === 'interact' || this.hint?.id === 'stash' || this.hint?.id === 'portal') && !ui.canInteract) this.hint.msLeft = 0;
     for (const message of shown) if (message) this.fadeOverPlayer(message.box);
     // A race result panel takes the middle of the screen.
-    for (const message of [this.hint, this.toast]) message?.box.setVisible(!ui.race?.banner);
+    for (const message of [this.hint, this.toast, this.power]) message?.box.setVisible(!ui.race?.banner);
     this.placeNote();
-    for (const key of ['hint', 'toast', 'note', 'banner'] as const) {
+    for (const key of ['hint', 'toast', 'note', 'banner', 'power'] as const) {
       if (this[key] && this[key]!.msLeft <= 0) {
         this[key]!.box.destroy();
         this[key] = null;
@@ -327,7 +336,7 @@ export class HudScene extends Phaser.Scene {
     const x = this.scale.width - 14 - bounds.width / 2;
     let y = pause.y + pause.r + 12 + bounds.height / 2;
     // Drop below any centred message the note would run into (highest first).
-    for (const message of [this.banner, this.hint, this.toast]) {
+    for (const message of [this.banner, this.hint, this.toast, this.power]) {
       if (!message?.box.visible) continue;
       const other = message.box.getBounds();
       const across = x - bounds.width / 2 < other.right && x + bounds.width / 2 > other.left;
@@ -354,6 +363,7 @@ export class HudScene extends Phaser.Scene {
     const s = session.state;
     this.score.setText(`${s.score} / ${CONFIG.points.worldTarget}`);
     this.lives.setText(`${s.lives}`);
+    this.refreshBadges();
     // Worlds announce the target with their own alert.
     const announces = ui.levelKind === 'practice';
     if (!this.targetShown && announces && session.reachedTarget()) {
@@ -381,6 +391,36 @@ export class HudScene extends Phaser.Scene {
     this.toast = { box: this.pill(text, CONFIG.hud.toastY, 0xffe27a), msLeft: CONFIG.hud.toastMs };
   }
 
+  // ----- Power-ups -----
+
+  /** One small badge for each power-up working, in a row beside the score. */
+  private refreshBadges(): void {
+    const active = session.activePowerUps();
+    if (active.join() === this.badgeList.map((b) => b.id).join()) return;
+    for (const badge of this.badgeList) badge.image.destroy();
+    const { badgeSize: size, badgeGap: gap } = CONFIG.powerUps;
+    this.badgeList = active.map((id, i) => ({
+      id,
+      image: this.add.image(308 + size / 2 + i * (size + gap), 35, badgeTexture(this, id, size)).setDepth(5),
+    }));
+  }
+
+  /** The badges on screen, for the development test hooks. */
+  get badges(): { id: PowerUpId; x: number; y: number; w: number; h: number }[] {
+    return this.badgeList.map(({ id, image }) => {
+      const b = image.getBounds();
+      return { id, x: b.x, y: b.y, w: b.width, h: b.height };
+    });
+  }
+
+  private showPowerUp(id: PowerUpId): void {
+    this.power?.box.destroy();
+    const box = this.pill(POWER_UP_WORDS[id], CONFIG.powerUps.bannerY, 0xd9f4ff);
+    const icon = this.add.image(-box.getBounds().width / 2 - 8, 0, badgeTexture(this, id, CONFIG.powerUps.badgeSize));
+    box.add(icon);
+    this.power = { box, msLeft: CONFIG.powerUps.bannerMs };
+  }
+
   private pill(text: string, y: number, colour: number, fontSize = '21px'): Phaser.GameObjects.Container {
     const label = this.add
       .text(0, 0, text, { fontFamily: FONT, fontSize, fontStyle: 'bold', color: '#1d2433' })
@@ -401,7 +441,8 @@ export class HudScene extends Phaser.Scene {
     this.hint?.box.destroy();
     this.toast?.box.destroy();
     this.banner?.box.destroy();
-    this.hint = this.toast = this.banner = null;
+    this.power?.box.destroy();
+    this.hint = this.toast = this.banner = this.power = null;
     if (ui.levelTitle) {
       const box = this.pill(ui.levelTitle, CONFIG.hud.bannerY, STYLE.uiPanel, '34px');
       this.banner = { box, msLeft: CONFIG.hud.bannerMs };
@@ -410,7 +451,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   private showOutOfLives(): void {
-    for (const message of [this.hint, this.toast, this.banner]) if (message) message.msLeft = 0;
+    for (const message of [this.hint, this.toast, this.banner, this.power]) if (message) message.msLeft = 0;
     this.hintQueue = [];
     this.banner?.box.destroy();
     this.banner = null;
@@ -447,7 +488,7 @@ export class HudScene extends Phaser.Scene {
       if (!this.portrait) this.scene.resume(SCENE.level);
       input.clearEdges();
     }
-    for (const message of [this.hint, this.toast, this.note, this.banner]) message?.box.setVisible(!paused);
+    for (const message of [this.hint, this.toast, this.note, this.banner, this.power]) message?.box.setVisible(!paused);
   }
 
   private menuItems(): { label: string; run: () => void }[] {
@@ -604,7 +645,7 @@ export class HudScene extends Phaser.Scene {
     // The controls grow if the screen scales them below a comfortable size.
     const shown = this.scale.displayScale.x > 0 ? 1 / this.scale.displayScale.x : 1;
     this.controls.layout(width, height, shown, this.isTouch);
-    for (const message of [this.hint, this.toast, this.banner]) message?.box.setX(width / 2);
+    for (const message of [this.hint, this.toast, this.banner, this.power]) message?.box.setX(width / 2);
     this.placeNote();
     this.race.layout();
     this.portalPanel?.redraw();

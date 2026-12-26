@@ -260,12 +260,12 @@ export const normalWorld: LevelData = {
   secrets: [
     {
       // Cow bells over a quiet ledge past the farm.
-      id: 'normal-cowbells', kind: 'chime', name: 'Cow bells', skin: 'farm',
+      id: 'normal-cowbells', kind: 'chime', name: 'Cow bells', skin: 'farm', powerUp: 'spring',
       x: 3430, y: 330, chimes: [{ x: 3355, y: 232 }, { x: 3430, y: 232 }, { x: 3505, y: 232 }], coins: 3,
     },
     {
       // A star pad on a little ledge past the lever bridge starts a quick dash.
-      id: 'normal-dash', kind: 'trail', name: 'Meadow dash', skin: 'farm',
+      id: 'normal-dash', kind: 'trail', name: 'Meadow dash', skin: 'farm', powerUp: 'magnet',
       x: 5345, y: 326, path: [{ x: 5440, y: 300 }, { x: 5510, y: 322 }, { x: 5580, y: 352 }, { x: 5650, y: 392 }],
     },
   ],

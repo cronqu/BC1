@@ -4,7 +4,7 @@
  */
 import { CONFIG } from '../config';
 import * as R from '../rules';
-import type { GameState, HeroLook, LoadResult, Point, SlotSummary, WorldId } from '../rules';
+import type { GameState, HeroLook, LoadResult, Point, PowerUpId, SlotSummary, WorldId } from '../rules';
 
 /** "event" saves show a "Progress saved" note. "auto" saves stay silent. */
 export type SaveKind = 'manual' | 'event' | 'auto';
@@ -193,10 +193,32 @@ class Session {
     return R.secretPaid(this.current, id) - before;
   }
 
-  finishSecret(id: string): void {
+  /** Marks a secret finished. Its power-up, if it has one, starts at once and is saved with it. */
+  finishSecret(id: string, powerUp?: PowerUpId): void {
     if (this.isSecretFinished(id)) return;
-    this.set(R.finishSecret(this.current, id));
+    const done = R.finishSecret(this.current, id);
+    this.set(powerUp ? R.grantPowerUp(done, powerUp) : done);
     this.save('event');
+  }
+
+  // ----- Power-ups -----
+
+  hasPowerUp(id: PowerUpId): boolean {
+    return R.hasPowerUp(this.current, id);
+  }
+
+  isPowerUpSpent(id: PowerUpId): boolean {
+    return this.current.progress.spentPowerUps.includes(id);
+  }
+
+  activePowerUps(): PowerUpId[] {
+    return R.activePowerUps(this.current);
+  }
+
+  /** For a save from before power-ups, and the development hooks. Gaining one twice does nothing. */
+  grantPowerUp(id: PowerUpId): void {
+    if (this.current.progress.powerUps.includes(id)) return;
+    this.set(R.grantPowerUp(this.current, id));
   }
 
   setSafeGround(point: Point): void {
@@ -208,9 +230,18 @@ class Session {
     this.current = R.addPlayTime(this.current, ms);
   }
 
+  /** A pit, a hazard or a trap. */
   loseLife(): void {
-    this.set(R.loseLife(this.current));
+    this.set(R.chargeHazard(this.current).state);
     this.save('event');
+  }
+
+  /** A helper bumped the hero: coins, never a life. Returns how many points were dropped. */
+  bump(): number {
+    const before = this.current.score;
+    this.set(R.chargeBump(this.current).state);
+    this.save('auto');
+    return before - this.current.score;
   }
 
   isGameOver(): boolean {

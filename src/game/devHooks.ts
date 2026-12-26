@@ -2,7 +2,7 @@
 import type Phaser from 'phaser';
 import { CONFIG } from '../config';
 import { getLevel } from '../levels';
-import type { WorldId } from '../rules';
+import type { PowerUpId, WorldId } from '../rules';
 import { audio } from './audio';
 import { nextStop } from './flow';
 import { fallTuning } from './level/falling';
@@ -66,6 +66,8 @@ export function installDevHooks(game: Phaser.Game): void {
         peeking: l.peek !== null,
         raceActive: session.state.progress.raceActive,
         safe: { ...l.safe },
+        bumps: l.bumps, // times a helper has bumped the hero in this level
+        climb: l.climb.state,
         gliding: c.gliding,
       };
     },
@@ -153,6 +155,18 @@ export function installDevHooks(game: Phaser.Game): void {
         : null,
     menu: () => hud().menu,
     teleport: (x: number, y: number) => level().teleport(x, y),
+    /** Hurts the hero where they are, as a hazard would. */
+    hurt: () => (level() as unknown as { hurt(): void }).hurt(),
+    /** Power-ups from secrets: what is working, the badges, the bubble shield and where the coins are. */
+    powerUps: () => ({
+      active: session.activePowerUps(),
+      spent: [...session.state.progress.spentPowerUps],
+      badges: game.scene.isActive('Hud') ? hud().badges : [],
+      bubble: level().powers.state,
+      coins: level().coins.places,
+    }),
+    /** Gives one without winning its secret, to test what it does. */
+    grantPowerUp: (id: PowerUpId) => session.grantPowerUp(id),
     setScore: (score: number) => session.override({ score }),
     setLives: (lives: number) => session.override({ lives }),
     /** Quicksand and sandstorms in this level. */
