@@ -2,9 +2,10 @@
 import type Phaser from 'phaser';
 import { CONFIG } from '../config';
 import { getLevel } from '../levels';
-import type { PowerUpId, WorldId } from '../rules';
+import type { FloorStyle, PowerUpId, WorldId } from '../rules';
+import { mansionLevelId } from './level/mansionPlan';
 import { audio } from './audio';
-import { nextStop } from './flow';
+import { devManorArrive, nextStop } from './flow';
 import { darkTuning } from './level/dark';
 import { fallTuning } from './level/falling';
 import { ladderTuning } from './level/ladders';
@@ -31,7 +32,16 @@ export function installDevHooks(game: Phaser.Game): void {
     if (kind === 'world' || kind === 'thiefRace') {
       if (!session.state.openingRaceDone) session.finishOpeningRace(false);
       if (session.state.slidePicked === null) session.pickSlide(0);
+      // The Mansion's levels need the Mansion to be the current world.
+      const manor = getLevel(id)?.mansion;
+      if (manor || id === 'race:mansion' || id === 'test:manor-race') {
+        session.override({ worldIndex: session.state.worldOrder.indexOf('mansion') });
+      }
       session.enterWorld();
+      if (manor?.floor && session.state.mansion.currentStyle !== manor.floor) devManorArrive(manor.floor);
+      if (manor && !manor.floor) {
+        session.override({ mansion: { ...session.state.mansion, currentFloor: null, currentStyle: null } });
+      }
       if (kind === 'thiefRace') session.startRace();
     }
     for (const scene of game.scene.getScenes(false)) {
@@ -98,6 +108,36 @@ export function installDevHooks(game: Phaser.Game): void {
     /** The Cube world's turning rooms: orientation, cells as they stand, switches and coins left. */
     cube: () => level().cubes.states,
     startLevel,
+    /** The Mansion: its saved state, and in a mansion level the thief, the arrow, the race gate and the pad. */
+    mansion() {
+      const l = level();
+      const inside = game.scene.isActive('Level') || game.scene.isPaused('Level') ? l.manor : null;
+      const hudUp = game.scene.isActive('Hud');
+      return {
+        state: session.state.mansion,
+        ...(inside?.snapshot() ?? {}),
+        panel: hudUp ? hud().elevatorView : null,
+        floorPill: hudUp ? hud().floorWords : '',
+      };
+    },
+    /** Rides straight to the floor of this style (null: the lobby), with that many others already chased. */
+    gotoFloor(style: FloorStyle | null, floor = 1, chased = 0, set: 'real' | 'test' = 'real') {
+      if (!session.hasGame) session.startNewGame(null);
+      devManorArrive(style, floor, chased);
+      startLevel(mansionLevelId(style, set));
+    },
+    /** Marks this many floors chased, in the order this game plays them. */
+    markFloorsChased(count: number) {
+      const { mansion } = session.state;
+      const visits = [...mansion.visits];
+      for (const style of mansion.styleOrder) {
+        if (visits.length >= count) break;
+        if (!visits.some((v) => v.style === style)) visits.push({ floor: 101 + visits.length, style, chased: false });
+      }
+      session.override({ mansion: { ...mansion, visits: visits.map((v, i) => ({ ...v, chased: i < count })) } });
+    },
+    /** World 8's surprise: is the little bird out of its clock? */
+    cuckoo: () => !!(level().children.getByName('cuckoo') as { visible?: boolean } | null)?.visible,
     /** Music and sound state, read only. */
     audio: { state: () => audio.state() },
     /** The fly-over before a level, or null. */

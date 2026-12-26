@@ -13,6 +13,7 @@ import { SlidesScene } from './game/scenes/SlidesScene';
 import { SlotsScene } from './game/scenes/SlotsScene';
 import { TitleScene } from './game/scenes/TitleScene';
 import { StoryScene } from './game/story/StoryScene';
+import { VictoryScene } from './game/story/VictoryScene';
 
 /** The height is fixed; the width follows the shape of the window. */
 function viewWidth(): number {
@@ -44,7 +45,7 @@ const game = new Phaser.Game({
     arcade: { fps: CONFIG.physics.stepsPerSecond, fixedStep: true, customUpdate: true },
   },
   // The first scene starts by itself. Keys match SCENE in game/flow.ts.
-  scene: [BootScene, TitleScene, SlotsScene, CustomizeScene, IntroScene, StoryScene, SlidesScene, ComingSoonScene, LevelScene, HudScene],
+  scene: [BootScene, TitleScene, SlotsScene, CustomizeScene, IntroScene, StoryScene, SlidesScene, ComingSoonScene, LevelScene, HudScene, VictoryScene],
 });
 
 function fit(): void {

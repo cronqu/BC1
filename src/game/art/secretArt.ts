@@ -85,6 +85,16 @@ export const SKINS: Record<string, SecretSkin> = {
     mark: 0xd8d4ff,
     object: 'gift',
   },
+  // The Mansion: polished walnut with a cream edge.
+  manor: {
+    bells: [0xe0708c, 0x3fae8c, 0x9a80e0, 0x4a94d0],
+    wood: 0x8a5448,
+    trim: 0xf0dccc,
+    pad: 0x6a4a9c,
+    mark: 0xf8e8f0,
+    object: 'gift',
+  },
+
 };
 
 export const skinOf = (name: string | undefined): SecretSkin => SKINS[name ?? 'plain'] ?? SKINS.plain;

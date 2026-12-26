@@ -14,6 +14,9 @@ import {
   feltGarland, paintBlockDressing, paintBlockRoof, paintBlockWall, paintBlockWindow, paintPorthole, paintRibbons, paintWindDressing, paintWindRoof,
 } from './raceSkyCube';
 import { paintRungSpookyDressing, paintRungSpookyRoof, paintRungSpookyWall, paintRungSpookyWindow } from './raceRungSpooky';
+import { isManor } from './manorKit';
+import { MANOR_FLAGS } from './manorScenery';
+import { paintManorDressing, paintManorRoof, paintManorWall, paintManorWindow } from './raceManor';
 import { BREEZE } from './rungScenery';
 import { SAILS } from './skyScenery';
 import { webBunting } from './spookyScenery';
@@ -31,7 +34,14 @@ interface Look {
   snow: boolean;
 }
 
+// The Mansion from outside. Its rooms have no outside of their own.
+const MANOR: Look = {
+  wall: 0x7c74a0, brick: 0x6e6896, trim: 0xb8a8c8, trimShade: 0x544c80, frame: 0x3c3468, glass: 0x55689c,
+  lit: 0xffb080, roof: 0x5a5c94, snow: false,
+};
+
 const LOOKS: Record<ThemeId, Look> = {
+  manorLobby: MANOR, manorClock: MANOR, manorAttic: MANOR, manorBasement: MANOR, manorKitchen: MANOR, manorBallroom: MANOR, manorOutside: MANOR,
   town: {
     wall: 0x5b3f78, brick: 0x4a3268, trim: 0xb8788e, trimShade: 0x4a2f62, frame: 0x35204e, glass: 0x35578a,
     lit: 0xffc070, roof: 0x2a5a72, snow: false,
@@ -93,6 +103,7 @@ function wallTexture(scene: Phaser.Scene, theme: ThemeId): string {
     if (theme === 'countryside') return paintTimberWall(c, look, size);
     if (theme === 'cube') return paintBlockWall(c, size);
     if (theme === 'rung' || theme === 'spooky') return paintRungSpookyWall(c, theme, size);
+    if (isManor(theme)) return paintManorWall(c, size);
     if (theme === 'sky') {
       const tones = [look.wall, look.wall, look.brick, mix(look.wall, 0x8a6a9c, 0.5), mix(look.wall, look.trim, 0.14), mix(look.brick, 0x4a5a94, 0.4)];
       paintSandstone(c, look, size, tones, [0x33285e, 0xb088b8]);
@@ -205,13 +216,14 @@ function windowTexture(scene: Phaser.Scene, theme: ThemeId, lit: boolean): strin
   const w = WINDOW.w + 16 + WINDOW_GLOW * 2;
   const h = WINDOW.h + 20 + WINDOW_GLOW * 2;
   return canvasTexture(scene, `window-${theme}-${lit ? 'lit' : 'dark'}`, w, h, (c) => {
-    if (lit) glow(c, w / 2, h / 2, w / 2, STYLE.lamplight, theme === 'countryside' ? 0.3 : theme === 'sky' || theme === 'cube' || theme === 'spooky' ? 0.44 : theme === 'rung' ? 0.3 : 0.62);
+    if (lit) glow(c, w / 2, h / 2, w / 2, STYLE.lamplight, theme === 'countryside' ? 0.3 : theme === 'sky' || theme === 'cube' || theme === 'spooky' ? 0.44 : theme === 'rung' || isManor(theme) ? 0.3 : 0.62);
     c.translate(WINDOW_GLOW, WINDOW_GLOW);
     if (theme === 'desert') return paintLatticeWindow(c, look, lit);
     if (theme === 'countryside') return paintShutterWindow(c, look, lit);
     if (theme === 'sky') return paintPorthole(c, lit, warm);
     if (theme === 'cube') return paintBlockWindow(c, lit, warm);
     if (theme === 'rung' || theme === 'spooky') return paintRungSpookyWindow(c, theme, lit, warm);
+    if (isManor(theme)) return paintManorWindow(c, lit, warm);
     const mid = WINDOW.w / 2 + 8;
     const arch = (x: number, y: number, aw: number, ah: number): void => {
       c.beginPath();
@@ -368,6 +380,7 @@ function paintDressing(c: C, theme: ThemeId, w: number, seed: number): void {
   c.fillRect(lx - 7, 66, 14, 3);
   if (theme === 'sky') return paintWindDressing(c, seed);
   if (theme === 'rung' || theme === 'spooky') return paintRungSpookyDressing(c, theme, seed);
+  if (isManor(theme)) return paintManorDressing(c, seed);
   if (theme === 'desert') {
     // Rugs hung out from a pole, and a band of glazed tiles above them.
     for (let i = 0; i < 8; i++) {
@@ -465,7 +478,7 @@ export function buildRaceScenery(scene: Phaser.Scene, level: LevelData): void {
     if (row === floors.length - 1) {
       const doorX = first + WINDOW_SPACING;
       trim.fillStyle(look.frame).fillRoundedRect(doorX - 42, floorY - 108, 84, 108, { tl: 40, tr: 40, bl: 0, br: 0 });
-      trim.fillStyle(theme === 'rung' ? 0x2f7f86 : theme === 'spooky' ? 0x7c4a72 : PALETTES[theme].wood).fillRoundedRect(doorX - 34, floorY - 100, 68, 100, { tl: 32, tr: 32, bl: 0, br: 0 });
+      trim.fillStyle(theme === 'rung' ? 0x2f7f86 : theme === 'spooky' ? 0x7c4a72 : isManor(theme) ? 0x9a4a64 : PALETTES[theme].wood).fillRoundedRect(doorX - 34, floorY - 100, 68, 100, { tl: 32, tr: 32, bl: 0, br: 0 });
       trim.fillStyle(look.lit).fillRoundedRect(doorX - 20, floorY - 88, 40, 34, { tl: 18, tr: 18, bl: 4, br: 4 });
       trim.fillStyle(look.frame).fillRect(doorX - 1.5, floorY - 88, 3, 88);
       trim.fillStyle(look.trim).fillCircle(doorX + 10, floorY - 40, 4);
@@ -510,16 +523,16 @@ export function buildRaceScenery(scene: Phaser.Scene, level: LevelData): void {
         if (theme === 'cube' && i % 2 === 0) feltGarland(c, a, b, 8, 24);
         else if (theme === 'spooky' && i % 2 === 0) webBunting(c, a, 8, b, 8, 22, 17);
         else if (theme === 'ice' || i % 2) lampString(c, a, 8, b, 8, 26, PALETTES[theme].warm, look.frame, 30, 4);
-        else bunting(c, a, 8, b, 8, 24, theme === 'countryside' ? CLOTHS : theme === 'sky' ? SAILS : theme === 'rung' ? BREEZE : [0x2fa39a, 0xd8557c, 0x8a5fc0, 0xe58a72], 13);
+        else bunting(c, a, 8, b, 8, 24, theme === 'countryside' ? CLOTHS : theme === 'sky' ? SAILS : theme === 'rung' ? BREEZE : isManor(theme) ? MANOR_FLAGS : [0x2fa39a, 0xd8557c, 0x8a5fc0, 0xe58a72], 13);
       }
     });
     picture.drawFrame(key, undefined, MARGIN.side, floorY + 30 - top);
   });
 
-  if (theme === 'sky' || theme === 'cube' || theme === 'rung' || theme === 'spooky') {
+  if (theme === 'sky' || theme === 'cube' || theme === 'rung' || theme === 'spooky' || isManor(theme)) {
     const wide = w + 60;
     const key = canvasTexture(scene, `race-roof-${theme}-${w}`, wide, MARGIN.top + 34, (c) =>
-      theme === 'sky' ? paintWindRoof(c, wide, MARGIN.top) : theme === 'cube' ? paintBlockRoof(c, wide, MARGIN.top) : paintRungSpookyRoof(c, theme, wide, MARGIN.top),
+      theme === 'sky' ? paintWindRoof(c, wide, MARGIN.top) : theme === 'cube' ? paintBlockRoof(c, wide, MARGIN.top) : isManor(theme) ? paintManorRoof(c, wide, MARGIN.top) : paintRungSpookyRoof(c, theme, wide, MARGIN.top),
     );
     picture.drawFrame(key, undefined, MARGIN.side - 30, 0);
   } else {
@@ -635,7 +648,7 @@ function drawDomes(g: G, x: number, y: number, w: number, look: Look): void {
 
 /** Wooden ledges are balconies and bridges: give them posts and a hand rope. */
 function drawRails(g: G, level: LevelData): void {
-  const wood = level.theme === 'rung' ? 0xa8735c : level.theme === 'spooky' ? 0x8c78a8 : 0x7d5446;
+  const wood = level.theme === 'rung' ? 0xa8735c : level.theme === 'spooky' ? 0x8c78a8 : isManor(level.theme) ? 0xb0a4c8 : 0x7d5446;
   for (const p of level.oneWay.filter((q) => q.style === 'slab' && q.w <= 340)) {
     const posts = Math.max(2, Math.round(p.w / 70) + 1);
     const step = (p.w - 12) / (posts - 1);

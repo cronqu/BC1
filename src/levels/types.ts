@@ -1,5 +1,6 @@
 /** Level data types. A level is plain data; LevelScene builds it. */
 import type { ThemeId } from '../game/art/style';
+import type { FloorStyle } from '../rules/types';
 import type { PowerUpId } from '../rules/powerUps';
 
 /** What the level is for. It decides what happens on a fall, at the finish and when the target is reached. */
@@ -155,6 +156,15 @@ export type DecorKind =
   // Spooky (the Scary world). lantern and lanternLit are one lantern, unlit and lit.
   | 'lantern' | 'lanternLit' | 'pumpkin' | 'pumpkinPatch' | 'jackLantern' | 'crookedHouse' | 'owlPost' | 'patchScarecrow' | 'cobwebBunting' | 'twistyTree'
   | 'bareTree' | 'glowshrooms' | 'wonkyFence' | 'soupPot'
+  // The Mansion (World 8). Any of these can stand in any room. Portraits, wallLamp, cuckooClock and copperPots hang on the wall: y is still the floor.
+  | 'portraitCat' | 'portraitPumpkin' | 'portraitSnowman' | 'portraitOwl' | 'grandfatherClock' | 'coatStand' | 'suitOfArmour' | 'floorVase' | 'velvetBench' | 'wallLamp'
+  | 'bigGear' | 'pendulumClock' | 'gearStack' | 'springCoil' | 'cuckooClock' | 'clockBell'
+  | 'trunkPile' | 'sheetChair' | 'sheetSofa' | 'hatStack' | 'rockingHorse' | 'oldGlobe' | 'dressForm'
+  | 'barrelStack' | 'jamShelf' | 'pipeWheel' | 'boiler' | 'crateApples' | 'cheeseWheels'
+  | 'giantStove' | 'copperPots' | 'cakeStand' | 'layerCake' | 'flourSacks' | 'fruitBowl'
+  | 'grandPiano' | 'harp' | 'candelabra' | 'gramophone' | 'flowerUrn' | 'velvetCurtain'
+  | 'ivyTrellis' | 'gargoyle' | 'gargoyleParty' | 'topiary' | 'drainpipe' | 'stoneUrn' | 'gardenLamp'
+  | 'giantPotOak' | 'giantPotPalm' | 'giantPotRound' | 'dreamNook' | 'elevatorShut' | 'elevatorOpen'
   // All later worlds, dressed to match the theme.
   | 'marketStall' | 'well' | 'cottage';
 
@@ -218,6 +228,7 @@ export interface RaceData {
   finish: Rect;
   building: Rect; // the facade behind the course; its top is the roof
   racers: RacerData[];
+  win?: { title: string; subtitle: string }; // the winner's banner, when the usual words do not fit
 }
 
 /** A hidden mini game (see game/level/secrets). Ids are unique across all levels. */
@@ -330,6 +341,30 @@ export interface GhostData {
   variant?: 0 | 1 | 2; // nightcap, bow, little hat
 }
 
+// ----- World 8, the Mansion (game/level/manor.ts). The lobby and the floors are "world" levels with `mansion`. -----
+
+/** The thief waiting on a floor. */
+export interface ManorThiefData {
+  x: number;
+  y: number; // the floor the thief stands on
+  noticePx?: number; // the hero this close starts the escape, default CONFIG.manor.noticePx
+}
+
+/** The thief's house, stash and indoor forest. They appear only when this is the third floor visited. */
+export interface ManorSetPieceData {
+  house: HouseData;
+  stash: { x: number; y: number };
+  forest: { x: number; w: number }; // giant potted trees are planted across this, at the house's floor
+  decor?: DecorData[]; // anything else that belongs to the set piece
+}
+
+export interface MansionLevelData {
+  floor?: FloorStyle; // left out in the lobby
+  elevators: { x: number; y: number }[]; // doors; y is the floor. The first is where the hero arrives
+  thief?: ManorThiefData; // every floor, never the lobby
+  setPiece?: ManorSetPieceData; // every floor, never the lobby
+}
+
 export interface LevelData {
   name: string;
   kind: LevelKind;
@@ -373,4 +408,5 @@ export interface LevelData {
   slidingLadders?: SlidingLadderData[];
   retractingLadders?: RetractingLadderData[];
   easyLadders?: boolean; // ladders forgive: sideways needs a short hold, climbing down and hopping reach further
+  mansion?: MansionLevelData; // the Mansion's lobby and floors: elevators, the thief and the thief's house
 }

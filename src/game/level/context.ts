@@ -10,6 +10,8 @@ export interface LevelContext {
   solids: Phaser.Physics.Arcade.StaticGroup;
   /** Static bodies that only catch a falling player. */
   oneWays: Phaser.Physics.Arcade.StaticGroup;
+  /** Where the readable sign boards are, so that screen markers can keep off them. */
+  boards?: Rect[];
 }
 
 export interface PlayerRef {

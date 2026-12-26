@@ -4,6 +4,8 @@
  * "test:sky", "test:cube-demo", "test:race-sky" and "test:race-cube" do the same for the Falling and Cube worlds.
  * "test:rung", "test:spooky", "test:race-rung" and "test:race-spooky" do the same for the Ladder and Scary worlds.
  * "test:rung" is three screens tall; "test:rung-street" is the same walk in a level one screen tall.
+ * "test:manor-theme-lobby", "-clock", "-attic", "-basement", "-kitchen", "-ballroom" and "-outside" show the Mansion:
+ * six rooms to walk through and the climb up its wall.
  */
 import type { CoinData, DecorData, DecorKind, LevelData, PathPoint, Platform } from './types';
 
@@ -22,7 +24,7 @@ const coins = asCoins([
 
 /** What the forest is made of, and what lines the path before and after it. */
 interface Dressing {
-  theme: 'desert' | 'countryside' | 'sky' | 'cube' | 'rung' | 'spooky';
+  theme: 'desert' | 'countryside' | 'sky' | 'cube' | 'rung' | 'spooky' | 'manorLobby' | 'manorClock' | 'manorAttic' | 'manorBasement' | 'manorKitchen' | 'manorBallroom' | 'manorOutside';
   name: string;
   start: [DecorKind, number, number?][];
   forest: [DecorKind, number, number?][];
@@ -254,3 +256,54 @@ export const spookyRaceDemo: LevelData = { rails: RAILS, ...demoRace('spooky', '
   { kind: 'twistyTree', x: 30, y: STREET }, { kind: 'pumpkin', x: 330, y: STREET }, { kind: 'lampPost', x: 480, y: STREET },
   { kind: 'owlPost', x: 900, y: STREET }, { kind: 'bareTree', x: 1465, y: STREET },
 ]) };
+
+// ----- World 8, the Mansion -----
+
+/** A room: the elevator at the start, the forest round the thief's house, then every piece of the room, and a small house at the end. */
+function demoRoom(theme: Dressing['theme'], name: string, start: Dressing['start'], own: DecorKind[]): LevelData {
+  const level = demoWorld({
+    theme,
+    name,
+    start: [['elevatorShut', 150], ['elevatorOpen', 260], ['lampPost', 1880], ['lampPost', 2300], ...start],
+    // The forest hides the house: big trees at both sides, more of them behind.
+    forest: [['pottedTree', 2720, 1.8], ['lampPost', 2850], ['lampPost', 3230], ['pottedTree', 3330, 1.8], ['giantPotPalm', 3560]],
+    parade: [...own, 'giantPotOak', 'giantPotPalm', 'giantPotRound', 'marketStall', 'well', 'cottage', 'sign', 'lampPost', 'bush', 'tree', 'birch', 'pine', 'tower'],
+  });
+  const end = level.width;
+  level.width += 420;
+  level.platforms[level.platforms.length - 1].w += 420;
+  // Only the house with the stash is the thief's. This one belongs to somebody small.
+  level.houses?.unshift({ x: end, y: GROUND, w: 220, h: 126 });
+  const nooks = [1130, 2620, 3690];
+  level.portalSpots = nooks.map((x) => ({ x, y: GROUND }));
+  for (const x of nooks) level.decor?.push({ kind: 'dreamNook', x, y: GROUND });
+  level.decor?.push({ kind: 'lampPost', x: end - 40, y: GROUND });
+  level.coins = [...level.coins, ...row(end + 30, 396, 5).map(([x, y], i) => ({ id: `h${i}`, x, y }))];
+  return level;
+}
+
+export const manorDemos: Record<string, LevelData> = {
+  lobby: demoRoom('manorLobby', 'Entrance hall demo', [['portraitCat', 420], ['coatStand', 830], ['portraitPumpkin', 960], ['velvetBench', 960], ['grandfatherClock', 2480]],
+    ['portraitCat', 'portraitPumpkin', 'portraitSnowman', 'portraitOwl', 'grandfatherClock', 'coatStand', 'suitOfArmour', 'floorVase', 'velvetBench', 'wallLamp']),
+  clock: demoRoom('manorClock', 'Clock tower demo', [['bigGear', 420], ['cuckooClock', 860], ['pendulumClock', 960], ['springCoil', 2480]],
+    ['bigGear', 'pendulumClock', 'gearStack', 'springCoil', 'cuckooClock', 'clockBell']),
+  attic: demoRoom('manorAttic', 'Attic demo', [['hatStack', 420], ['trunkPile', 850], ['oldGlobe', 970], ['rockingHorse', 2480]],
+    ['trunkPile', 'sheetChair', 'sheetSofa', 'hatStack', 'rockingHorse', 'oldGlobe', 'dressForm']),
+  basement: demoRoom('manorBasement', 'Basement demo', [['pipeWheel', 420], ['barrelStack', 850], ['cheeseWheels', 980], ['jamShelf', 2480]],
+    ['barrelStack', 'jamShelf', 'pipeWheel', 'boiler', 'crateApples', 'cheeseWheels']),
+  kitchen: demoRoom('manorKitchen', 'Kitchen demo', [['copperPots', 420], ['cakeStand', 850], ['flourSacks', 970], ['fruitBowl', 2480]],
+    ['giantStove', 'copperPots', 'cakeStand', 'layerCake', 'flourSacks', 'fruitBowl']),
+  ballroom: demoRoom('manorBallroom', 'Ballroom demo', [['candelabra', 420], ['harp', 850], ['gramophone', 970], ['flowerUrn', 2480]],
+    ['grandPiano', 'harp', 'candelabra', 'gramophone', 'flowerUrn', 'velvetCurtain']),
+  outside: { rails: RAILS, ...demoRace('manorOutside', 'Manor wall demo', [
+    { kind: 'topiary', x: 30, y: STREET }, { kind: 'stoneUrn', x: 250, y: STREET }, { kind: 'gardenLamp', x: 500, y: STREET },
+    { kind: 'gargoyle', x: 900, y: STREET }, { kind: 'topiary', x: 1465, y: STREET },
+    { kind: 'drainpipe', x: 690, y: at(1) }, { kind: 'ivyTrellis', x: 1040, y: at(1) }, { kind: 'gargoyleParty', x: 500, y: at(2) }, { kind: 'gargoyle', x: 1100, y: at(3) },
+  ]) },
+};
+
+// The bells and the star pad in the style of the Mansion.
+manorDemos.lobby.secrets = [
+  { id: 'manor-demo-bells', kind: 'chime', name: 'Servant bells', skin: 'manor', powerUp: 'spring', x: 7470, y: GROUND, chimes: [7410, 7470, 7530].map((x) => ({ x, y: 330 })), coins: 3 },
+  { id: 'manor-demo-trail', kind: 'trail', name: 'Carpet dash', skin: 'manor', powerUp: 'magnet', x: 7620, y: GROUND, path: [7690, 7740, 7790].map((x) => ({ x, y: 396 })) },
+];

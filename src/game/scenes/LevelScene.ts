@@ -24,10 +24,13 @@ import { Crumbling } from '../level/crumbling';
 import { burst } from '../level/effects';
 import { Helpers } from '../level/enemies';
 import { Ladders } from '../level/ladders';
+import { Manor } from '../level/manor';
+import { withSetPiece } from '../level/mansionPlan';
 import { Ghosts } from '../level/ghosts';
 import { Falling, fallTuning } from '../level/falling';
 import { startSpot } from '../level/fallingPlan';
 import { addHens } from '../level/hens';
+import { addCuckoo } from '../level/cuckoo';
 import { addCats } from '../level/cats';
 import { MovingPlatforms } from '../level/movingPlatforms';
 import { Portal } from '../level/portal';
@@ -94,6 +97,9 @@ export class LevelScene extends Phaser.Scene {
   /** The turning rooms of the Cube world. */
   cubes!: CubeRooms;
 
+  /** The Mansion's elevators, thief and arrow (null in every other level). */
+  manor: Manor | null = null;
+
   /** Set in race levels only. */
   race: RaceController | null = null;
   /** The fly-over before the level starts. While it runs, nothing in the game can happen. */
@@ -121,6 +127,8 @@ export class LevelScene extends Phaser.Scene {
     this.wantsPeek = data?.peek === true;
     this.levelId = data?.levelId && getLevel(data.levelId) ? data.levelId : 'practice';
     this.level = getLevel(this.levelId) ?? practiceYard;
+    // The thief's house stands on the third mansion floor visited.
+    if (this.level.mansion) this.level = withSetPiece(this.level, session.state);
   }
 
   // ----- Hooks for other stages (races) -----
@@ -191,6 +199,7 @@ export class LevelScene extends Phaser.Scene {
     if (this.levelId === 'world:scary') addShyGhost(ctx, () => this.controller.x);
     if (this.levelId === 'world:falling') addSkyBirds(ctx, () => this.controller);
     if (this.levelId === 'world:ladder') addCats(ctx, CAT_WINDOWS, () => this.controller);
+    if (this.levelId === 'world:mansion') addCuckoo(ctx, () => this.controller.x);
     buildHouses(ctx);
     buildPlatforms(ctx);
     buildClimbables(ctx);
@@ -207,6 +216,7 @@ export class LevelScene extends Phaser.Scene {
     this.stash = new Stash(ctx);
     this.portal = new Portal(ctx);
     this.ghosts = new Ghosts(ctx);
+    this.manor = level.mansion ? new Manor(ctx, this) : null;
 
     // Loading a saved world returns the player to their last safe ground.
     const saved = level.kind === 'world' ? session.state.progress.safeGround : null;
@@ -265,6 +275,9 @@ export class LevelScene extends Phaser.Scene {
     if (!this.scene.isActive(SCENE.hud) && !this.scene.isPaused(SCENE.hud)) this.scene.launch(SCENE.hud);
     ui.levelSerial += 1;
     ui.levelTitle = this.level.kind === 'world' ? this.worldName() : '';
+    // On a mansion floor the arrival banner shows the number that was chosen.
+    const floor = this.level.mansion?.floor;
+    if (floor) ui.levelTitle = `Floor ${session.state.mansion.currentFloor ?? '?'}: ${NAMES.floorStyles[floor]}`;
     this.game.events.emit(EVENTS.levelStart);
   }
 
@@ -291,7 +304,7 @@ export class LevelScene extends Phaser.Scene {
   }
 
   private worldName(): string {
-    const id = this.levelId.split(':')[1];
+    const id = this.level.mansion ? 'mansion' : this.levelId.split(':')[1];
     return (NAMES.worlds as Record<string, string>)[id] ?? this.level.name;
   }
 
@@ -329,6 +342,7 @@ export class LevelScene extends Phaser.Scene {
     ui.player = { x: c.x - cam.scrollX, top: this.playerBody.top - cam.scrollY, bottom: c.feetY - cam.scrollY };
     this.ghosts.animate(dt, this.peek !== null);
     this.dark?.update(dt, !held);
+    this.manor?.animate(dt, c, !this.peek && !ui.outOfLives);
   }
 
   private get player(): PlayerRef {
@@ -356,7 +370,7 @@ export class LevelScene extends Phaser.Scene {
   /** Game logic, once per physics step. */
   private fixedUpdate(dt: number): void {
     if (this.leaving) return;
-    if (this.portal.panelOpen) return; // everything waits while the portal panel is open
+    if (this.portal.panelOpen || this.manor?.panelOpen) return; // everything waits while a panel is open
     if (this.peek) {
       // The world stays alive, but the player cannot be hurt and no time counts.
       this.ghosts.update(dt, [], false);
@@ -400,6 +414,7 @@ export class LevelScene extends Phaser.Scene {
     this.movers.update(dt, this.player, active && !this.controller.droppingThrough);
     this.ladders.update(dt, this.player, this.hurtMs <= 0 && !ui.outOfLives && !this.climb.active);
     this.crumbling.update(dt, this.player);
+    this.manor?.update(dt, this.controller, active);
     for (const hook of this.stepHooks) hook(dt);
 
     if (ui.outOfLives) {
@@ -439,7 +454,7 @@ export class LevelScene extends Phaser.Scene {
     this.coins.collectTouching(this.playerRect);
     this.secrets.update(dt, { rect: this.playerRect, onGround: c.onGround });
     this.handleInteraction();
-    if (this.portal.panelOpen) return;
+    if (this.portal.panelOpen || this.manor?.panelOpen) return;
     if (this.cubes.turning) return;
     this.handleHints();
     this.handleFlag();
@@ -464,7 +479,8 @@ export class LevelScene extends Phaser.Scene {
 
   private checkTarget(): void {
     if (this.secrets.holdsAlert) return; // a mini game finishes its reward first
-    if (this.level.kind !== 'world' || this.levelMs < CONFIG.world.alertGraceMs || !session.reachedTarget()) return;
+    // In the Mansion the race starts from the elevator, not when the target is reached.
+    if (this.level.kind !== 'world' || this.level.mansion || this.levelMs < CONFIG.world.alertGraceMs || !session.reachedTarget()) return;
     this.alertMs = CONFIG.world.alertMs;
     this.setControlEnabled(false);
     showThiefAlert(this);
@@ -480,7 +496,8 @@ export class LevelScene extends Phaser.Scene {
     session.restartAfterGameOver();
     this.leaving = true;
     // A real world or its race goes through the flow, back to the world. Practice and test levels just start again.
-    if (this.levelId.startsWith('world:') || this.levelId.startsWith('race:')) go(this);
+    // A mansion floor goes back to the lobby: the floors visited are forgotten with the game over.
+    if (this.level.mansion || this.levelId.startsWith('world:') || this.levelId.startsWith('race:')) go(this);
     else this.scene.restart({ levelId: this.levelId });
   }
 
@@ -495,7 +512,8 @@ export class LevelScene extends Phaser.Scene {
     const chest = this.stash.within(c.x, c.feetY);
     const gate = this.portal.within(c.x, c.feetY);
     const dial = this.cubes.switchWithin(c.x, c.feetY, c.onGround);
-    ui.canInteract = lever !== undefined || chest || gate || dial !== null;
+    const lift = this.manor?.within(c.x, c.feetY) ?? false;
+    ui.canInteract = lever !== undefined || chest || gate || lift || dial !== null;
     const pressed = input.interactPressed();
     if (!pressed) return;
     if (chest) {
@@ -510,6 +528,8 @@ export class LevelScene extends Phaser.Scene {
       ui.canInteract = false;
     } else if (gate) {
       this.portal.use();
+    } else if (lift) {
+      this.manor!.openPad();
     }
   }
 
@@ -522,8 +542,9 @@ export class LevelScene extends Phaser.Scene {
     if (this.portal.within(c.x, c.feetY)) hint('portal');
     else if (this.stash.within(c.x, c.feetY)) hint('stash');
     else if (this.cubes.switchWithin(c.x, c.feetY, c.onGround)) hint('turn');
+    else if (this.manor?.within(c.x, c.feetY)) hint('elevator');
     else if (ui.canInteract) hint('interact');
-    if (c.onGround && this.surface === 'ice' && !session.hasPowerUp('grip')) hint('ice');
+    if (c.onGround && this.surface === 'ice' && !session.hasPowerUp('grip')) hint(this.level.mansion ? 'mopped' : 'ice');
     if (this.crumbling.near(c.x, c.feetY)) hint('crumble');
     if (this.quicksand.inSand) hint('quicksand');
     if (this.falling.wantsHint(c.x, c.feetY)) hint('glide');

@@ -678,11 +678,11 @@ async function race(d) {
   await d.page.keyboard.press('Enter');
   const next = await d.poll(async () => {
     const m = await d.menu();
-    return m?.storyId === 'world:cube:start' || m?.scene === 'ComingSoon';
+    return m?.storyId === 'world:cube:start';
   }, 5000);
   const m = await d.menu();
   const registered = await d.page.evaluate(async () => !!(await import('/src/levels/index.ts')).getLevel('world:cube'));
-  check('winning plays the end story and hands over to what comes next', story && next && (registered ? m?.storyId === 'world:cube:start' : m?.scene === 'ComingSoon'), `${m?.storyId ?? m?.scene}, cube world ${registered ? 'registered' : 'not registered'}`);
+  check('winning plays the end story and hands over to what comes next', story && next && registered && m?.storyId === 'world:cube:start', `${m?.storyId ?? m?.scene}, cube world ${registered ? 'registered' : 'not registered'}`);
 
   await start();
   await d.hook(() => window.__coinChase.race.setSpeedMultiplier(8));

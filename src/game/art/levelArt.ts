@@ -9,8 +9,10 @@ import { ensureBackdropTextures } from './backdrop';
 import { canvasTexture, circle, css, ellipse, glow, gradient, path, roundRect, type C } from './canvas';
 import { DIM, TOY, toyBlock } from './cubeScenery';
 import { decorTexture, snowmanHatTexture } from './decorArt';
+import { isManor } from './manorKit';
 import { edge, mix, PALETTES, STYLE, type ThemeId } from './style';
 import { PAD, paintTerrain, type PlatformLook } from './terrain';
+import { paintManorCrumble } from './terrainManor';
 import { paintRungSpookyCrumble } from './terrainRungSpooky';
 
 export { floorColour } from './backdrop';
@@ -70,6 +72,7 @@ export function crumbleTexture(scene: Phaser.Scene, theme: ThemeId, w: number, c
     if (theme === 'sky') return paintCrust(c, w, h, cracked);
     if (theme === 'cube') return paintLooseBlocks(c, w, h, cracked);
     if (theme === 'rung' || theme === 'spooky') return paintRungSpookyCrumble(c, theme, w, h, cracked);
+    if (isManor(theme)) return paintManorCrumble(c, theme, w, h, cracked);
     // Little icicles or splinters underneath say "this is fragile".
     for (let x = 10; x < w - 14; x += 18) {
       path(c, [[x, h - 2], [x + 5, h + 8], [x + 10, h - 2]]);

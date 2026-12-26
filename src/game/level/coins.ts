@@ -9,6 +9,8 @@ import type { CoinData, Rect } from '../../levels/types';
 import { magnetSparkleTexture } from '../art/powerUpArt';
 import { audio } from '../audio';
 import { session } from '../session';
+import { manorCoinsElsewhere } from './manorLevels';
+import { coinPrefix } from './mansionPlan';
 import { overlaps, type LevelContext } from './context';
 import { burst } from './effects';
 
@@ -35,6 +37,7 @@ export class Coins {
     this.inWorld = kind === 'world';
     this.remembers = kind !== 'practice';
     this.prefix = kind === 'openingRace' || kind === 'thiefRace' ? `race:${kind}:` : '';
+    if (ctx.level.mansion) this.prefix = coinPrefix(ctx.level.mansion); // the lobby and floors share one save
     for (const data of ctx.level.coins) {
       if (!this.remembers || !session.isCoinCollected(this.prefix + data.id)) this.add(data);
     }
@@ -142,7 +145,8 @@ export class Coins {
   checkSupply(): void {
     if (!this.inWorld) return;
     const value = (this.present.length + this.pending.length) * CONFIG.points.perCoin;
-    if (!session.respawnCoinsIfNeeded(value)) return;
+    // The Mansion is several levels: coins on the other floors still count.
+    if (!session.respawnCoinsIfNeeded(value + manorCoinsElsewhere(this.ctx.level) * CONFIG.points.perCoin)) return;
     const here = new Set([...this.present.map((c) => c.data.id), ...this.pending.map((c) => c.id)]);
     this.pending.push(...this.ctx.level.coins.filter((c) => !here.has(c.id)));
     this.update();

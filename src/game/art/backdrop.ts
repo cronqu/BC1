@@ -16,6 +16,8 @@ import { cottage, DEEP, falls, LAYER_H, LAYER_W, land, mist, mountain, put, ridg
 import { paintRoofscape, RUNG_LAYERS } from './rungScenery';
 import { cloudHeap, SKY_LAYERS } from './skyScenery';
 import { paintMoon, SPOOKY_LAYERS } from './spookyScenery';
+import { isManor, isRoom } from './manorKit';
+import { MANOR_LAYERS, paintRoom } from './manorScenery';
 import { mix, PALETTES, type Palette, type ThemeId } from './style';
 
 export { cottage, falls, LAYER_H, LAYER_W } from './sceneryKit';
@@ -264,7 +266,7 @@ const MEADOW: Painter[] = [
   },
 ];
 
-const PAINTERS: Record<ThemeId, Painter[]> = { ice: ICE, town: TOWN, meadow: MEADOW, desert: DESERT_LAYERS, countryside: COUNTRY_LAYERS, sky: SKY_LAYERS, cube: CUBE_LAYERS, rung: RUNG_LAYERS, spooky: SPOOKY_LAYERS };
+const PAINTERS: Record<ThemeId, Painter[]> = { ice: ICE, town: TOWN, meadow: MEADOW, desert: DESERT_LAYERS, countryside: COUNTRY_LAYERS, sky: SKY_LAYERS, cube: CUBE_LAYERS, rung: RUNG_LAYERS, spooky: SPOOKY_LAYERS, ...MANOR_LAYERS };
 
 export const layerKey = (theme: ThemeId, index: number): string => `${LAYERS[index].name}-${theme}`;
 
@@ -352,10 +354,13 @@ function aurora(c: C, w: number): void {
 }
 
 /** Where the sun or moon stands, from the left as a share of the width, and its height. */
-export const SUN: Record<ThemeId, { at: number; y: number }> = { ice: { at: 0.78, y: 104 }, town: { at: 0.7, y: 268 }, meadow: { at: 0.78, y: 92 }, desert: { at: 0.66, y: 158 }, countryside: { at: 0.86, y: 62 }, sky: { at: 0.72, y: 132 }, cube: { at: 0.82, y: 84 }, rung: { at: 0.84, y: 74 }, spooky: { at: 0.7, y: 118 } };
+export const SUN: Record<ThemeId, { at: number; y: number }> = { ice: { at: 0.78, y: 104 }, town: { at: 0.7, y: 268 }, meadow: { at: 0.78, y: 92 }, desert: { at: 0.66, y: 158 }, countryside: { at: 0.86, y: 62 }, sky: { at: 0.72, y: 132 }, cube: { at: 0.82, y: 84 }, rung: { at: 0.84, y: 74 }, spooky: { at: 0.7, y: 118 },
+  // Indoors the light still comes from the upper right.
+  manorLobby: { at: 0.75, y: 120 }, manorClock: { at: 0.7, y: 190 }, manorAttic: { at: 0.68, y: 176 }, manorBasement: { at: 0.75, y: 120 }, manorKitchen: { at: 0.75, y: 120 }, manorBallroom: { at: 0.75, y: 120 }, manorOutside: { at: 0.72, y: 214 } };
 
 /** The whole sky with its light, clouds and rays, as wide as the picture. */
 export function paintSky(c: C, theme: ThemeId, w: number, h: number): void {
+  if (isRoom(theme)) return paintRoom(c, theme, w, h); // the rooms of the Mansion have a wall and a ceiling
   const p = PALETTES[theme];
   const H = CONFIG.view.height;
   const rand = random(theme.length * 31 + 7);
@@ -581,9 +586,9 @@ export function vistaTexture(scene: Phaser.Scene, theme: ThemeId, width: number,
     c.fillRect(0, far + LAYER_H - 1, width, Math.max(0, height - far - LAYER_H + 1));
     // The sun or moon also lights the air in front of the ridges.
     const sun = { x: width * SUN[theme].at, y: SUN[theme].y };
-    glow(c, sun.x, sun.y + (theme === 'town' ? 0 : 60), 300, PALETTES[theme].sunGlow, theme === 'ice' ? 0.12 : theme === 'countryside' || theme === 'spooky' ? 0.16 : theme === 'cube' || theme === 'rung' ? 0.1 : 0.3);
+    glow(c, sun.x, sun.y + (theme === 'town' ? 0 : 60), 300, PALETTES[theme].sunGlow, theme === 'ice' || isManor(theme) ? 0.12 : theme === 'countryside' || theme === 'spooky' ? 0.16 : theme === 'cube' || theme === 'rung' ? 0.1 : 0.3);
     // The corner away from the light is deepest.
-    const corners = theme === 'countryside' ? ([[0, 0.24], [width, 0]] as const) : theme === 'sky' || theme === 'cube' || theme === 'rung' ? ([[0, 0.2], [width, 0.04]] as const) : ([[0, 0.46], [width, 0.2]] as const);
+    const corners = theme === 'countryside' ? ([[0, 0.24], [width, 0]] as const) : theme === 'sky' || theme === 'cube' || theme === 'rung' || isManor(theme) ? ([[0, 0.2], [width, 0.04]] as const) : ([[0, 0.46], [width, 0.2]] as const);
     for (const [x, dark] of corners) {
       const reach = width * (x ? 0.2 : 0.46);
       const g = c.createRadialGradient(x, 0, 0, x, 0, reach);

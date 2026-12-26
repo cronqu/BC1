@@ -3,13 +3,14 @@ import { CONFIG } from '../src/config';
 import { hopSpeedAway } from '../src/game/level/bumpPlan';
 import { climbOf, floatPoint, follow, freshClimber, returnSpot, shouldRescue, type Climber, type ClimbStep } from '../src/game/level/climbPlan';
 import { isSafeSpot } from '../src/game/level/safeGround';
+import { mansionLevelIds } from '../src/game/level/mansionPlan';
 import { getLevel } from '../src/levels';
 import { allCoins } from '../src/levels/cubeRoom';
 import type { LevelData } from '../src/levels/types';
 import { cancelNextCost, chargeBump, chargeHazard, coinsNeededToRespawn, loseRace } from '../src/rules';
 import { game } from './helpers';
 
-const RACES = ['openingRace', 'race:ice', 'race:desert', 'race:normal', 'race:falling', 'race:cube', 'race:ladder', 'race:scary'];
+const RACES = ['openingRace', 'race:ice', 'race:desert', 'race:normal', 'race:falling', 'race:cube', 'race:ladder', 'race:scary', 'race:mansion'];
 const TOWER_LEFT = 90;
 const TOWER_RIGHT = 1420;
 
@@ -42,6 +43,9 @@ describe('a bump from a helper', () => {
       const coins = allCoins(getLevel(`world:${id}`)!).length * CONFIG.points.perCoin;
       expect(coins, id).toBeGreaterThanOrEqual(CONFIG.points.worldTarget);
     }
+    // The Mansion's coins are spread over the hall and the five floors, and count together.
+    const manor = mansionLevelIds().reduce((n, id) => n + getLevel(id)!.coins.length, 0) * CONFIG.points.perCoin;
+    expect(manor, 'mansion').toBeGreaterThanOrEqual(CONFIG.points.worldTarget);
   });
 
   it('leaves a hazard and a lost race costing a life', () => {
@@ -85,9 +89,11 @@ describe('safe climbing', () => {
     throw new Error(`no safe spot on storey ${n}`);
   };
 
-  it('is on for every race, off for the first five worlds, and on for the two with a climb in them', () => {
+  it('is on for every race, off for the first five worlds and the Mansion floors, on for the two with a climb in them', () => {
     for (const id of RACES) expect(climbOf(getLevel(id)!), id).not.toBeNull();
     for (const id of ['ice', 'desert', 'normal', 'falling', 'cube']) expect(climbOf(getLevel(`world:${id}`)!), id).toBeNull();
+    // Nothing on a floor is high enough to need the rescue.
+    for (const id of mansionLevelIds()) expect(climbOf(getLevel(id)!), id).toBeNull();
     for (const id of ['ladder', 'scary']) expect(climbOf(getLevel(`world:${id}`)!)?.zones?.length, id).toBeGreaterThan(0);
     expect(climbOf({ ...level, climb: false })).toBeNull();
   });
@@ -165,6 +171,24 @@ describe('safe climbing', () => {
     }
   });
 
+  it('lets the hero walk across the Mansion race\'s window box whenever they like, without dropping a storey', () => {
+    const tower = getLevel('race:mansion')!;
+    const box = tower.swings!.find((s) => s.id === 'window-box')!;
+    const y = tower.spawn.y - 8 * 170;
+    const [left, right] = tower.oneWay.filter((p) => p.y === y).sort((a, b) => a.x - b.x);
+    for (let t = 0; t <= box.periodMs; t += 10) {
+      const angle = ((box.angle * Math.PI) / 180) * Math.sin((t / box.periodMs) * Math.PI * 2);
+      const x = box.pivotX + Math.sin(angle) * box.length - box.w / 2;
+      const top = box.pivotY + Math.cos(angle) * box.length;
+      // Neither opening is as wide as the hero, so one side or the other always holds them.
+      expect(x - (left.x + left.w)).toBeLessThan(CONFIG.player.width);
+      expect(right.x - (x + box.w)).toBeLessThan(CONFIG.player.width);
+      // Below the ledges, so a hero standing on one is not carried off, and near enough to step back up.
+      expect(top).toBeGreaterThan(y + 0.5);
+      expect(top).toBeLessThanOrEqual(y + 24);
+    }
+  });
+
   it('keeps every rival route clear of the rails', () => {
     for (const id of RACES) {
       const tower = getLevel(id)!;
@@ -183,8 +207,8 @@ describe('safe climbing', () => {
 describe('falls in the worlds (no rescue needed)', () => {
   it('always has safe ground within about a screen, so a pit never sends the hero far back', () => {
     // The Ladder world is tall on purpose: its climb zones catch long falls instead.
-    for (const id of ['ice', 'desert', 'normal', 'cube', 'scary']) {
-      const level = getLevel(`world:${id}`)!;
+    for (const id of [...['ice', 'desert', 'normal', 'cube', 'scary'].map((w) => `world:${w}`), ...mansionLevelIds()]) {
+      const level = getLevel(id)!;
       const columns: number[] = [];
       for (let x = 20; x < level.width - 20; x += 10) {
         const ys = [...level.platforms, ...level.oneWay].filter((p) => x >= p.x && x <= p.x + p.w).map((p) => p.y);

@@ -63,9 +63,11 @@ export function validateLevel(level: LevelData): string[] {
   problems.push(...ghostProblems(level));
 
   problems.push(...cubeRoomProblems(level));
+  problems.push(...mansionProblems(level));
   if (level.kind === 'openingRace' || level.kind === 'thiefRace') problems.push(...raceProblems(level, inBounds));
 
-  if (level.kind === 'world') {
+  // The Mansion's levels share their portal spot, stash and coins: see mansionProblems.
+  if (level.kind === 'world' && !level.mansion) {
     const wanted = CONFIG.worlds.portalSpotsPerWorld;
     const spots = level.portalSpots?.length ?? 0;
     if (spots !== wanted) problems.push(`a world needs ${wanted} portal spots, this has ${spots}`);
@@ -76,6 +78,59 @@ export function validateLevel(level: LevelData): string[] {
     if (value < CONFIG.world.minCoinValue) {
       problems.push(`coins and stash are worth ${value}, a world needs ${CONFIG.world.minCoinValue}`);
     }
+  }
+  return problems;
+}
+
+/** The Mansion's lobby and floors: elevators, a thief far from the start, and room for the thief's house. */
+function mansionProblems(level: LevelData): string[] {
+  const manor = level.mansion;
+  if (!manor) return [];
+  const problems: string[] = [];
+  const M = CONFIG.manor;
+  const ledges = [...level.platforms, ...level.oneWay];
+  const stands = (x: number, y: number): boolean => ledges.some((p) => Math.abs(p.y - y) < 1 && x >= p.x && x <= p.x + p.w);
+  if (level.kind !== 'world') problems.push('a mansion level must be of kind "world"');
+  if ((level.portalSpots?.length ?? 0) > 1) problems.push('the Mansion has one portal spot at most in a level');
+  if (level.stash) problems.push('a mansion level has no stash of its own: it belongs in mansion.setPiece');
+
+  const doors = manor.elevators;
+  if (doors.length === 0) return [...problems, 'a mansion level needs an elevator'];
+  for (const d of doors) if (!stands(d.x, d.y)) problems.push(`the elevator at ${d.x},${d.y} stands on nothing`);
+  if (Math.hypot(level.spawn.x - doors[0].x, level.spawn.y - doors[0].y) > M.spawnNearPx) {
+    problems.push('the hero must arrive beside the first elevator');
+  }
+
+  const { floor, thief, setPiece } = manor;
+  if (floor === undefined) {
+    if (thief || setPiece) problems.push('the lobby has no thief and no set piece');
+    return problems;
+  }
+  if (!CONFIG.mansion.floorStyles.includes(floor)) problems.push(`unknown floor style "${floor}"`);
+  if (!thief) problems.push('a floor needs a thief');
+  else {
+    if (!stands(thief.x, thief.y)) problems.push('the thief stands on nothing');
+    if (Math.hypot(thief.x - level.spawn.x, thief.y - level.spawn.y) < M.thiefMinFromStartPx) {
+      problems.push(`the thief must wait at least ${M.thiefMinFromStartPx} from where the hero arrives`);
+    }
+  }
+  if (!setPiece) return [...problems, 'a floor needs a set piece for the thief\'s house'];
+  const { house, stash, forest } = setPiece;
+  const { wallWidth, doorHeight } = CONFIG.house;
+  if (!ledges.some((p) => Math.abs(p.y - house.y) < 1 && house.x >= p.x && house.x + house.w <= p.x + p.w)) {
+    problems.push('the thief\'s house needs level ground under all of it');
+  }
+  if (house.x < 0 || house.x + house.w > level.width || house.y - house.h < 0) problems.push('the thief\'s house leaves the level');
+  if (stash.x <= house.x + wallWidth || stash.x >= house.x + house.w - wallWidth || Math.abs(stash.y - house.y) >= 1) {
+    problems.push('the stash must stand on the floor inside the thief\'s house');
+  }
+  if (!(forest.w > 0) || forest.x < 0 || forest.x + forest.w > level.width) problems.push('the forest leaves the level');
+  const walls = [house.x, house.x + house.w - wallWidth].map((x) => ({ x, y: house.y - house.h, w: wallWidth, h: house.h - doorHeight }));
+  for (const c of level.coins) {
+    if (walls.some((w) => inside(c.x, c.y, w))) problems.push(`coin ${c.id} is inside a wall of the thief's house`);
+  }
+  if (doors.some((d) => Math.abs(d.y - house.y) < 1 && d.x > house.x - M.doorW / 2 && d.x < house.x + house.w + M.doorW / 2)) {
+    problems.push('an elevator stands in the thief\'s house');
   }
   return problems;
 }

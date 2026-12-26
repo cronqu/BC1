@@ -9,6 +9,8 @@ import { iceWorld } from './ice';
 import { iceRace } from './iceRace';
 import { ladderWorld } from './ladder';
 import { ladderRace } from './ladderRace';
+import { mansionFloors, mansionLobby } from './mansion';
+import { mansionRace } from './mansionRace';
 import { normalWorld } from './normal';
 import { normalRace } from './normalRace';
 import { openingRace } from './openingRace';
@@ -19,8 +21,9 @@ import { scaryRace } from './scaryRace';
 import { testScary } from './testScary';
 import { testCube } from './testCube';
 import { testLadder } from './testLadder';
+import { testManorFloors, testManorLobby, testManorRace } from './testManor';
 import { testWorld } from './testWorld';
-import { countrysideDemo, countrysideRaceDemo, cubeDemo, cubeRaceDemo, desertDemo, desertRaceDemo, rungDemo, rungRaceDemo, rungStreetDemo, skyDemo, skyRaceDemo, spookyDemo, spookyRaceDemo } from './themeDemo';
+import { countrysideDemo, countrysideRaceDemo, cubeDemo, cubeRaceDemo, desertDemo, desertRaceDemo, manorDemos, rungDemo, rungRaceDemo, rungStreetDemo, skyDemo, skyRaceDemo, spookyDemo, spookyRaceDemo } from './themeDemo';
 import type { LevelData } from './types';
 
 const LEVELS: Record<string, LevelData> = {
@@ -40,11 +43,19 @@ const LEVELS: Record<string, LevelData> = {
   'world:ladder': ladderWorld,
   'race:scary': scaryRace,
   'world:scary': scaryWorld,
+  // World 8, the Mansion: the entrance hall, the five floors and the race up the wall.
+  'world:mansion': mansionLobby,
+  ...mansionFloors,
+  'race:mansion': mansionRace,
   'test:world': testWorld, // development playtest: every element close together
   'test:falling': testFalling, // development playtest: gliding and scrolling drops
   'test:scary': testScary, // development playtest: the dark, lanterns and ghosts
   'test:cube': testCube, // development playtest: turning rooms
   'test:ladder': testLadder, // development playtest: sliding and rolling ladders, a tall climb
+  // Development playtest: a tiny Mansion (lobby, five floors, roof race).
+  'test:manor-lobby': testManorLobby,
+  ...Object.fromEntries(Object.entries(testManorFloors).map(([style, data]) => [`test:manor-floor-${style}`, data])),
+  'test:manor-race': testManorRace,
   // Development fixtures that show everything a theme can draw.
   'test:desert': desertDemo,
   'test:countryside': countrysideDemo,
@@ -59,6 +70,7 @@ const LEVELS: Record<string, LevelData> = {
   'test:spooky': spookyDemo,
   'test:race-rung': rungRaceDemo,
   'test:race-spooky': spookyRaceDemo,
+  ...Object.fromEntries(Object.entries(manorDemos).map(([name, data]) => [`test:manor-theme-${name}`, data])),
 };
 
 export function getLevel(id: string): LevelData | null {

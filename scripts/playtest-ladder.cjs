@@ -912,7 +912,7 @@ async function race(d) {
   });
   const next = await d.poll(async () => {
     const m = await d.menu();
-    return nextWorld.registered ? m?.storyId === `world:${nextWorld.id}:start` : m?.scene === 'ComingSoon';
+    return nextWorld.registered && m?.storyId === `world:${nextWorld.id}:start`;
   }, 5000);
   const m = await d.menu();
   check('winning plays the end story and hands over to what comes next', story && next, `${m?.storyId ?? m?.scene}; ${nextWorld.id} ${nextWorld.registered ? 'registered' : 'not registered'}`);

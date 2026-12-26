@@ -1,9 +1,11 @@
 /*
- * The whole phase 2 loop, joined together. Usage: node scripts/playtest-full.cjs [base URL] [main,rules,phone]
+ * The whole game loop, joined together. Usage: node scripts/playtest-full.cjs [base URL] [main,rules,phone]
  *
- * main:  title to "to be continued" at desktop size with real keys only. The development hooks are
+ * main:  title to the Desert at desktop size with real keys only. The development hooks are
  *        used to READ state, never to move the player or change the score, lives or racers. The one
  *        exception: a very lucky entry score in the Ice world is lowered, so the stash checks mean something.
+ *        Then, with shortcuts, the rest of the game: each later race, the Mansion, the victory scene and
+ *        back to the title.
  * rules: losing, restarting, slots and coins, with development shortcuts.
  * phone: touch only, at phone size.
  */
@@ -410,21 +412,20 @@ async function mainRun(browser) {
   );
   note(`whole run: ${seconds(began)}`);
   await t.context.close();
-  await comingSoon(browser);
+  await laterWorlds(browser);
 }
 
 /**
- * The last five built worlds, one hand-over at a time, and the "coming soon" screen after them. A real
- * run does not get that far here, so a shortcut starts each thief race, which is then won at the flag.
+ * The last five worlds, one hand-over at a time, then the Mansion and the ending. A real run does not get
+ * that far here, so a shortcut starts each thief race, which is then won at the flag; in the Mansion the
+ * hero is moved close to each thief. The elevator, the stash and every scene are used as a player would.
  */
-async function comingSoon(browser) {
+async function laterWorlds(browser) {
   const t = await start(browser, 'desktop');
-  const { page, scene, press, shot, session, raceState, until, level, story } = t;
+  const { page, scene, press, shot, session, raceState, until, level, story, hook } = t;
 
-  /** Starts a world's thief race and wins it, as far as its end story. */
-  const winRace = async (world) => {
-    await page.goto(`${BASE}/?level=race:${world}`);
-    await level(`race:${world}`);
+  /** Wins the thief race on screen at its flag, and returns the winner's banner. */
+  const atFlag = async () => {
     await page.evaluate(() => window.__coinChase.race.skipCountdown());
     await until(async () => (await raceState())?.phase === 'running');
     await page.evaluate(() => {
@@ -432,14 +433,24 @@ async function comingSoon(browser) {
       window.__coinChase.teleport(f.x + f.w / 2, f.y + f.h);
     });
     await until(async () => (await raceState())?.phase === 'over');
+    const banner = (await raceState())?.banner;
     await page.waitForTimeout(1500);
+    return banner;
+  };
+  /** Starts a world's thief race and wins it, as far as its end story. */
+  const winRace = async (world, slot) => {
+    await page.goto(`${BASE}/?level=race:${world}`);
+    await level(`race:${world}`);
+    if (slot !== undefined) await page.evaluate((n) => window.__coinChase.useSlot(n), slot);
+    await atFlag();
     await page.keyboard.press('Enter');
     return story(`world:${world}:end`, 5000);
   };
 
   // Each end story is left to play out, and the next world's start story follows it.
-  for (const [world, next, index] of [['normal', 'falling', 3], ['falling', 'cube', 4], ['cube', 'ladder', 5], ['ladder', 'scary', 6]]) {
-    const ended = await winRace(world);
+  for (const [world, next, index] of [['normal', 'falling', 3], ['falling', 'cube', 4], ['cube', 'ladder', 5], ['ladder', 'scary', 6], ['scary', 'mansion', 7]]) {
+    // From the Scary race on, the game is kept in a slot, to the very end.
+    const ended = await winRace(world, world === 'scary' ? 2 : undefined);
     const handed = await story(`world:${next}:start`, 20000);
     const { worldIndex } = (await session()).state;
     check(
@@ -448,20 +459,131 @@ async function comingSoon(browser) {
       `index ${worldIndex}, ${await t.storyId()}`,
     );
   }
+  await mansion(t, atFlag);
+}
 
-  await winRace('scary');
-  await until(async () => (await t.info())?.scene === 'ComingSoon', 16000);
-  const soon = await scene('ComingSoon');
-  await shot('19-coming-soon');
-  const { stats } = (await session()).state;
+/** The Mansion, after its start story has begun: five floors, the stash, the race and the ending. */
+async function mansion(t, atFlag) {
+  const { page, scene, press, shot, session, state, until, level, story, hook } = t;
+  const manor = () => hook(() => window.__coinChase.mansion());
+  const saved = () => session().then((s) => s.state);
+  const teleport = async (x) => {
+    await hook((to) => window.__coinChase.teleport(to, 420), x);
+    await page.waitForTimeout(500);
+  };
+  /** E at an elevator, and waits for the number pad. */
+  const openPad = async () => {
+    await page.keyboard.press('KeyE');
+    const open = await until(async () => !!(await manor()).panel, 3000);
+    await page.waitForTimeout(200);
+    return open;
+  };
+  const clickPad = async (id) => {
+    const button = (await manor()).panel.buttons.find((b) => b.id === id);
+    if (!button) throw new Error(`no pad button "${id}"`);
+    await page.mouse.click(button.x, button.y);
+  };
+  const floors = await hook(async () => {
+    const { getLevel } = await import('/src/levels/index.ts');
+    const { CONFIG } = await import('/src/config.ts');
+    return Object.fromEntries(CONFIG.mansion.floorStyles.map((style) => [style, getLevel(`floor:${style}`).mansion]));
+  });
+
+  check('the story and the fly-over lead into the entrance hall', await level('world:mansion', 30000));
+  const stop = watch(t, 'mansion');
+  await page.waitForTimeout(600);
+  await shot('19-mansion-hall');
+  await teleport(300);
+  const order = (await manor()).state.styleOrder;
+  const numbers = [3, 88, 250, 999, 1000];
+
+  for (const [i, style] of order.entries()) {
+    const open = await openPad();
+    for (const digit of String(numbers[i])) await page.keyboard.press(digit);
+    await page.keyboard.press('Enter');
+    const there = await level(`floor:${style}`, 8000);
+    await page.waitForTimeout(900);
+    let now = await manor();
+    check(
+      `floor ${numbers[i]} by the number pad is the ${style}, with the thief${i === 2 ? ' and their house' : ''}`,
+      open && there && now.floor === style && now.floorPill === `Floor ${numbers[i]}` && now.thief?.phase === 'waiting' && now.setPiece === (i === 2),
+      `${now.floor}, ${now.floorPill}, house ${now.setPiece}`,
+    );
+    await teleport(floors[style].thief.x - 150);
+    const left = await until(async () => (await manor()).thief?.phase === 'gone', 14000);
+    now = await manor();
+    check(`${style}: the thief rides away and the floor counts as chased`, left && now.state.visits[i].chased);
+    await shot(`19-mansion-${style}`);
+    if (i === 2) {
+      const before = (await saved()).score;
+      await teleport(floors[style].setPiece.stash.x);
+      await page.keyboard.press('KeyE');
+      const taken = await until(async () => (await saved()).progress.stashTaken, 3000);
+      await page.waitForTimeout(600);
+      check('the stash in the house on the third floor is worth 50', taken && (await saved()).score === before + 50, `${before} to ${(await saved()).score}`);
+    }
+    await teleport(floors[style].elevators[1].x);
+  }
+
+  // The roof race: five floors and 100 coins.
+  await hook(() => window.__coinChase.setScore(99));
+  await openPad();
+  let now = await manor();
+  check('with five floors chased and 99 coins the race stays shut', !now.panel.buttons.some((b) => b.id === 'race') && now.panel.words.some((w) => w.includes('1 more coin')), now.panel.words.join(' | '));
+  await page.keyboard.press('Escape');
+  await until(async () => !(await manor()).panel, 3000);
+  await hook(() => window.__coinChase.setScore(100));
+  await openPad();
+  now = await manor();
+  check('at 100 coins the pad offers it', now.panel.buttons.some((b) => b.id === 'race'));
+  await stop();
+  await clickPad('race');
+  check('the race story plays', await story('race:mansion:start', 5000));
+  await page.waitForTimeout(1200);
+  await page.keyboard.press('Enter'); // skips the story and the fly-over
+  check('the roof race starts', await level('race:mansion', 20000));
+  await shot('19-mansion-race');
+  const before = await saved();
+  const banner = await atFlag();
+  check('winning it says the thief is caught', /^You caught /.test(banner?.title ?? '') && banner.subtitle === 'The coins are safe!', `${banner?.title} / ${banner?.subtitle}`);
+  await shot('19-mansion-won');
+  check('100 points come off and every world is finished', (await saved()).worldIndex === 8 && (await saved()).score === Math.max(0, before.score - 100), `${before.score} to ${(await saved()).score}`);
+  await page.keyboard.press('Enter');
+  check('the ending story plays', await story('world:mansion:end', 5000));
+
+  // ----- The victory scene -----
+  const victory = () => t.info();
+  /** Presses Enter through the steps as far as this one, then leaves it standing. */
+  const stepTo = async (id) => {
+    const there = await until(async () => {
+      const m = await victory();
+      if (m?.step === id) return m.elapsed > 1800;
+      await page.waitForTimeout(700);
+      if ((await victory())?.step !== id) await page.keyboard.press('Enter');
+      return false;
+    }, 60000);
+    return there ? victory() : null;
+  };
+  check('then the victory scene', await until(async () => (await victory())?.scene === 'VictoryScene', 16000));
+  const stats = (await saved()).stats;
+  const card = await stepTo('stats');
+  await shot('19-victory-stats');
   check(
-    'the "coming soon" scene shows the stats',
-    ['Time played', 'Coins collected', 'Lives lost'].every((w) => soon.words.includes(w)) &&
-      soon.words.includes(`${stats.coinsCollected}`) && soon.words.includes(`${stats.livesLost}`),
-    soon.words.join(' | '),
+    'the victory scene shows the stats',
+    !!card && ['Time played', 'Coins collected', 'Lives lost', `${stats.coinsCollected}`, `${stats.livesLost}`].every((w) => card.words.includes(w)),
+    card?.words.join(' | '),
   );
-  const mansion = await page.evaluate(async () => (await import('/src/names.ts')).NAMES.worlds.mansion);
-  check('after the Scary race it names the first world that is not built', soon.words.join(' ').includes(`Next is ${mansion}.`), mansion);
+  await stepTo('end');
+  await shot('19-victory-end');
+  await press('again');
+  check('"Play again" goes to the title', !!(await scene('Title')));
+  await press('play');
+  const slots = await scene('Slots');
+  await shot('19-slot-finished');
+  check('the slot is kept and marked finished', slots.slots[2] === 'used' && slots.words.includes('All worlds finished'), slots.words.join(' | '));
+  await press('continue-2');
+  check('continuing it shows the ending again', (await scene('VictoryScene')).step === 'arrive');
+  await stepTo('end');
   await press('title');
   check('"Back to title" works', !!(await scene('Title')));
   await t.context.close();

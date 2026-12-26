@@ -10,6 +10,9 @@ import { session, type SavedInfo } from '../session';
 import { EVENTS, FONT, ui, type HintId } from '../shared';
 import { RaceOverlay } from '../level/race/RaceOverlay';
 import { PortalPanel } from '../ui/PortalPanel';
+import { ElevatorPanel } from '../ui/ElevatorPanel';
+import type { ElevatorChoice } from '../level/manor';
+import { manorSecrets } from '../level/manorLevels';
 import { TouchControls, type Pad, type TouchButton } from '../ui/TouchControls';
 import { bevel, faceTexture } from '../ui/widgets';
 import { stickerTexture } from '../art/secretArt';
@@ -38,6 +41,9 @@ const HINTS: Record<HintId, { keys: string; touch: string }> = {
   crumble: { keys: 'That floor cracks. Keep moving!', touch: 'That floor cracks. Keep moving!' },
   glide: { keys: 'Hold jump (Space) to glide', touch: 'Hold the jump button to glide' },
   turn: { keys: 'Press E to turn the room', touch: 'Tap the hand button to turn the room' },
+  elevator: { keys: 'Press E to use the elevator', touch: 'Tap the hand button to use the elevator' },
+  // The Mansion's kitchen: slippery like ice, but it is soap.
+  mopped: { keys: 'Wet floor! Let go early to stop', touch: 'Wet floor! Let go early to stop' },
 };
 
 /** Saves can happen before the HUD is running (entering a world), so note them as they come. */
@@ -93,6 +99,9 @@ export class HudScene extends Phaser.Scene {
   private menuStatus: Phaser.GameObjects.Text | null = null;
   private race!: RaceOverlay;
   private portalPanel: PortalPanel | null = null;
+  /** The Mansion: the elevator's number pad, and the floor the hero is on. */
+  private elevatorPanel: ElevatorPanel | null = null;
+  private floorPill: Phaser.GameObjects.Container | null = null;
   /** The banner for a power-up just gained, and the badges of those working. */
   private power: Message | null = null;
   private badgeList: { id: PowerUpId; image: Phaser.GameObjects.Image }[] = [];
@@ -132,6 +141,60 @@ export class HudScene extends Phaser.Scene {
   /** What the portal panel shows, for the development test hooks. */
   get portalView() {
     return this.portalPanel?.snapshot() ?? null;
+  }
+
+  // ----- The Mansion's elevator -----
+
+  get elevatorOpen(): boolean {
+    return this.elevatorPanel !== null;
+  }
+
+  /** Shows the number pad and holds the level still. `picked` gets the choice once it closes. */
+  openElevator(picked: (choice: ElevatorChoice) => void): void {
+    if (this.elevatorPanel || this.portalPanel || ui.paused || ui.outOfLives) return;
+    this.scene.pause(SCENE.level);
+    touchSource.clear();
+    input.clearEdges();
+    for (const message of [this.hint, this.toast, this.note, this.banner, this.power]) message?.box.setVisible(false);
+    this.elevatorPanel = new ElevatorPanel(
+      this,
+      (choice) => {
+        this.dropElevatorPanel();
+        for (const message of [this.hint, this.toast, this.note, this.banner, this.power]) message?.box.setVisible(true);
+        input.clearEdges(); // the key that closed the pad does nothing else
+        if (!this.portrait) this.scene.resume(SCENE.level);
+        if (choice) picked(choice);
+      },
+      () => this.portrait,
+    );
+  }
+
+  private dropElevatorPanel(): void {
+    this.elevatorPanel?.destroy();
+    this.elevatorPanel = null;
+  }
+
+  /** What the number pad shows, for the development test hooks. */
+  get elevatorView() {
+    return this.elevatorPanel?.snapshot() ?? null;
+  }
+
+  /** "Floor 42" under the score, for as long as the hero is on a floor. */
+  private refreshFloor(): void {
+    const level = (this.scene.get(SCENE.level) as LevelScene).level;
+    const floor = level?.mansion?.floor ? session.state.mansion.currentFloor : null;
+    const words = floor === null ? '' : `Floor ${floor}`;
+    if ((this.floorPill?.name ?? '') === words) return;
+    this.floorPill?.destroy();
+    this.floorPill = null;
+    if (!words) return;
+    this.floorPill = this.pill(words, 0, 0xd9f4ff, '20px').setName(words);
+    this.floorPill.setPosition(14 + this.floorPill.getBounds().width / 2, 82);
+  }
+
+  /** The floor pill's words, for the development test hooks. */
+  get floorWords(): string {
+    return this.floorPill?.name ?? '';
   }
 
   /** What can be pressed on screen, and where. */
@@ -185,6 +248,8 @@ export class HudScene extends Phaser.Scene {
     this.badgeList = [];
     this.overlay = null;
     this.portalPanel = null;
+    this.elevatorPanel = null;
+    this.floorPill = null;
     this.menuStatus = null;
     this.menuFaces = [];
     this.hintQueue = [];
@@ -230,7 +295,7 @@ export class HudScene extends Phaser.Scene {
       if (pause.visible && onPause && !ui.outOfLives) this.setPaused(true);
     });
     const onHidden = (): void => {
-      if (document.hidden && !ui.paused && !this.portrait && !this.portalPanel) this.setPaused(true);
+      if (document.hidden && !ui.paused && !this.portrait && !this.portalPanel && !this.elevatorPanel) this.setPaused(true);
     };
     const onKey = (e: KeyboardEvent): void => this.menuKey(e);
     const onResize = (): void => this.checkOrientation();
@@ -241,6 +306,7 @@ export class HudScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       stop();
       this.dropPortalPanel();
+      this.dropElevatorPanel();
       this.removeGameListeners();
       this.race.destroy();
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
@@ -272,6 +338,13 @@ export class HudScene extends Phaser.Scene {
       this.updateButtons();
       return;
     }
+    if (this.elevatorPanel) {
+      // Like the portal panel: Escape belongs to the pad, and messages wait.
+      input.pausePressed();
+      this.elevatorPanel.update();
+      this.updateButtons();
+      return;
+    }
     if (input.pausePressed() && !this.portrait && !ui.outOfLives && (ui.paused || this.canPause())) this.setPaused(!ui.paused);
     if (this.seenLevel !== ui.levelSerial) this.onLevelStart();
     this.updateButtons();
@@ -282,7 +355,7 @@ export class HudScene extends Phaser.Scene {
     const shown = [this.hint, this.toast, this.note, this.banner, this.power];
     for (const message of shown) if (message) message.msLeft -= delta;
     // The lever and stash hints go away as soon as there is nothing left to use.
-    if ((this.hint?.id === 'interact' || this.hint?.id === 'stash' || this.hint?.id === 'portal') && !ui.canInteract) this.hint.msLeft = 0;
+    if ((this.hint?.id === 'interact' || this.hint?.id === 'stash' || this.hint?.id === 'portal' || this.hint?.id === 'elevator') && !ui.canInteract) this.hint.msLeft = 0;
     for (const message of shown) if (message) this.fadeOverPlayer(message.box);
     // A race result panel takes the middle of the screen.
     for (const message of [this.hint, this.toast, this.power]) message?.box.setVisible(!ui.race?.banner);
@@ -369,6 +442,7 @@ export class HudScene extends Phaser.Scene {
     this.score.setText(`${s.score} / ${CONFIG.points.worldTarget}`);
     this.lives.setText(`${s.lives}`);
     this.refreshBadges();
+    this.refreshFloor();
     // Worlds announce the target with their own alert.
     const announces = ui.levelKind === 'practice';
     if (!this.targetShown && announces && session.reachedTarget()) {
@@ -625,7 +699,7 @@ export class HudScene extends Phaser.Scene {
   /** "Secrets 1 / 2" at the top of the pause menu, in worlds that have them. */
   private makeSecretsLine(menu: Phaser.GameObjects.Container): void {
     const level = (this.scene.get(SCENE.level) as LevelScene).level;
-    const secrets = level.kind === 'world' ? (level.secrets ?? []) : [];
+    const secrets = level.mansion ? manorSecrets(level) : level.kind === 'world' ? (level.secrets ?? []) : [];
     if (secrets.length === 0) return;
     const { width, height } = this.scale;
     const found = secrets.filter((s) => session.state.stats.foundSecretIds.includes(s.id)).length;
@@ -654,6 +728,7 @@ export class HudScene extends Phaser.Scene {
     this.placeNote();
     this.race.layout();
     this.portalPanel?.redraw();
+    this.elevatorPanel?.redraw();
     if (this.overlay) {
       this.overlay.destroy();
       this.overlay = ui.paused ? this.makePauseMenu() : null;
@@ -664,7 +739,7 @@ export class HudScene extends Phaser.Scene {
   private updateButtons(): void {
     this.controls.update({
       touch: this.isTouch,
-      open: !ui.paused && !ui.outOfLives && !this.portalPanel,
+      open: !ui.paused && !ui.outOfLives && !this.portalPanel && !this.elevatorPanel,
       held: ui.frozen,
       canPause: this.canPause(),
     });
@@ -693,7 +768,7 @@ export class HudScene extends Phaser.Scene {
     if (portrait) {
       touchSource.clear();
       this.scene.pause(SCENE.level);
-    } else if (!ui.paused && !this.portalPanel) {
+    } else if (!ui.paused && !this.portalPanel && !this.elevatorPanel) {
       this.scene.resume(SCENE.level);
       input.clearEdges();
     }

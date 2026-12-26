@@ -86,6 +86,32 @@ export const CONFIG = {
     stashFloorVisit: 3, // the thief's house is on the third floor visited
   },
 
+  // World 8: the elevator, the thief on each floor and the arrow. Sizes are game pixels, times milliseconds.
+  manor: {
+    elevatorReachPx: 44, // this close to an elevator door, sideways, the action button calls it
+    spawnNearPx: 90, // the hero arrives no further than this from the first elevator
+    doorW: 72,
+    doorH: 96,
+    rideMs: 320, // the fade out, and again in, between floors
+    noticePx: 190, // the thief notices the hero this close (a level can give its own)
+    thiefMinFromStartPx: 500, // no floor may put the thief closer than this to where the hero arrives
+    startleMs: 1000, // the shout, before running
+    thiefRunSpeed: 260, // pixels per second
+    leapPx: 60, // how high the thief leaps to a door at another height
+    boardMs: 600, // stepping into the elevator
+    shoutMs: 1800, // the speech bubble stays this long
+    padDigits: 4,
+    forestEveryPx: 130, // about one giant potted tree every this far
+    forestScale: 1.8,
+    keyW: 96, // number pad keys; 80 tall is 58 CSS px on an 844 by 390 phone
+    keyH: 80,
+    keyGap: 8,
+    // The arrow to the thief: how far it stays from the screen's edges, clear of the score and touch buttons.
+    // clearPx and markerPx are half the room the arrow takes (at the edge, and over a target in view); it moves
+    // above (or below) a sign board rather than cover it.
+    arrow: { side: 46, top: 112, bottom: 232, lift: 22, bobPx: 6, bobMs: 900, clearPx: 56, markerPx: 22, signGapPx: 6 },
+  },
+
   save: {
     slots: 3,
     autosaveMs: 30_000,
@@ -309,6 +335,14 @@ export const CONFIG = {
     },
   },
 
+  // ----- The victory scene (phase 6). Its steps are data in game/story/victory.ts. -----
+  victory: {
+    stepMs: 4600, // each story step moves on by itself after this
+    pressAfterMs: 450, // a key or tap moves on only after this, so one press never skips two steps
+    buttonsAfterMs: 900, // the last two buttons wait this long, so mashing keys does not leave by accident
+    coinFlightMs: 600, // coins flying from the thief to their owner
+  },
+
   // The time travel portal in a world level.
   portal: {
     clueDistancePx: 300, // the hum starts this far from the portal
@@ -458,6 +492,14 @@ export const CONFIG = {
     spookyBats: 5,
     spookyFireflies: 12,
     spookyMists: 4, // slow banks of mist
+  },
+
+  /** The look of the Mansion's rooms (World 8). */
+  manorArt: {
+    pendulumDeg: 9,
+    flickerAlpha: 0.74, // how far a flame fades between flickers
+    motes: 9, // dust in the lamplight
+    birds: 4,
   },
 
   // World 3, the Normal world.

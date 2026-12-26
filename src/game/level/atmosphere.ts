@@ -9,6 +9,8 @@ import type { LevelData, Platform } from '../../levels/types';
 import { random } from '../art/canvas';
 import { SCATTER, scatterTexture } from '../art/decorArt';
 import { ensureAirTextures, isOwn } from '../art/sceneRungSpooky';
+import { isManor, isRoom } from '../art/manorKit';
+import { ensureManorAir, MANOR_GLOW } from '../art/sceneManor';
 import { STYLE } from '../art/style';
 import type { LevelScene } from '../scenes/LevelScene';
 
@@ -78,6 +80,11 @@ export class Atmosphere {
       this.addDrifters('firefly', W.spookyFireflies, 7, -4, -8);
       this.addDrifters('bat-up', W.spookyBats, 30, 0, -24);
     }
+    if (isManor(theme)) {
+      ensureManorAir(scene);
+      this.addDrifters('manor-mote', CONFIG.manorArt.motes, 5, 3, -8);
+      if (theme === 'manorOutside') this.addDrifters('bird-up', CONFIG.manorArt.birds, 28, 0, -24);
+    }
   }
 
   /** In tall levels of the Falling world, drifting things slide up as the view goes down. */
@@ -130,7 +137,7 @@ export class Atmosphere {
     const { level } = this;
     const warm = STYLE.lamplight;
     // Lamps are pale by day, so the countryside needs only a hint of their light.
-    const k = level.theme === 'countryside' ? 0.42 : level.theme === 'cube' ? 0.5 : level.theme === 'sky' ? 0.62 : level.theme === 'rung' ? 0.42 : 1;
+    const k = level.theme === 'countryside' ? 0.42 : level.theme === 'cube' ? 0.5 : level.theme === 'sky' ? 0.62 : level.theme === 'rung' ? 0.42 : isRoom(level.theme) ? 0.6 : 1;
     for (const d of level.decor ?? []) {
       const s = d.scale ?? 1;
       if (d.kind === 'lampPost') {
@@ -144,6 +151,11 @@ export class Atmosphere {
         this.pool(d.x, d.y, 150 * s, 0.5);
       } else if (d.kind === 'tower') {
         this.pool(d.x, d.y, 260, 0.6 * k);
+      }
+      const lamp = MANOR_GLOW[d.kind];
+      if (lamp) {
+        this.glowAt(d.x, d.y - lamp.up * s, lamp.size * s, warm, 0.5, -5.5);
+        this.pool(d.x, d.y, lamp.size * s, 0.45);
       }
     }
     for (const house of level.houses ?? []) {

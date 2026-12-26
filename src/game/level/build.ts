@@ -12,6 +12,9 @@ import { addPlatformImages, decorTexture, spikesTexture } from '../art/levelArt'
 import { isOwn, paintThiefBack, paintThiefRoof, propTexture, THIEF_HOUSE } from '../art/sceneRungSpooky';
 import { paintKeel } from '../art/skyScenery';
 import { addSnowman } from './snowman';
+import { isManor } from '../art/manorKit';
+import { paintManorChimney, paintManorHouseBack, paintManorHouseRoof, paintManorHouseWall } from '../art/sceneManor';
+import { moveManorDecor } from './manorMotion';
 import { edge, lighten, PALETTES, shade, STYLE } from '../art/style';
 import type { Climbable } from '../player/PlayerController';
 import { FONT } from '../shared';
@@ -214,7 +217,9 @@ export function buildDecor(ctx: LevelContext): void {
       .setScale(d.scale ?? 1)
       .setFlipX(d.flip ?? false)
       // The forest backdrop sits behind all other decor.
-      .setDepth(d.kind === 'grove' ? -7 : -6);
+      // The portal's back half stands inside the nook, so the nook goes behind it.
+      .setDepth(d.kind === 'grove' ? -7 : d.kind === 'dreamNook' ? -6.9 : -6);
+    moveManorDecor(ctx.scene, image, d.kind);
     if (d.kind === 'windmill') addSails(ctx, image);
     if (d.kind === 'waterfall') addWater(ctx, image);
     if (d.kind === 'balloon' || d.kind === 'skyKite') sway(ctx, image, d.kind);
@@ -280,6 +285,7 @@ function buildBoard(ctx: LevelContext, x: number, y: number, words: string): voi
   const h = text.height + 14;
   const board = ctx.scene.add.graphics().setDepth(-4);
   const wood = PALETTES[ctx.level.theme].wood;
+  (ctx.boards ??= []).push({ x: x - w / 2, y: y - 92 - h / 2, w: w + 3, h: h + 4 }); // with its shadow
   board.fillStyle(wood).fillRect(x - 3, y - 92, 6, 40);
   board.fillStyle(0x151638, 0.22).fillRoundedRect(x - w / 2 + 3, y - 88 - h / 2, w, h, 8);
   board.fillStyle(0xfff6e6).fillRoundedRect(x - w / 2, y - 92 - h / 2, w, h, 8);
@@ -300,7 +306,11 @@ export function buildHouses(ctx: LevelContext): void {
   (ctx.level.houses ?? []).forEach((house, index) => {
     const { x, y, w, h } = house;
     const top = y - h;
-    const id = `house-${ctx.level.theme}-${w}x${h}-${index}`;
+    // In the Mansion only the house with the stash is the thief's; the others are the small houses of each floor.
+    const manor = isManor(ctx.level.theme) ? ctx.level.theme : null;
+    const { stash } = ctx.level;
+    const thiefs = !!stash && stash.x >= x && stash.x <= x + w && Math.abs(stash.y - y) < h;
+    const id = `house-${ctx.level.theme}-${w}x${h}-${index}${manor && thiefs ? '-thief' : ''}`;
     const picture = (key: string, ox: number, oy: number, pw: number, ph: number, depth: number, draw: (c: C) => void) => {
       canvasTexture(ctx.scene, `${id}-${key}`, pw, ph, draw);
       ctx.scene.add.image(ox, oy, `${id}-${key}`).setOrigin(0).setDepth(depth);
@@ -316,6 +326,7 @@ export function buildHouses(ctx: LevelContext): void {
 
     // The back wall: warm boards, a lit window and a shelf with jars.
     picture('back', x, top, w, h, -5, (c) => {
+      if (manor) return paintManorHouseBack(c, manor, thiefs, w, h);
       const inside = desert ? 0x7a3c50 : country ? 0x80503c : sky ? 0x6e4c7c : isOwn(ctx.level.theme) ? THIEF_HOUSE[ctx.level.theme].inside : shade(p.wood, 0.34);
       c.fillStyle = gradient(c, 0, 0, 0, h, [[0, shade(inside, 0.35)], [0.45, inside], [1, shade(inside, 0.12)]]);
       c.fillRect(0, 0, w, h);
@@ -386,6 +397,7 @@ export function buildHouses(ctx: LevelContext): void {
       if (wallH <= 0) continue;
       const wall: Rect = { x: wx, y: top, w: H.wallWidth, h: wallH };
       picture(side, wx - 1, top - 1, H.wallWidth + 2, wallH + 2, 3, (c) => {
+        if (manor) return paintManorHouseWall(c, manor, thiefs, H.wallWidth, wallH);
         if (cube) {
           const n = Math.max(1, Math.round(wallH / H.wallWidth));
           for (let k = 0; k < n; k++) toyBlock(c, 1, 1 + (k * wallH) / n, H.wallWidth, wallH / n, k % 2 ? TOY.cream : TOY.wood, { back: 0 });
@@ -400,6 +412,7 @@ export function buildHouses(ctx: LevelContext): void {
 
     const roof: Rect = { x: x - H.roofOverhang, y: top - H.roofHeight, w: w + H.roofOverhang * 2, h: H.roofHeight };
     picture('chimney', x + w - 58, roof.y - 30, 28, 36, 1, (c) => {
+      if (manor) return paintManorChimney(c, manor, thiefs);
       if (cube) {
         toyBlock(c, 4, 12, 21, 22, TOY.lilac, { back: 0 });
         toyBlock(c, 2, 2, 25, 12, TOY.cream, { back: 0 });
@@ -420,6 +433,7 @@ export function buildHouses(ctx: LevelContext): void {
         c.fill();
         return;
       }
+      if (manor) return paintManorHouseRoof(c, manor, thiefs, roof.w, roof.h);
       if (isOwn(ctx.level.theme)) return paintThiefRoof(c, ctx.level.theme, roof.w, roof.h);
       block(c, 2, 2, roof.w, roof.h, p.accent, 8);
       if (desert) {

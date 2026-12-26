@@ -36,7 +36,9 @@ export type Beat =
   | { at: number; who: string; do: 'show' | 'hide' };
 
 export type SetId = 'rooftop' | 'snow' | 'towerFoot' | 'summit' | 'meadow' | 'desert' | 'desertTower' | 'countryside' | 'countrysideTower'
-  | 'sky' | 'skyTower' | 'cube' | 'cubeTower' | 'rung' | 'rungTower' | 'spooky' | 'spookyTower';
+  | 'sky' | 'skyTower' | 'cube' | 'cubeTower' | 'rung' | 'rungTower' | 'spooky' | 'spookyTower'
+  // World 8, the Mansion: the drive up to it and the foot of its wall, both in the garden.
+  | 'manor' | 'manorTower';
 
 export interface Story {
   set: SetId;
@@ -780,6 +782,100 @@ STORIES['world:scary:end'] = {
     { at: 9900, sfx: 'jump' },
     { at: 9900, who: 'hero', do: 'move', ms: 600, x: SLIDE.x, y: SLIDE.y - 14, arc: 110 },
     { at: 10_500, who: 'hero', do: 'vanish', ms: 400 },
+  ],
+};
+
+// World 8, the Mansion.
+STORIES['world:mansion:start'] = {
+  set: 'manor',
+  theme: 'manorOutside',
+  music: 'story',
+  ms: 10_500,
+  actors: [
+    hero('offLeft'),
+    { id: 'prints', kind: 'prints', x: 290, y: GROUND - 3, hidden: true },
+    thief(600, { hidden: true }),
+  ],
+  beats: [
+    { at: 200, who: 'hero', do: 'move', ms: 1700, x: 200, y: GROUND },
+    { at: 300, caption: `${NAMES.worlds.mansion}! It is huge.` },
+    { at: 2200, who: 'hero', do: 'hop', ms: 700 },
+    { at: 3000, who: 'thief', do: 'show' },
+    { at: 3000, who: 'thief', do: 'look', facing: -1 },
+    { at: 3100, who: 'thief', do: 'hop', ms: 900 },
+    { at: 3200, caption: 'So many rooms to hide in!' },
+    { at: 4900, who: 'thief', do: 'look', facing: 1 },
+    { at: 5000, who: 'thief', do: 'move', ms: 1100, x: 'offRight', y: GROUND, dash: true },
+    { at: 5100, who: 'hero', do: 'alarm', ms: 900 },
+    { at: 5400, who: 'prints', do: 'show' },
+    { at: 6100, caption: 'Tea is on. The lamps are lit.' },
+    { at: 6300, who: 'hero', do: 'move', ms: 1500, x: 300, y: GROUND },
+    { at: 8000, who: 'hero', do: 'hop', ms: 1200 },
+    { at: 8100, caption: `Ride the elevator and find ${nibName}!` },
+  ],
+};
+
+STORIES['race:mansion:start'] = {
+  set: 'manorTower',
+  theme: 'manorOutside',
+  music: 'storyTense',
+  ms: 8500,
+  actors: [hero('offLeft'), thief(360, { facing: 1 })],
+  beats: [
+    { at: 0, caption: 'Every floor, and 100 coins!' },
+    { at: 200, who: 'hero', do: 'move', ms: 1700, x: 150, y: GROUND },
+    { at: 2000, who: 'thief', do: 'look', facing: -1 },
+    { at: 2000, who: 'thief', do: 'alarm', ms: 1000 },
+    { at: 2100, who: 'thief', do: 'hop', ms: 600 },
+    { at: 2200, caption: 'You looked in every room?' },
+    { at: 3800, who: 'thief', do: 'look', facing: 1 },
+    { at: 3900, who: 'thief', do: 'move', ms: 1000, x: 540, y: GROUND, dash: true },
+    { at: 4900, who: 'thief', do: 'move', ms: 1900, x: 540, y: -60, dash: true },
+    { at: 5000, who: 'hero', do: 'alarm', ms: 900 },
+    { at: 5600, caption: 'One last race, up to the roof!' },
+    { at: 6300, who: 'hero', do: 'move', ms: 1300, x: 520, y: GROUND },
+    { at: 7600, sfx: 'jump' },
+    { at: 7600, who: 'hero', do: 'move', ms: 900, x: 520, y: 250 },
+  ],
+};
+
+// The last ending of a world: nobody runs away. The victory scene picks up in the town.
+STORIES['world:mansion:end'] = {
+  set: 'summit',
+  theme: 'manorOutside',
+  music: 'storyHappy',
+  ms: 11_500,
+  actors: [
+    hero('offLeft'), thief(330),
+    coin('c1', 300, 396), coin('c2', 300, 396), coin('c3', 300, 396), coin('c4', 300, 396),
+  ],
+  beats: [
+    { at: 0, caption: 'The very top of the manor!' },
+    { at: 200, who: 'hero', do: 'move', ms: 1500, x: 150, y: GROUND },
+    { at: 1700, who: 'thief', do: 'look', facing: -1 },
+    { at: 1800, who: 'thief', do: 'shake', ms: 900 },
+    { at: 2300, caption: 'Puff, puff. I give up. You win!' },
+    { at: 3400, who: 'c1', do: 'show' }, { at: 3400, who: 'c2', do: 'show' },
+    { at: 3400, who: 'c3', do: 'show' }, { at: 3400, who: 'c4', do: 'show' },
+    { at: 3400, who: 'c1', do: 'move', ms: 900, x: 205, y: GROUND - 12, arc: 110 },
+    { at: 3400, who: 'c2', do: 'move', ms: 1000, x: 230, y: GROUND - 12, arc: 140 },
+    { at: 3400, who: 'c3', do: 'move', ms: 800, x: 255, y: GROUND - 12, arc: 90 },
+    { at: 3400, who: 'c4', do: 'move', ms: 1100, x: 280, y: GROUND - 12, arc: 160 },
+    { at: 4500, sfx: 'coin' },
+    { at: 4700, caption: 'Here is every last coin.' },
+    { at: 5000, who: 'hero', do: 'hop', ms: 1400 },
+    { at: 6900, caption: "Let's take them home together!" },
+    { at: 7100, who: 'c1', do: 'hide' }, { at: 7100, who: 'c2', do: 'hide' },
+    { at: 7100, who: 'c3', do: 'hide' }, { at: 7100, who: 'c4', do: 'hide' },
+    { at: 7200, who: 'thief', do: 'hop', ms: 900 },
+    { at: 8300, who: 'thief', do: 'look', facing: 1 },
+    { at: 8400, who: 'thief', do: 'move', ms: 900, x: 490, y: GROUND },
+    { at: 8400, who: 'hero', do: 'move', ms: 1400, x: 430, y: GROUND },
+    { at: 9400, sfx: 'jump' },
+    { at: 9400, who: 'thief', do: 'move', ms: 600, x: SLIDE.x, y: SLIDE.y - 14, arc: 110 },
+    { at: 10_000, who: 'thief', do: 'vanish', ms: 400 },
+    { at: 10_200, who: 'hero', do: 'move', ms: 600, x: SLIDE.x, y: SLIDE.y - 14, arc: 110 },
+    { at: 10_800, who: 'hero', do: 'vanish', ms: 400 },
   ],
 };
 

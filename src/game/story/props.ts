@@ -7,6 +7,8 @@ import { homestead, LEAVES } from '../art/countryScenery';
 import { cubeHouse, FELT_LEAVES, heap, TOY } from '../art/cubeScenery';
 import { decorTexture } from '../art/decorArt';
 import { adobe } from '../art/desertScenery';
+import { isManor } from '../art/manorKit';
+import { MANOR_PIECES, MANOR_PRINT, paintManorHome } from '../art/sceneManor';
 import { isOwn, paintStoryHome, PRINTS } from '../art/sceneRungSpooky';
 import { capHouse, SAILS, TURF } from '../art/skyScenery';
 import { PALETTES, STYLE, lighten, mix, shade } from '../art/style';
@@ -55,6 +57,7 @@ const PIECES: Record<Story['theme'], readonly Piece[]> = {
     { id: 'batFlock', x: 262, scale: 0.8, up: 230 }, { id: 'crookedManor', x: 30, scale: 0.92 }, { id: 'rootArch', x: 366, scale: 0.6 }, { id: 'pumpkinHouse', x: 716, scale: 0.86 },
     { id: 'owlTree', x: -260, scale: 0.9 }, { id: 'hatTower', x: 1030, scale: 0.95 },
   ],
+  ...MANOR_PIECES,
 };
 
 /** A round, glossy tube drawn as strokes from dark to light, with a soft shadow. */
@@ -106,15 +109,16 @@ let place: Story['theme'] = 'ice';
 export function drawSet(scene: Phaser.Scene, story: Story): void {
   const { theme, set } = story;
   place = theme;
-  const atTower = set === 'towerFoot' || set === 'desertTower' || set === 'countrysideTower' || set === 'skyTower' || set === 'cubeTower' || set === 'rungTower' || set === 'spookyTower';
+  const atTower = set === 'towerFoot' || set === 'desertTower' || set === 'countrysideTower' || set === 'skyTower' || set === 'cubeTower' || set === 'rungTower' || set === 'spookyTower' || set === 'manorTower';
   const high = set === 'rooftop' || set === 'summit';
   sky(scene, theme, -EDGE, STAGE_WIDTH + EDGE);
   // A big building needs clear sky behind it.
-  const pieces = atTower ? PIECES[theme].filter((q) => Math.abs(q.x - 580) > 200) : PIECES[theme];
+  // From the roof of the Mansion there is no Mansion to see.
+  const pieces = PIECES[theme].filter((q) => !(atTower && Math.abs(q.x - 580) <= 200) && !(high && q.id === 'manorWing'));
   hills(scene, theme, high ? 470 : 400, -EDGE, STAGE_WIDTH + EDGE, pieces);
   ground(scene, theme, GROUND, -EDGE, STAGE_WIDTH + EDGE, high);
   if (atTower) tower(scene, theme);
-  if (set === 'desert' || set === 'countryside' || set === 'desertTower' || set === 'countrysideTower' || theme === 'sky' || theme === 'cube' || isOwn(theme)) dress(scene, theme, set);
+  if (set === 'desert' || set === 'countryside' || set === 'desertTower' || set === 'countrysideTower' || theme === 'sky' || theme === 'cube' || isOwn(theme) || isManor(theme)) dress(scene, theme, set);
   if (high) {
     // Lamp posts light the roof.
     for (const x of [-90, 250, 840]) {
@@ -124,7 +128,7 @@ export function drawSet(scene: Phaser.Scene, story: Story): void {
     }
     slideMouth(scene, SLIDE.x, SLIDE.y, set === 'rooftop' ? 0x3d9bd9 : 0x8a6fd6);
   }
-  if (set === 'snow' || set === 'desert' || set === 'countryside' || set === 'sky' || set === 'cube' || set === 'rung' || set === 'spooky') {
+  if (set === 'snow' || set === 'desert' || set === 'countryside' || set === 'sky' || set === 'cube' || set === 'rung' || set === 'spooky' || set === 'manor') {
     // The end of the waterslide the hero rode in on.
     const g = scene.add.graphics();
     tube(g, -EDGE, 40, 68, 196, 52, 0x3d9bd9);
@@ -153,6 +157,8 @@ function dress(scene: Phaser.Scene, theme: Story['theme'], set: Story['set']): v
     rungTower: [['pottedTree', -110, 1.2], ['flowerBox', 10], ['crateStack', 384, 0.8], ['signalFlag', 734], ['stiltHouse', 850]],
     spooky: [['twistyTree', -140, 1.1], ['glowshrooms', -40, 0.8], ['pumpkin', 24, 0.7], ['wonkyFence', 672, 0.9], ['lanternLit', 760], ['bareTree', 862, 1.15], ['patchScarecrow', 980]],
     spookyTower: [['twistyTree', -110, 1.1], ['pumpkin', 14, 0.8], ['owlPost', 372, 0.85], ['lanternLit', 742], ['bareTree', 842, 1.15]],
+    manor: [['topiary', -110, 1.1], ['stoneUrn', -20, 0.8], ['gardenLamp', 660], ['topiary', 740, 1.1], ['gargoyle', 860], ['ivyTrellis', 980]],
+    manorTower: [['topiary', -90, 1.1], ['stoneUrn', 14, 0.8], ['gardenLamp', 372], ['stoneUrn', 742], ['topiary', 850, 1.2]],
   };
   for (const [kind, x, scale] of near[set] ?? []) put(kind, x, scale);
 }
@@ -160,19 +166,20 @@ function dress(scene: Phaser.Scene, theme: Story['theme'], set: Story['set']): v
 /** A trail of footprints leading to the right from x, y. */
 export function prints(scene: Phaser.Scene): Phaser.GameObjects.Container {
   const g = scene.add.graphics();
-  g.fillStyle(place === 'desert' ? 0x9a4a56 : place === 'countryside' ? 0x2c6a34 : place === 'sky' ? 0x2c6a5c : place === 'cube' ? 0x2f7470 : isOwn(place) ? PRINTS[place] : 0x3f6fb8);
+  g.fillStyle(place === 'desert' ? 0x9a4a56 : place === 'countryside' ? 0x2c6a34 : place === 'sky' ? 0x2c6a5c : place === 'cube' ? 0x2f7470 : isOwn(place) ? PRINTS[place] : isManor(place) ? MANOR_PRINT : 0x3f6fb8);
   for (let i = 0; i < 9; i++) g.fillEllipse(i * 34, (i % 2) * 8, 20, 9);
   return scene.add.container(0, 0, [g]);
 }
 
 /** A little house far away, with smoke. */
 export function house(scene: Phaser.Scene): Phaser.GameObjects.Container {
-  const ownHome = place === 'desert' || place === 'countryside' || place === 'sky' || place === 'cube' || isOwn(place);
+  const ownHome = place === 'desert' || place === 'countryside' || place === 'sky' || place === 'cube' || isOwn(place) || isManor(place);
   const p = PALETTES[ownHome ? place : 'ice'];
   // The new worlds have no snow bank for it, so their house stands on a rise of its own that reaches down to the ground.
   const [w, h] = ownHome ? [230, 202] : [130, 120];
   const key = canvasTexture(scene, ownHome ? `story-house-${place}` : 'story-house', w, h, (c) => {
     if (isOwn(place)) return paintStoryHome(c, place, w, h);
+    if (isManor(place)) return paintManorHome(c, w, h);
     if (place === 'cube') {
       // Three steps of blocks, with a block house on top.
       heap(c, 118, h, 28, [8, 6, 4], (col, row) => FELT_LEAVES[(col * 3 + row) % 4], { felt: true });

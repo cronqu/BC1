@@ -4,7 +4,8 @@
  */
 import type Phaser from 'phaser';
 import { getLevel } from '../levels';
-import { currentWorld, isGameComplete } from '../rules';
+import { currentWorld, isGameComplete, type FloorStyle, type FloorVisit, type GameState } from '../rules';
+import { mansionLevelId, mansionRaceId, type ManorSet } from './level/mansionPlan';
 import { session } from './session';
 
 export const SCENE = {
@@ -18,6 +19,7 @@ export const SCENE = {
   hud: 'Hud',
   comingSoon: 'ComingSoon',
   story: 'Story',
+  victory: 'VictoryScene',
 } as const;
 
 export const LEVEL_ID = {
@@ -52,17 +54,27 @@ export function raceStartStop(): Stop {
   return world && stop.scene === SCENE.level ? story(`race:${world}:start`, withPeek(stop)) : stop;
 }
 
+// ----- World 8, the Mansion: the lobby, the floor the hero is on, or the roof race -----
+
+/** Development only: ?manor=test plays the small test mansion instead, also after a reload. */
+const manorSet = (): ManorSet =>
+  import.meta.env.DEV && new URLSearchParams(window.location.search).get('manor') === 'test' ? 'test' : 'real';
+
+const manorLevelNow = (s: GameState): string =>
+  s.progress.raceActive ? mansionRaceId(manorSet()) : mansionLevelId(s.mansion.currentStyle, manorSet());
+
 /** Where the current game should be right now. Enters the world if it has not been entered yet. */
 export function nextStop(): Stop {
   if (!session.hasGame) return { scene: SCENE.title };
   const s = session.state;
   if (!s.openingRaceDone) return getLevel(LEVEL_ID.openingRace) ? level(LEVEL_ID.openingRace) : { scene: SCENE.comingSoon };
   if (s.slidePicked === null) return { scene: SCENE.slides };
-  if (isGameComplete(s)) return { scene: SCENE.comingSoon };
+  // A finished game: the ending, also when its slot is continued or the page was reloaded during it.
+  if (isGameComplete(s)) return { scene: SCENE.victory };
 
   const world = currentWorld(s);
   if (!world) return { scene: SCENE.comingSoon };
-  const id = s.progress.raceActive ? LEVEL_ID.race(world) : LEVEL_ID.world(world);
+  const id = world === 'mansion' ? manorLevelNow(s) : s.progress.raceActive ? LEVEL_ID.race(world) : LEVEL_ID.world(world);
   if (!getLevel(id)) return { scene: SCENE.comingSoon };
   // Read before entering: the world's story and fly-over play on the first visit only.
   const firstVisit = !s.progress.entered && !s.progress.raceActive;
@@ -81,7 +93,8 @@ export function go(from: Phaser.Scene, stop: Stop = nextStop()): void {
  * count as finished. A position moves it there in the order first.
  */
 function makeCurrentWorld(levelId: string, position: string | null): void {
-  const name = /^(?:world|race):(\w+)$/.exec(levelId)?.[1];
+  const manor = !!getLevel(levelId)?.mansion || levelId === 'test:manor-race'; // floors and fixtures are World 8 too
+  const name = manor ? 'mansion' : /^(?:world|race):(\w+)$/.exec(levelId)?.[1];
   const order = [...session.state.worldOrder];
   const world = order.find((w) => w === name);
   if (!world) return;
@@ -91,6 +104,21 @@ function makeCurrentWorld(levelId: string, position: string | null): void {
     order.splice(to, 0, world);
   }
   session.override({ worldOrder: order, worldIndex: order.indexOf(world) });
+}
+
+/**
+ * Development shortcuts only: the mansion as on arriving in the lobby (style null) or on a floor,
+ * with this many other floors chased before.
+ */
+export function devManorArrive(style: FloorStyle | null, floor = 1, chased = 0): void {
+  const { mansion, progress } = session.state;
+  const others = mansion.styleOrder.filter((s) => s !== style).slice(0, Math.max(0, chased));
+  const visits: FloorVisit[] = others.map((s, i) => ({ floor: 101 + i, style: s, chased: true }));
+  if (style) visits.push({ floor, style, chased: chased >= mansion.styleOrder.length });
+  session.override({
+    mansion: { ...mansion, visits, currentFloor: style ? floor : null, currentStyle: style },
+    progress: { ...progress, safeGround: null },
+  });
 }
 
 /** Called once by BootScene when the textures are ready. */
@@ -106,6 +134,16 @@ export function start(from: Phaser.Scene): void {
       go(from, story(params.get('story') ?? '', { scene: SCENE.title }));
       return;
     }
+    // ?scene=VictoryScene: a finished game with sample stats.
+    if (sceneKey === SCENE.victory) {
+      session.startNewGame(null);
+      session.finishOpeningRace(false);
+      session.pickSlide(0);
+      const { worldOrder, stats } = session.state;
+      session.override({ worldIndex: worldOrder.length, stats: { ...stats, playTimeMs: 5_432_000, coinsCollected: 912, livesLost: 4 } });
+      go(from, { scene: SCENE.victory });
+      return;
+    }
     if (id || sceneKey) {
       session.startNewGame(null);
       const kind = id ? getLevel(id)?.kind : undefined;
@@ -115,6 +153,9 @@ export function start(from: Phaser.Scene): void {
         makeCurrentWorld(id!, params.get('position'));
         session.override({ score: 0 });
         session.enterWorld();
+        // ?level=floor:attic&floor=42&chased=2 (chased: other floors already done)
+        const manor = getLevel(id!)?.mansion;
+        if (manor) devManorArrive(manor.floor ?? null, Number(params.get('floor') ?? 1), Number(params.get('chased') ?? 0));
         if (kind === 'thiefRace') session.startRace();
       }
       if (params.has('portalSpot')) session.forcePortalSpot(Number(params.get('portalSpot')));

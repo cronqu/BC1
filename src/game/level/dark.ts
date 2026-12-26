@@ -173,7 +173,7 @@ export class Dark {
       ['dark', true],
       ['ghost', this.scene.ghosts.states.some((g) => near(g.x, CONFIG.ghosts.hintNearPx) && g.phase !== 'held')],
       // The one beside the start does not count: the first meeting is further along.
-      ['lantern', this.lanterns.some((l) => near(l.data.x, D.hintNearPx) && Math.abs(l.data.x - this.scene.level.spawn.x) > D.hintNearPx)],
+      ['lantern', !!this.scene.level.ghosts?.length && this.lanterns.some((l) => near(l.data.x, D.hintNearPx) && Math.abs(l.data.x - this.scene.level.spawn.x) > D.hintNearPx)],
     ];
     const next = wanted.find(([id, when]) => when && !this.hinted.has(id));
     if (!next) return;

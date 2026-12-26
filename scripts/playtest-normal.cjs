@@ -700,7 +700,7 @@ async function race(d) {
   await d.shot('28b-after-win');
   const world = await d.hook(() => window.__coinChase.world());
   const next = world.worldOrder[world.worldIndex];
-  check('and hands over to the next world in the order', world.worldIndex === 3 && (menu?.scene === 'ComingSoon' || menu?.storyId === `world:${next}:start`), `${next}: ${menu?.scene} ${menu?.storyId ?? ''}`);
+  check('and hands over to the next world in the order', world.worldIndex === 3 && menu?.storyId === `world:${next}:start`, `${next}: ${menu?.scene} ${menu?.storyId ?? ''}`);
 }
 
 /** A quick keyboard-only climber, the same way of playing as the other races' bots: run, jump, climb, ride. */

@@ -13,6 +13,8 @@ import {
 import {
   paintRungSpookyCottage, paintRungSpookyGrove, paintRungSpookyStall, paintRungSpookyTower, paintRungSpookyWell, RUNG_DECOR, RUNG_SPOOKY_GROVES, SPOOKY_DECOR,
 } from './decorRungSpooky';
+import { MANOR_DECOR, MANOR_GROVE, paintManorCottage, paintManorGrove, paintManorPottedTree, paintManorStall, paintManorTower, paintManorWell } from './decorManor';
+import { isManor } from './manorKit';
 import { archDoor, awning, DEEP, lantern, WHITE } from './sceneryKit';
 import { edge, mix, PALETTES, type ThemeId } from './style';
 
@@ -47,7 +49,7 @@ type Paint = (c: C, theme: ThemeId, w: number, h: number) => void;
 export type WorldDecorKind =
   | 'palm' | 'cactus' | 'rock' | 'pot' | 'tent' | 'scrub' | 'rug'
   | 'appleTree' | 'oak' | 'hedge' | 'haystack' | 'fence' | 'scarecrow' | 'flowerBed' | 'windmill' | 'washingLine'
-  | keyof typeof SKY_DECOR | keyof typeof CUBE_DECOR | keyof typeof RUNG_DECOR | keyof typeof SPOOKY_DECOR
+  | keyof typeof SKY_DECOR | keyof typeof CUBE_DECOR | keyof typeof RUNG_DECOR | keyof typeof SPOOKY_DECOR | keyof typeof MANOR_DECOR
   | 'marketStall' | 'well' | 'cottage';
 
 /** Where the sails of the windmill decor turn, for the level to add them. */
@@ -58,6 +60,9 @@ export const WORLD_DECOR: Record<WorldDecorKind, { size: [number, number]; paint
   ...CUBE_DECOR,
   ...RUNG_DECOR,
   ...SPOOKY_DECOR,
+  ...MANOR_DECOR,
+  // In the Mansion this is one tree of the forest indoors, in a pot taller than the hero.
+  pottedTree: { ...RUNG_DECOR.pottedTree, paint: (c, theme) => (isManor(theme) ? paintManorPottedTree(c, theme) : RUNG_DECOR.pottedTree.paint(c)) },
   palm: { size: [150, 180], paint: (c) => {
     shadow(c, 74, 177, 26);
     palm(c, 68, 178, 124, 14, LEAF, BARK, 7, 0.42);
@@ -271,6 +276,7 @@ export const WORLD_DECOR: Record<WorldDecorKind, { size: [number, number]; paint
   marketStall: { size: [156, 132], paint: (c, theme) => {
     if (theme === 'cube') return paintBlockStall(c, PALETTES.cube.warm);
     if (theme === 'rung' || theme === 'spooky') return paintRungSpookyStall(c, theme, PALETTES[theme].warm);
+    if (isManor(theme)) return paintManorStall(c, theme);
     const dry = theme === 'desert';
     const wood = PALETTES[theme].wood;
     shadow(c, 78, 129, 72);
@@ -307,6 +313,7 @@ export const WORLD_DECOR: Record<WorldDecorKind, { size: [number, number]; paint
   well: { size: [100, 122], paint: (c, theme) => {
     if (theme === 'cube') return paintBlockWell(c);
     if (theme === 'rung' || theme === 'spooky') return paintRungSpookyWell(c, theme);
+    if (isManor(theme)) return paintManorWell(c, theme);
     const dry = theme === 'desert';
     const stone = dry ? 0xc47c64 : 0xb4b0b0;
     const wood = PALETTES[theme].wood;
@@ -348,6 +355,7 @@ export const WORLD_DECOR: Record<WorldDecorKind, { size: [number, number]; paint
     shadow(c, 95, 177, 82);
     if (theme === 'sky' || theme === 'cube') return paintSkyCubeCottage(c, theme);
     if (theme === 'rung' || theme === 'spooky') return paintRungSpookyCottage(c, theme);
+    if (isManor(theme)) return paintManorCottage(c, theme);
     if (theme === 'desert') {
       const look = { wall: 0xb8685e, rim: 0xffc088, warm: PALETTES[theme].warm, lit: 0.75 };
       adobe(c, 104, 177, 70, 104, { ...look, wall: 0xa85a70 }, 4, true);
@@ -367,7 +375,7 @@ export const WORLD_DECOR: Record<WorldDecorKind, { size: [number, number]; paint
 
 /** The forest of each world: a palm grove, and an old oak wood with light coming through. */
 const GROVES = { desert: { side: 42, top: 26 }, countryside: { side: 14, top: 8 }, ...SKY_CUBE_GROVES, ...RUNG_SPOOKY_GROVES };
-const groveOf = (theme: ThemeId): { side: number; top: number } => GROVES[theme in GROVES ? (theme as keyof typeof GROVES) : 'countryside'];
+const groveOf = (theme: ThemeId): { side: number; top: number } => isManor(theme) ? MANOR_GROVE : GROVES[theme in GROVES ? (theme as keyof typeof GROVES) : 'countryside'];
 
 export function groveSize(theme: ThemeId): [number, number] {
   const { side, top } = groveOf(theme);
@@ -378,6 +386,7 @@ export function paintGrove(c: C, theme: ThemeId): void {
   c.translate(groveOf(theme).side, groveOf(theme).top); // room for crowns and fronds at the sides and top
   if (theme === 'sky' || theme === 'cube') return paintSkyCubeGrove(c, theme);
   if (theme === 'rung' || theme === 'spooky') return paintRungSpookyGrove(c, theme);
+  if (isManor(theme)) return paintManorGrove(c, theme);
   if (theme === 'desert') {
     const back = [0x3a3468, 0x2f5a78, 0x5a9088] as const;
     const front = [0x1c3a5c, 0x1f6a6c, 0x6cae7c] as const;
@@ -405,6 +414,7 @@ export function paintTower(c: C, theme: ThemeId): void {
   const p = PALETTES[theme];
   if (theme === 'sky' || theme === 'cube') return paintSkyCubeTower(c, theme, p.warm);
   if (theme === 'rung' || theme === 'spooky') return paintRungSpookyTower(c, theme);
+  if (isManor(theme)) return paintManorTower(c, theme);
   shadow(c, 120, 397, 108);
   if (theme === 'desert') {
     const look = { wall: 0xa85a5e, rim: 0xffbc84, warm: p.warm, lit: 0 };

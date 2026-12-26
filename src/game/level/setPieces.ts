@@ -12,6 +12,8 @@ import { FLOATING, landmarkTexture, millSails, STANDING } from '../art/landmarks
 import { STOREY_W, STOREYS, type StoreyKind } from '../art/rungScenery';
 import { isOwn, paintFrame, paintRungDepths, STOREY_FOOT, storeyTexture } from '../art/sceneRungSpooky';
 import { BLOSSOM, cloudHeap, TURF } from '../art/skyScenery';
+import { isManor } from '../art/manorKit';
+import { MANOR_AIR, paintManorDepths, paintManorFrame } from '../art/manorScenery';
 import { mix, PALETTES, type ThemeId } from '../art/style';
 
 const HORIZON = 420;
@@ -132,7 +134,7 @@ export class SetPieces {
       const id = standing[i % standing.length];
       const key = landmarkTexture(scene, level.theme, id, id === 'windmill');
       const scale = 0.92 + rand() * 0.16;
-      this.slide(key, x, HORIZON + SUNK, near, -20, scale, rand() > 0.5);
+      this.slide(key, x, HORIZON + SUNK, near, -20, scale, rand() > 0.5 && id !== 'manorBigClock'); // numbers must not read backwards
       if (id === 'windmill') this.turnSails(this.sliders[this.sliders.length - 1], scale);
       x += scene.textures.get(key).getSourceImage().width * scale + 90 + rand() * 150;
     }
@@ -216,6 +218,7 @@ function frameTexture(scene: Phaser.Scene, theme: ThemeId, where: 'low' | 'high'
   return canvasTexture(scene, `frame-${theme}-${where}-${variant}`, w, h, (c) => {
     softly(c, w, h, 1.7, (s) => {
       if (isOwn(theme)) return paintFrame(s, theme, where, variant, w, h);
+      if (isManor(theme)) return paintManorFrame(s, theme, where, variant, w, h);
       const rand = random(variant * 71 + theme.length + (where === 'low' ? 3 : 40));
       const dark = mix(p.close, DEEP, 0.72);
       if (where === 'low') {
@@ -370,7 +373,7 @@ function depthsTexture(scene: Phaser.Scene, theme: ThemeId, w: number): string {
   const h = CONFIG.view.height - HORIZON + 26;
   return canvasTexture(scene, `depths-${theme}-${w}`, w, h, (c) => {
     const back = theme === 'sky' ? 0x6a56a0 : theme === 'cube' ? 0x4a5c94 : theme === 'rung' ? 0x4a8a98 : theme === 'spooky' ? 0x2a2760 : mix(p.close, DEEP, 0.3);
-    const air = theme === 'ice' ? 0x3f9fc0 : theme === 'town' ? 0xc0508a : theme === 'desert' ? 0xd0687a : theme === 'countryside' ? 0x5ab4b0 : theme === 'sky' ? 0xc48cc4 : theme === 'cube' ? 0x7aa8c8 : theme === 'rung' ? 0x74b8bc : theme === 'spooky' ? 0x5c74c4 : 0x4fb088;
+    const air = theme === 'ice' ? 0x3f9fc0 : theme === 'town' ? 0xc0508a : theme === 'desert' ? 0xd0687a : theme === 'countryside' ? 0x5ab4b0 : theme === 'sky' ? 0xc48cc4 : theme === 'cube' ? 0x7aa8c8 : theme === 'rung' ? 0x74b8bc : theme === 'spooky' ? 0x5c74c4 : isManor(theme) ? MANOR_AIR[theme] : 0x4fb088;
     c.fillStyle = gradient(c, 0, 0, 0, h, [[0, back, 0], [0.14, back, 0.75], [0.24, back], [0.62, mix(back, air, 0.34)], [1, mix(back, air, 0.6)]]);
     c.fillRect(0, 0, w, h);
     const rand = random(w + 3);
@@ -383,6 +386,10 @@ function depthsTexture(scene: Phaser.Scene, theme: ThemeId, w: number): string {
         c.fillStyle = css(mix(0x7a62b0, 0x4c3f88, row / 2));
         c.fillRect(0, 87 + row * 34, w, h);
       }
+      return grain(c, w, h, 0.08);
+    }
+    if (isManor(theme)) {
+      paintManorDepths(c, theme, w, h, back, air);
       return grain(c, w, h, 0.08);
     }
     if (theme === 'rung') {

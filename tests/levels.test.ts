@@ -5,6 +5,8 @@ import { getLevel, levelIds } from '../src/levels';
 import { allCoins } from '../src/levels/cubeRoom'; // loose coins and the ones in turning rooms
 import { secretPayout, validateLevel } from '../src/levels/validate';
 import { isSafeSpot } from '../src/game/level/safeGround';
+import { mansionLevelIds, withSetPiece } from '../src/game/level/mansionPlan';
+import { game } from './helpers';
 
 describe('level data', () => {
   it.each(levelIds())('%s has no mistakes', (id) => {
@@ -38,10 +40,32 @@ describe('coins in a world with a house', () => {
     const stash = level.stash ? CONFIG.points.stashCoins : 0;
     expect((allCoins(level).length + stash) * CONFIG.points.perCoin).toBeGreaterThanOrEqual(140);
   });
+
+  // World 8 has its own rule: the house is on whichever floor is visited third, and the race needs all five
+  // floors, so there is no "before the house". The coins of the hall and floors count together.
+  it('the Mansion has the coins for the target without the stash, and at least 140 with it', () => {
+    const levels = mansionLevelIds().map((id) => getLevel(id)!);
+    const lying = levels.reduce((n, l) => n + l.coins.length, 0) * CONFIG.points.perCoin;
+    expect(lying).toBeGreaterThanOrEqual(CONFIG.points.worldTarget);
+    expect(lying + CONFIG.points.stashCoins * CONFIG.points.perCoin).toBeGreaterThanOrEqual(140);
+  });
+
+  it.each(mansionLevelIds().slice(1))('%s has the house and its stash when it is the third floor', (id) => {
+    const level = getLevel(id)!;
+    const floor = level.mansion!.floor!;
+    const others = CONFIG.mansion.floorStyles.filter((s) => s !== floor);
+    const visits = [others[0], others[1], floor].map((style, i) => ({ floor: i + 1, style, chased: false }));
+    const played = withSetPiece(level, game({ mansion: { styleOrder: [...CONFIG.mansion.floorStyles], visits, currentFloor: 3, currentStyle: floor } }));
+    expect(played.houses).toHaveLength(1);
+    const house = played.houses![0];
+    expect(played.stash!.x).toBeGreaterThan(house.x);
+    expect(played.stash!.x).toBeLessThan(house.x + house.w);
+  });
 });
 
 describe('secrets', () => {
-  const worlds = levelIds().filter((id) => !id.startsWith('test:') && getLevel(id)!.kind === 'world');
+  // The Mansion's lobby and floors share two secrets between them: see "World 8 as a whole" in mansionFlow.test.ts.
+  const worlds = levelIds().filter((id) => !id.startsWith('test:') && getLevel(id)!.kind === 'world' && !getLevel(id)!.mansion);
 
   it.each(worlds)('%s has two secrets of different kinds, left of the house', (id) => {
     const level = getLevel(id)!;
@@ -56,6 +80,21 @@ describe('secrets', () => {
       else if (secret.kind === 'catch') xs.push(secret.area.x + secret.area.w);
       else xs.push(...secret.path.map((p) => p.x));
       expect(Math.max(...xs)).toBeLessThan(house.x);
+    }
+  });
+
+  it('the Mansion shares two secrets of different kinds between its floors, clear of the thief\'s house', () => {
+    const found = mansionLevelIds().flatMap((id) => (getLevel(id)!.secrets ?? []).map((secret) => ({ secret, level: getLevel(id)! })));
+    expect(found).toHaveLength(CONFIG.secrets.perWorld);
+    expect(new Set(found.map((f) => f.secret.kind)).size).toBe(CONFIG.secrets.perWorld);
+    expect(new Set(found.map((f) => f.level.mansion!.floor)).size).toBe(CONFIG.secrets.perWorld);
+    for (const { secret, level } of found) {
+      const house = level.mansion!.setPiece!.house;
+      const xs = [secret.x];
+      if (secret.kind === 'chime') xs.push(...secret.chimes.map((c) => c.x));
+      else if (secret.kind === 'catch') xs.push(secret.area.x, secret.area.x + secret.area.w);
+      else xs.push(...secret.path.map((p) => p.x));
+      expect(xs.every((x) => x < house.x || x > house.x + house.w), secret.id).toBe(true);
     }
   });
 
@@ -136,6 +175,7 @@ describe('race levels', () => {
   it.each([
     ['ladder', 89, 105],
     ['scary', 107, 123],
+    ['mansion', 105, 135],
   ] as const)('gives the %s thief, at its default position, a time that leaves a child room for mistakes', (world, least, most) => {
     const position = CONFIG.worlds.defaultOrder.indexOf(world);
     const speed = CONFIG.race.thiefBaseSpeed * (1 + position * CONFIG.race.thiefStepPerPosition);

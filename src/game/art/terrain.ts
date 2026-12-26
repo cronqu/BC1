@@ -6,7 +6,9 @@
 import type { PlatformStyle, SurfaceKind } from '../../levels/types';
 import { circle, css, ellipse, gradient, grain, path, random, roundRect, type C } from './canvas';
 import { DIM, TOY, toyBlock, type Mark } from './cubeScenery';
+import { isManor } from './manorKit';
 import { edge, mix, PALETTES, type ThemeId } from './style';
+import { paintManorTerrain } from './terrainManor';
 import { paintRungSpookyTerrain } from './terrainRungSpooky';
 
 export const PAD = { top: 8, bottom: 24 } as const;
@@ -60,6 +62,11 @@ export function paintTerrain(
   if (theme === 'sky' && look.style === 'block' && look.surface !== 'ice') return paintCloudShelf(c, w, h, first, last);
   if (theme === 'rung' || theme === 'spooky') {
     paintRungSpookyTerrain(c, theme, look, w, h, first, last);
+    if (look.surface === 'ice') drawCap(c, 'ice', look, w, h, first ? 1 : -24, last ? w - 1 : w + 24, 6, last);
+    return;
+  }
+  if (isManor(theme)) {
+    paintManorTerrain(c, theme, look, w, h, first, last);
     if (look.surface === 'ice') drawCap(c, 'ice', look, w, h, first ? 1 : -24, last ? w - 1 : w + 24, 6, last);
     return;
   }

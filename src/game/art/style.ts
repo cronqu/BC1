@@ -15,7 +15,9 @@
  *     light; rung (the Ladder world) is a breezy morning in aqua, cream, terracotta and teal, with
  *     honey-coloured timber kept for what can be climbed; spooky (the Scary world) is indigo and plum
  *     moonlight with peach windows and teal toadstools, in clear steps of value, because the level
- *     dims it and lets warm light back in. No milky pastels and no pure black.
+ *     dims it and lets warm light back in; the Mansion gives each room its own two colours (blue and
+ *     walnut, teal and brass, warm brown, cool green, cream and red, plum and rose) on the same kit of
+ *     wall, ceiling line and floor. No milky pastels and no pure black.
  *  4. Surface. Terrain reads as material: a lit top that overhangs the body (grass, snow,
  *     moss), a textured body (strata, stones, facets, planks, bricks) and a dark underside.
  *     The walkable top edge stays exactly on the collision top.
@@ -74,7 +76,8 @@ export interface Palette {
   warm: number; // lantern and window light
 }
 
-export type ThemeId = 'meadow' | 'town' | 'ice' | 'desert' | 'countryside' | 'sky' | 'cube' | 'rung' | 'spooky';
+export type ThemeId = 'meadow' | 'town' | 'ice' | 'desert' | 'countryside' | 'sky' | 'cube' | 'rung' | 'spooky'
+  | 'manorLobby' | 'manorClock' | 'manorAttic' | 'manorBasement' | 'manorKitchen' | 'manorBallroom' | 'manorOutside';
 
 export const PALETTES: Record<ThemeId, Palette> = {
   // Practice yard, title and, later, the Normal world: deep teal shade against golden sunlight.
@@ -167,6 +170,71 @@ export const PALETTES: Record<ThemeId, Palette> = {
     block: 0x7a6090, stone: 0x8488b8, wood: 0xc49a90,
     foliage: 0x3a7a6c, trunk: 0x5a3e5c, warm: 0xffa868,
     hazard: 0xeef3fa, hazardLight: 0xff6b6b, accent: 0x9a5cc8,
+  },
+  // World 8, the Mansion: the hall, five kinds of floor, and the garden front at dusk. Indoors the sky colours are the
+  // walls. Ladders are always the palest, warmest timber in the room, so they stand clear of the panelling.
+  manorLobby: {
+    skyTop: 0x27346c, skyMid: 0x44589c, skyBottom: 0x5a70ac, skyHorizon: 0x7a84b4,
+    sun: 0xffe8d8, sunGlow: 0xffc8a8, cloud: 0xffd8d0, cloudShade: 0x8a74b0, haze: 0x5a6ca4,
+    hillFar: 0x5a6494, ridge: 0x5c5478, hillNear: 0x5c4a68, close: 0x4a3c60,
+    groundTop: 0xf0dccc, groundFill: 0x7a4a50, groundSpot: 0x4a3050,
+    block: 0x3f64a4, stone: 0xc8a4a0, wood: 0xe0a070,
+    foliage: 0x2f8a5c, trunk: 0x6a4650, warm: 0xffa868,
+    hazard: 0xeef3fa, hazardLight: 0xff6b6b, accent: 0xb84a60,
+  },
+  manorClock: {
+    skyTop: 0x1c4456, skyMid: 0x2f7480, skyBottom: 0x4a9094, skyHorizon: 0x7ab0ac,
+    sun: 0xffe8d8, sunGlow: 0xffc8a8, cloud: 0xffd8d0, cloudShade: 0x8a74b0, haze: 0x4f8a90,
+    hillFar: 0x4f848c, ridge: 0x3f6c7c, hillNear: 0x35586c, close: 0x284a60,
+    groundTop: 0xa8dcd4, groundFill: 0x3f7484, groundSpot: 0x1c3a54,
+    block: 0xb87c5c, stone: 0x8ca8b4, wood: 0xe8a87c,
+    foliage: 0x2f8a6c, trunk: 0x6a4650, warm: 0xffa868,
+    hazard: 0xeef3fa, hazardLight: 0xff6b6b, accent: 0xc85a64,
+  },
+  manorAttic: {
+    skyTop: 0x3f2c40, skyMid: 0x6c4a4c, skyBottom: 0x86645c, skyHorizon: 0xa08078,
+    sun: 0xffe8d8, sunGlow: 0xffc8a8, cloud: 0xffd8d0, cloudShade: 0x8a74b0, haze: 0x7c6470,
+    hillFar: 0x7c6068, ridge: 0x6a4e5c, hillNear: 0x5a4254, close: 0x4a344c,
+    groundTop: 0xe0aa80, groundFill: 0x9a6a58, groundSpot: 0x4a2c40,
+    block: 0x5a74a8, stone: 0xb47460, wood: 0xecb07c,
+    foliage: 0x5c8a4c, trunk: 0x6a4650, warm: 0xffa868,
+    hazard: 0xeef3fa, hazardLight: 0xff6b6b, accent: 0x5a80c8,
+  },
+  manorBasement: {
+    skyTop: 0x233f48, skyMid: 0x47686a, skyBottom: 0x5c807c, skyHorizon: 0x80a094,
+    sun: 0xffe8d8, sunGlow: 0xffc8a8, cloud: 0xffd8d0, cloudShade: 0x8a74b0, haze: 0x5c7e7c,
+    hillFar: 0x5a7a78, ridge: 0x486468, hillNear: 0x3a5258, close: 0x2c424c,
+    groundTop: 0xb4ccc0, groundFill: 0x7f9c98, groundSpot: 0x2c4850,
+    block: 0xc8966c, stone: 0x8caaa2, wood: 0xe4a878,
+    foliage: 0x3f8c5c, trunk: 0x6a4650, warm: 0xffa868,
+    hazard: 0xeef3fa, hazardLight: 0xff6b6b, accent: 0xb84c64,
+  },
+  manorKitchen: {
+    skyTop: 0xd8b0a4, skyMid: 0xb87874, skyBottom: 0x9c545c, skyHorizon: 0xb87c78,
+    sun: 0xffe8d8, sunGlow: 0xffc8a8, cloud: 0xffd8d0, cloudShade: 0x8a74b0, haze: 0xb07478,
+    hillFar: 0xa8686c, ridge: 0x94545e, hillNear: 0x7c4454, close: 0x64364c,
+    groundTop: 0xfff0e4, groundFill: 0xc04c5c, groundSpot: 0x7a3448,
+    block: 0xe8b494, stone: 0x7ab4ac, wood: 0xf0b88c,
+    foliage: 0x3f8a54, trunk: 0x6a4650, warm: 0xffa868,
+    hazard: 0xeef3fa, hazardLight: 0xff6b6b, accent: 0x3f9a94,
+  },
+  manorBallroom: {
+    skyTop: 0x3f2a5c, skyMid: 0x68427c, skyBottom: 0x7c5090, skyHorizon: 0xa074a8,
+    sun: 0xffe8d8, sunGlow: 0xffc8a8, cloud: 0xffd8d0, cloudShade: 0x8a74b0, haze: 0x7c5a94,
+    hillFar: 0x745490, ridge: 0x624480, hillNear: 0x54386c, close: 0x442c5c,
+    groundTop: 0xf4dcec, groundFill: 0x64386c, groundSpot: 0x3a2050,
+    block: 0xb0447c, stone: 0xe8dcec, wood: 0xe8a898,
+    foliage: 0x2f8a70, trunk: 0x6a4650, warm: 0xffa868,
+    hazard: 0xeef3fa, hazardLight: 0xff6b6b, accent: 0xc04c88,
+  },
+  manorOutside: {
+    skyTop: 0x34408c, skyMid: 0x7462ac, skyBottom: 0xd08cb0, skyHorizon: 0xf4b8a4,
+    sun: 0xffe8d8, sunGlow: 0xffb8a0, cloud: 0xffd8d0, cloudShade: 0x8a74b0, haze: 0xb488b0,
+    hillFar: 0x8a74ac, ridge: 0x6a5c9c, hillNear: 0x4a6488, close: 0x40587c,
+    groundTop: 0xb8b0d0, groundFill: 0x8a86b0, groundSpot: 0x3a3464,
+    block: 0x5a6ca4, stone: 0x9a92b8, wood: 0xe0a07c,
+    foliage: 0x3f8a70, trunk: 0x6a4650, warm: 0xffa868,
+    hazard: 0xeef3fa, hazardLight: 0xff6b6b, accent: 0xc04c70,
   },
 };
 

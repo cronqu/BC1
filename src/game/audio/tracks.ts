@@ -162,6 +162,23 @@ const list = {
     ],
     drums: ['k . h . k h s .'],
   },
+  // World 8: a big old house at tea time. A gentle grand march, with a music-box curl at the end of each half.
+  mansion: {
+    tempo: 100, loop: true, voice: 'bell',
+    lead: [
+      'G5 - D5 . B4 . D5 .', 'G5 - . A5 B5 - G5 .', 'C6 - A5 . E5 . A5 .', 'F#5 . G5 . A5 - . .',
+      'B5 - G5 . D5 . G5 .', 'C6 . B5 . A5 - E5 .', 'D5 . F#5 . A5 . C6 .', 'B5 - G5 - . . . .',
+      'E5 - G5 . B5 - . A5', 'G5 . E5 . B4 - . .', 'C5 - E5 . G5 - . F#5', 'E5 . C5 . G4 - . .',
+      'A4 . C5 . E5 . A5 .', 'G5 . F#5 . E5 . C5 .', 'D5 . E5 . F#5 . A5 .', 'G5 - - . D5 . G4 .',
+    ],
+    bass: [
+      'G2 . D3 . G3 . D3 .', 'G2 . D3 . G3 . D3 .', 'A2 . E3 . A3 . E3 .', 'D3 . A3 . D3 . C3 .',
+      'G2 . D3 . G3 . D3 .', 'C3 . G3 . A2 . E3 .', 'D3 . A3 . D3 . F#3 .', 'G2 . D3 . G2 . . .',
+      'E2 . B2 . E3 . B2 .', 'E2 . B2 . E3 . D3 .', 'C3 . G3 . C3 . G3 .', 'C3 . G3 . C3 . B2 .',
+      'A2 . E3 . A3 . E3 .', 'A2 . E3 . C3 . A2 .', 'D3 . A3 . D3 . A2 .', 'G2 . D3 . G2 . . .',
+    ],
+    drums: ['k . h . s . h .', 'k . h . s . h h'],
+  },
   // World 7: a cosy night. A music box over tiptoe steps, with an owl's two notes at the turns.
   scary: {
     tempo: 90, loop: true, voice: 'bell',
@@ -206,6 +223,19 @@ const list = {
       'A2 A2 E3 . A2 A2 E3 .', 'E3 E3 B3 . E3 E3 B3 .', 'D3 D3 A3 . D3 D3 A3 .', 'E3 E3 B3 . A2 . . .',
     ],
     drums: ['k h s h k h s h'],
+  },
+  // ----- The victory scene (phase 6): a short, happy tune for the whole town. -----
+  victory: {
+    tempo: 116, loop: true, voice: 'bell',
+    lead: [
+      'F5 . A5 C6 . A5 F5 .', 'G5 . A#5 D6 . A#5 G5 .', 'A5 . C6 F6 . E6 D6 .', 'C6 - A5 . C6 - . .',
+      'D6 . C6 A#5 . D6 F6 .', 'C6 . A5 F5 . A5 C6 .', 'A#5 . G5 E5 . G5 C6 .', 'F5 - A5 . F5 - . .',
+    ],
+    bass: [
+      'F2 . C3 . A2 . C3 .', 'G2 . D3 . A#2 . D3 .', 'F2 . C3 . A2 . C3 .', 'F2 . C3 . F3 . C3 .',
+      'A#2 . F3 . D3 . F3 .', 'F2 . C3 . A2 . C3 .', 'C3 . G3 . E3 . G3 .', 'F2 . C3 . F2 - . .',
+    ],
+    drums: ['k . h h s . h .'],
   },
   // Jingles.
   win: {

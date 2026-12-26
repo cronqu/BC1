@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config';
 import { getLevel } from '../src/levels';
+import { mansionLevelIds } from '../src/game/level/mansionPlan';
 import { validateLevel } from '../src/levels/validate';
 import {
   activePowerUps,
@@ -136,8 +137,10 @@ describe('saving power-ups', () => {
   });
 });
 
-describe('the fourteen secrets', () => {
-  const given = (world: string) => getLevel(`world:${world}`)!.secrets!.map((s) => s.powerUp);
+describe('the sixteen secrets', () => {
+  // The Mansion's two are on different floors, so its hall and floors are read together.
+  const given = (world: string) =>
+    (world === 'mansion' ? mansionLevelIds() : [`world:${world}`]).flatMap((id) => getLevel(id)!.secrets ?? []).map((s) => s.powerUp);
 
   it('each give a power-up, in the order of the level data', () => {
     expect(given('ice')).toEqual(['grip', 'shield']);
@@ -147,10 +150,12 @@ describe('the fourteen secrets', () => {
     expect(given('cube')).toEqual(['magnet', 'shield']);
     expect(given('ladder')).toEqual(['quickClimb', 'spring']);
     expect(given('scary')).toEqual(['bigLantern', 'shield']);
+    expect(given('mansion')).toEqual(['cloudBoots', 'quickClimb']);
+    expect(CONFIG.worlds.defaultOrder.flatMap(given)).toHaveLength(16);
   });
 
   it('use every power-up somewhere', () => {
-    const used = new Set(['ice', 'desert', 'normal', 'falling', 'cube', 'ladder', 'scary'].flatMap(given));
+    const used = new Set(CONFIG.worlds.defaultOrder.flatMap(given));
     expect([...used].sort()).toEqual([...POWER_UPS].sort());
   });
 

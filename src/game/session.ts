@@ -257,6 +257,20 @@ class Session {
     return R.hasReachedTarget(this.current);
   }
 
+  // ----- The Mansion (World 8) -----
+
+  /** The elevator has moved: a new floor or the lobby. Safe ground belonged to the floor left behind. */
+  moveInMansion(next: GameState): void {
+    this.set({ ...next, progress: { ...next.progress, safeGround: null } });
+    this.save('event');
+  }
+
+  /** The thief has fled the floor the hero is on. */
+  chaseFloor(): void {
+    this.set(R.markFloorChased(this.current));
+    this.save('event');
+  }
+
   // ----- Thief race -----
 
   startRace(): void {

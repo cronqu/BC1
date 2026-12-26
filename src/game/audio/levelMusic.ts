@@ -3,7 +3,8 @@ import type { LevelKind } from '../../levels/types';
 import type { ThemeId } from '../art/style';
 import type { TrackId } from './tracks';
 
-const WORLD: Partial<Record<ThemeId, TrackId>> = { ice: 'ice', desert: 'desert', countryside: 'countryside', sky: 'sky', cube: 'cube', rung: 'ladder', spooky: 'scary' };
+const WORLD: Partial<Record<ThemeId, TrackId>> = { ice: 'ice', desert: 'desert', countryside: 'countryside', sky: 'sky', cube: 'cube', rung: 'ladder', spooky: 'scary',
+  manorLobby: 'mansion', manorClock: 'mansion', manorAttic: 'mansion', manorBasement: 'mansion', manorKitchen: 'mansion', manorBallroom: 'mansion', manorOutside: 'mansion' };
 const THIEF_RACE: Partial<Record<ThemeId, TrackId>> = {};
 
 export function levelTrack(level: { kind: LevelKind; theme: ThemeId }): TrackId {

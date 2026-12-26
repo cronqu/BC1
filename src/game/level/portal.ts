@@ -49,7 +49,8 @@ export class Portal {
   constructor(private ctx: LevelContext) {
     const { level, scene } = ctx;
     const spot = session.state.progress.portal.spot;
-    this.at = level.kind === 'world' && spot !== null ? (level.portalSpots?.[spot] ?? null) : null;
+    // The Mansion hides its one portal in a single level, whatever spot the world picked.
+    this.at = level.kind === 'world' && spot !== null ? (level.portalSpots?.[level.mansion ? 0 : spot] ?? null) : null;
     if (!this.at) return;
     const { x, y } = this.at;
     this.keys = ensurePortalTextures(scene);
@@ -103,7 +104,8 @@ export class Portal {
   /** The action button at the portal. A sleeping or used portal only says why, and charges nothing. */
   use(): void {
     const { scene } = this.ctx;
-    if (!this.at || session.state.progress.raceActive || session.reachedTarget()) return;
+    // In the Mansion no thief arrives at the target, so the sleeping portal still answers past it.
+    if (!this.at || session.state.progress.raceActive || (session.reachedTarget() && !this.ctx.level.mansion)) return;
     const mood = this.mood;
     if (mood === 'used') scene.game.events.emit(EVENTS.toast, 'The portal is closed. It works once in each world.');
     else if (mood === 'asleep') scene.game.events.emit(EVENTS.toast, 'The portal is asleep. There is no other world to choose.');

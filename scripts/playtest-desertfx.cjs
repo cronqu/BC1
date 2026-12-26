@@ -305,49 +305,57 @@ async function winRace(t, page) {
   return { won, before: before.score, score };
 }
 
-/** Where the Ice race must be played for an unbuilt world to follow it, and what to expect there. */
-async function beforeUnbuilt(browser) {
+/** Where the Ice race must be played for the last world, the Mansion, to follow it, and what to expect there. */
+async function beforeLast(browser) {
   const { context, page } = await open(browser, 'flow', DESKTOP, '?level=race:ice');
   const plan = await page.evaluate(async () => {
     const { CONFIG } = await import('/src/config.ts');
-    const { getLevel } = await import('/src/levels/index.ts');
     const { NAMES } = await import('/src/names.ts');
     const order = CONFIG.worlds.defaultOrder;
-    const unbuilt = order.findIndex((w) => !getLevel(`world:${w}`));
-    // Ice moves down from the front of the order to just ahead of that world.
-    const position = unbuilt - 1;
-    return { position, id: order[unbuilt], name: NAMES.worlds[order[unbuilt]], speed: 1 + CONFIG.race.thiefStepPerPosition * position };
+    // Ice moves down from the front of the order to just ahead of the last world.
+    const position = order.length - 2;
+    return { position, id: order[order.length - 1], name: NAMES.worlds[order[order.length - 1]], speed: 1 + CONFIG.race.thiefStepPerPosition * position };
   });
   await context.close();
   return plan;
 }
 
 async function flow(browser) {
-  // The next world is not built yet.
-  const plan = await beforeUnbuilt(browser);
+  // Every world is built, so the last one follows like any other: no "coming soon" screen.
+  const plan = await beforeLast(browser);
   let { context, page } = await open(browser, 'flow', DESKTOP, `?level=race:ice&score=150&position=${plan.position}`);
   let t = helpers(page);
   await t.hook(() => window.__coinChase.useSlot(2));
   const first = await t.world();
   check(
-    'the shortcut starts on the world just ahead of an unbuilt one',
-    first.worldIndex === plan.position && first.worldOrder[plan.position] === 'ice' && first.worldOrder[plan.position + 1] === plan.id && Math.abs(first.thiefSpeedMultiplier - plan.speed) < 0.001,
+    'the shortcut starts on the world just ahead of the Mansion',
+    first.worldIndex === plan.position && first.worldOrder[plan.position] === 'ice' && first.worldOrder[plan.position + 1] === plan.id && plan.id === 'mansion' && Math.abs(first.thiefSpeedMultiplier - plan.speed) < 0.001,
     `index ${first.worldIndex}, next ${first.worldOrder[plan.position + 1]}, thief x${first.thiefSpeedMultiplier}, expected x${plan.speed.toFixed(2)}`,
   );
   let result = await winRace(t, page);
-  const soon = await t.until(async () => (await t.menu())?.scene === 'ComingSoon', 5000);
+  const onward = await t.until(async () => (await t.menu())?.storyId === 'world:mansion:start', 5000);
+  check("winning leads on to the Mansion's start story", result.won && onward, (await t.menu())?.storyId ?? (await t.menu())?.scene);
+  const named = await t.until(async () => (await t.menu())?.caption?.includes(plan.name), 4000);
   await t.wait(500);
-  await t.shot('flow-coming-soon');
-  const screen = await t.menu();
-  const words = (screen?.words ?? []).join(' | ');
+  await t.shot('flow-last-world');
+  check('the story names the next world', named, (await t.menu())?.caption);
   const s = await t.session();
-  check('winning leads to Coming Soon', result.won && soon);
-  check('it names the next world and says it is not built yet', words.includes(`Next is ${plan.name}. It is not built yet`), words.slice(0, 140));
-  check('the game is saved and the screen says so', /Your game is saved/.test(words) && (await page.evaluate(() => !!localStorage.getItem('coin-chase-slot-2'))));
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('coin-chase-slot-2') ?? 'null')?.state);
+  check('the game is saved there', saved?.worldIndex === plan.position + 1 && saved.score === s.score && saved.progress.entered, `index ${saved?.worldIndex}, score ${saved?.score}`);
   check('100 points come off and the world index moves on by one', result.score === result.before - 100 && s.score === result.score && s.worldIndex === plan.position + 1, `${result.before} to ${s.score}, index ${s.worldIndex}`);
-  check('the next world is not marked as entered early', !s.progress.entered && !s.progress.raceActive);
-  await page.keyboard.press('Enter');
-  check('there is a way back to the title', await t.until(async () => (await t.menu())?.scene === 'Title', 4000));
+  check(
+    'the Mansion starts fresh: no race on, no floor chosen or visited',
+    !s.progress.raceActive && s.mansion.currentFloor === null && s.mansion.visits.length === 0 && s.scoreAtWorldEntry === result.score,
+    `entry score ${s.scoreAtWorldEntry}, visits ${s.mansion.visits.length}`,
+  );
+  await page.keyboard.press('Enter'); // skip the story and the fly-over
+  const inHall = await t.until(async () => (await t.menu()) === null && (await t.state())?.levelId === 'world:mansion' && !(await t.state()).peeking, 6000);
+  await t.wait(400);
+  for (const key of ['Escape', 'ArrowDown', 'ArrowDown', 'Enter']) {
+    await page.keyboard.press(key);
+    await t.wait(250);
+  }
+  check('there is a way back to the title', inHall && (await t.until(async () => (await t.menu())?.scene === 'Title', 4000)));
   await context.close();
 
   // The next world exists. Ice stands in as the second world, so the same level follows itself.

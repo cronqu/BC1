@@ -200,8 +200,8 @@ export class RaceController {
     // Recorded at once, so quitting or reloading during the banner keeps the win.
     session.completeWorld();
     this.showResult({
-      title: `You beat ${NAMES.thief}!`,
-      subtitle: 'World complete!',
+      title: this.race.win?.title ?? `You beat ${NAMES.thief}!`,
+      subtitle: this.race.win?.subtitle ?? 'World complete!',
       good: true,
       button: 'Continue',
     });
@@ -267,7 +267,8 @@ export class RaceController {
     const won = this.order[0] === PLAYER;
     // The story that ends a race. A lost thief race just starts again.
     if (this.kind === 'openingRace') go(this.scene, story(`openingRace:${won ? 'won' : 'lost'}`));
-    else if (won) go(this.scene, story(`world:${this.scene.levelId.split(':')[1]}:end`));
+    // The Mansion's test race plays the Mansion's ending.
+    else if (won) go(this.scene, story(`world:${this.scene.levelId === 'test:manor-race' ? 'mansion' : this.scene.levelId.split(':')[1]}:end`));
     else go(this.scene);
   }
 

@@ -676,7 +676,7 @@ async function race(d) {
   await d.page.keyboard.press('Enter');
   const next = await d.poll(async () => {
     const m = await d.menu();
-    return m?.storyId === 'world:normal:start' || m?.scene === 'ComingSoon';
+    return m?.storyId === 'world:normal:start';
   }, 5000);
   const m = await d.menu();
   check('winning plays the end story and hands over to the next world', story && next, m?.storyId ?? m?.scene);
