@@ -47,6 +47,11 @@ export class Coins {
     this.present.push({ data, image: this.ctx.scene.add.image(data.x, data.y, 'coin').setDepth(10) });
   }
 
+  /** A coin's picture while it is still there, so a turning room can carry it round. */
+  imageOf(id: string): Phaser.GameObjects.Image | undefined {
+    return this.present.find((c) => c.data.id === id)?.image;
+  }
+
   collectTouching(player: Rect): void {
     const r = CONFIG.effects.coinRadius;
     const hit = this.present.filter((c) => overlaps(player, { x: c.data.x - r, y: c.data.y - r, w: r * 2, h: r * 2 }));

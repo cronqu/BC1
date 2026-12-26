@@ -49,6 +49,24 @@ export const SKINS: Record<string, SecretSkin> = {
     mark: 0xf4efff,
     object: 'gift',
   },
+  // The Falling world: driftwood with cloud lying on it.
+  sky: {
+    bells: [0xe07ab0, 0x3fb0a4, 0x9a7ae0, 0x4a9ad8],
+    wood: 0x8a6474,
+    trim: 0xfff0ea,
+    pad: 0x5a6cc0,
+    mark: 0xffe4ec,
+    object: 'gift',
+  },
+  // The Cube world: painted wood with a felt edge.
+  cube: {
+    bells: [0xe0708c, 0x4fae80, 0x8a7ad8, 0x4a9ac8],
+    wood: 0xb07a58,
+    trim: 0xf6e6d4,
+    pad: 0x5468c0,
+    mark: 0xf4f0e4,
+    object: 'gift',
+  },
 };
 
 export const skinOf = (name: string | undefined): SecretSkin => SKINS[name ?? 'plain'] ?? SKINS.plain;

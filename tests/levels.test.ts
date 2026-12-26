@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config';
 import { Runner, type RacerProfile } from '../src/game/level/race/runner';
 import { getLevel, levelIds } from '../src/levels';
+import { allCoins } from '../src/levels/cubeRoom'; // loose coins and the ones in turning rooms
 import { secretPayout, validateLevel } from '../src/levels/validate';
 import { isSafeSpot } from '../src/game/level/safeGround';
 
@@ -26,7 +27,7 @@ describe('coins in a world with a house', () => {
 
   it.each(worlds)('%s leaves the stash to reach the target', (id) => {
     const level = getLevel(id)!;
-    const before = level.coins.filter((c) => c.x < level.houses![0].x);
+    const before = allCoins(level).filter((c) => c.x < level.houses![0].x);
     const main = before.filter((c) => c.id.startsWith('m'));
     expect(main.length).toBeLessThanOrEqual(CONFIG.points.mainCoinsBeforeHouseMax);
     // Bonus coins from the secrets on this side of the house count towards the limit too.
@@ -35,7 +36,7 @@ describe('coins in a world with a house', () => {
       .reduce((sum, s) => sum + secretPayout(s), 0);
     expect(before.length + bonus).toBeLessThanOrEqual(CONFIG.points.coinsBeforeHouseMax);
     const stash = level.stash ? CONFIG.points.stashCoins : 0;
-    expect((level.coins.length + stash) * CONFIG.points.perCoin).toBeGreaterThanOrEqual(140);
+    expect((allCoins(level).length + stash) * CONFIG.points.perCoin).toBeGreaterThanOrEqual(140);
   });
 });
 

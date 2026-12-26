@@ -5,6 +5,7 @@ import type { LevelData } from '../../levels/types';
 import { ensureBackdropTextures, flakeTexture, LAYER_H, LAYERS, layerSpan, MID, midTexture, vistaTexture } from '../art/backdrop';
 import { random } from '../art/canvas';
 import { Atmosphere } from './atmosphere';
+import { mix } from '../art/style';
 import { SetPieces } from './setPieces';
 
 const BLEED = 4;
@@ -33,6 +34,8 @@ export class Background {
   private shown = { x: -1, w: -1 };
   private atmosphere: Atmosphere;
   private setPieces: SetPieces;
+  /** How deep the light is set for, in steps. Only tall levels of the Falling world use it. */
+  private depth = -1;
 
   constructor(
     private scene: Phaser.Scene,
@@ -48,7 +51,8 @@ export class Background {
     const midSolid = HORIZON - LAYERS[2].above + layerSpan(scene, theme, 2).solid;
     const midFirst = Math.max(0, HORIZON - LAYERS[1].above - MID.top + layerSpan(scene, theme, 1).first);
     // Tall levels show the foot of the scenery beside the building, so the picture reaches all the way down.
-    this.vistaHeight = level.race ? V.height : Math.min(bottom, midSolid + 1);
+    // So do the drops of the Falling world, where no ground covers the foot of the screen.
+    this.vistaHeight = level.race || level.drops || level.height > V.height ? V.height : Math.min(bottom, midSolid + 1);
 
     this.vista = scene.add.image(-BLEED, 0, '__DEFAULT').setOrigin(0).setScrollFactor(0).setDepth(-30);
     const midEnd = Math.min(LAYER_H, bottom - MID.top);
@@ -108,11 +112,30 @@ export class Background {
     this.mid.width = Math.max(1, w);
   }
 
+  /** In the Falling world the light turns from gold to rose and violet on the way down. */
+  private deepen(scrollY: number): void {
+    const { level } = this;
+    const room = level.height - CONFIG.view.height;
+    if (level.theme !== 'sky' || level.race || room <= 0) return;
+    const step = Math.round(Math.min(1, Math.max(0, scrollY / room)) * 60);
+    if (step === this.depth) return;
+    this.depth = step;
+    const { skyDeepTop, skyDeepFoot } = CONFIG.themes;
+    const top = mix(0xffffff, skyDeepTop, step / 60);
+    const foot = mix(0xffffff, skyDeepFoot, step / 60);
+    this.vista.setTint(top, top, foot, foot);
+    // The nearer hills take the tint the vista has at their height, so no line shows between them.
+    const tall = this.vistaHeight;
+    const [a, b] = [this.mid.y / tall, (this.mid.y + this.mid.height) / tall];
+    this.mid.setTint(mix(top, foot, a), mix(top, foot, a), mix(top, foot, b), mix(top, foot, b));
+  }
+
   update(deltaMs: number): void {
     const cam = this.scene.cameras.main;
     this.fallen += deltaMs / 1000;
     if (cam.width !== this.width) this.resize(cam.width);
     this.uncover();
+    this.deepen(cam.scrollY);
     this.mid.tilePositionX = MID_OFFSET + cam.scrollX * MID.parallax + this.shown.x;
     this.setPieces.update(this.shown.w < cam.width, deltaMs);
     const span = cam.width + 24;

@@ -4,9 +4,12 @@ import { CONFIG } from '../../config';
 import type { BridgeData, LevelData, Platform, Rect } from '../../levels/types';
 import { canvasTexture, css, glow, gradient, roundRect, type C } from '../art/canvas';
 import { paintSails } from '../art/countryScenery';
+import { DIM, TOY, toyBlock } from '../art/cubeScenery';
+import { DECOR_FALL } from '../art/decorSkyCube';
 import { DECOR_MILL } from '../art/decorWorlds';
 import { rug, RUGS } from '../art/desertScenery';
 import { addPlatformImages, decorTexture, spikesTexture } from '../art/levelArt';
+import { paintKeel } from '../art/skyScenery';
 import { addSnowman } from './snowman';
 import { edge, lighten, PALETTES, shade, STYLE } from '../art/style';
 import type { Climbable } from '../player/PlayerController';
@@ -24,6 +27,28 @@ export function buildPlatforms(ctx: LevelContext): void {
   };
   for (const p of ctx.level.platforms) add(p, ctx.solids);
   for (const p of ctx.level.oneWay) add(p, ctx.oneWays);
+  if (ctx.level.theme === 'sky' && !ctx.level.race) hangKeels(ctx);
+}
+
+/** Islands of the Falling world: rock and roots hang under every ground or stone platform with open air below it. */
+function hangKeels({ scene, level }: LevelContext): void {
+  const every = [...level.platforms, ...level.oneWay];
+  for (const p of every) {
+    if (p.style !== 'ground' && p.style !== 'stone') continue;
+    const foot = p.y + p.h;
+    const below = every.filter((q) => q !== p && q.x < p.x + p.w && q.x + q.w > p.x && q.y + q.h > foot + 1).map((q) => q.y);
+    const room = Math.min(level.height + 200, ...below) - foot;
+    if (foot >= level.height - 20 || room < 90) continue;
+    const lobes = Math.max(1, Math.round(p.w / 300));
+    // The lobes overlap a little and end just inside both edges of the platform.
+    const wide = (p.w - 10) / (lobes - (lobes - 1) * 0.12);
+    for (let i = 0; i < lobes; i++) {
+      const kind = (i + Math.round(p.x)) % 3;
+      const key = canvasTexture(scene, `sky-keel-${kind}`, 300, 170, (c) => paintKeel(c, 300, 170, kind * 7 + 2));
+      scene.add.image(p.x + 5 + (0.5 + i * 0.88) * wide, foot - 3, key).setOrigin(0.5, 0).setDepth(-5)
+        .setDisplaySize(wide, Math.min(170, room * 0.6, 26 + p.w * 0.34)).setFlipX(i % 2 === 1);
+    }
+  }
 }
 
 /** Draws shapes in level coordinates once, into a picture covering the given area. Smoother than live shapes, and free to redraw. */
@@ -170,6 +195,8 @@ export function buildDecor(ctx: LevelContext): void {
       // The forest backdrop sits behind all other decor.
       .setDepth(d.kind === 'grove' ? -7 : -6);
     if (d.kind === 'windmill') addSails(ctx, image);
+    if (d.kind === 'waterfall') addWater(ctx, image);
+    if (d.kind === 'balloon' || d.kind === 'skyKite') sway(ctx, image, d.kind);
   }
 }
 
@@ -180,6 +207,39 @@ function addSails({ scene }: LevelContext, mill: Phaser.GameObjects.Image): void
   const k = mill.scale;
   const image = scene.add.image(mill.x, mill.y - (h - hubY) * k, key).setScale(k).setDepth(mill.depth + 0.1);
   scene.tweens.add({ targets: image, angle: 360, duration: 21_000, repeat: -1 });
+}
+
+/** Balloons rise and sink a little on their rope, and kites lean with the wind. */
+function sway({ scene }: LevelContext, image: Phaser.GameObjects.Image, kind: 'balloon' | 'skyKite'): void {
+  const { balloonBobPx, kiteSwayDeg } = CONFIG.themes;
+  const [{ y }, slow] = [image, (image.x % 700) + 2400];
+  if (kind === 'balloon') scene.tweens.add({ targets: image, y: y + balloonBobPx, duration: slow, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  else scene.tweens.add({ targets: image, angle: { from: -kiteSwayDeg, to: kiteSwayDeg }, duration: slow, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+}
+
+/** Moving streaks over a waterfall. One small picture slides down for ever. */
+function addWater({ scene }: LevelContext, fall: Phaser.GameObjects.Image): void {
+  const { h, top, wide, reach } = DECOR_FALL;
+  const tall = 128;
+  const key = canvasTexture(scene, 'sky-water', wide, tall, (c) => {
+    c.lineCap = 'round';
+    for (let i = 0; i < 34; i++) {
+      const x = 5 + ((i * 17) % (wide - 10));
+      const y = (i * 47) % tall;
+      c.strokeStyle = css(i % 4 ? 0xffffff : 0x5fa8dc, i % 4 ? 0.7 : 0.5);
+      c.lineWidth = 1.2 + (i % 3) * 0.7;
+      c.beginPath();
+      for (const dy of [0, -tall]) {
+        c.moveTo(x, y + dy);
+        c.lineTo(x, y + dy + 16 + (i % 5) * 7);
+      }
+      c.stroke();
+    }
+  });
+  const k = fall.scale;
+  const water = scene.add.tileSprite(fall.x, fall.y - (h - top) * k, wide * 0.86, reach, key).setOrigin(0.5, 0).setScale(k).setDepth(fall.depth + 0.1);
+  water.setAlpha(0.8, 0.8, 0, 0);
+  scene.tweens.add({ targets: water, tilePositionY: { from: 0, to: -tall }, duration: (tall / CONFIG.themes.waterPxPerSecond) * 1000, repeat: -1 });
 }
 
 /** A readable board floating above a sign post. */
@@ -212,8 +272,10 @@ export function buildHouses(ctx: LevelContext): void {
   const snowy = ctx.level.theme === 'ice';
   const desert = ctx.level.theme === 'desert';
   const country = ctx.level.theme === 'countryside';
-  // Sandstone walls in the desert, pale plaster between oak boards in the countryside.
-  const wallColour = desert ? 0xb0604e : p.wood;
+  const sky = ctx.level.theme === 'sky';
+  const cube = ctx.level.theme === 'cube';
+  // Sandstone walls in the desert, pale plaster between oak boards in the countryside, violet stone in the sky.
+  const wallColour = desert ? 0xb0604e : sky ? 0xa890c0 : p.wood;
   (ctx.level.houses ?? []).forEach((house, index) => {
     const { x, y, w, h } = house;
     const top = y - h;
@@ -233,7 +295,7 @@ export function buildHouses(ctx: LevelContext): void {
 
     // The back wall: warm boards, a lit window and a shelf with jars.
     picture('back', x, top, w, h, -5, (c) => {
-      const inside = desert ? 0x7a3c50 : country ? 0x80503c : shade(p.wood, 0.34);
+      const inside = desert ? 0x7a3c50 : country ? 0x80503c : sky ? 0x6e4c7c : shade(p.wood, 0.34);
       c.fillStyle = gradient(c, 0, 0, 0, h, [[0, shade(inside, 0.35)], [0.45, inside], [1, shade(inside, 0.12)]]);
       c.fillRect(0, 0, w, h);
       c.fillStyle = css(shade(inside, 0.4), 0.7);
@@ -254,6 +316,29 @@ export function buildHouses(ctx: LevelContext): void {
         c.fillRect(0, 19, w, 5);
         c.fillRect(0, 78, w, 5);
         for (const px of [w * 0.13, w * 0.5]) c.fillRect(px, 22, 6, 58);
+      }
+      if (cube) {
+        // Rows of painted blocks in the lamplight, darker towards the floor.
+        const s = w / Math.round(w / 30);
+        for (let py = h - s, k = 0; py > -s; py -= s, k++) {
+          for (let px = 0, i = 0; px < w - 1; px += s, i++) toyBlock(c, px + 0.5, py, s - 1, s - 1, [0x7a4c6c, 0x6c4a78, 0x84546a][(i + k * 2) % 3], { back: 0, bevel: 0.5, mark: (i * 3 + k * 5) % 13 === 6 ? 'moon' : undefined });
+        }
+      }
+      if (sky) {
+        // A sail cloth hung along the wall, and a coil of rope.
+        for (let i = 0; i < 6; i++) {
+          c.fillStyle = css(i % 2 ? 0xd8b8c8 : p.accent, 0.55);
+          c.beginPath();
+          c.rect(w * 0.42 + i * 5 - 4, 26, 5, 62);
+          c.fill();
+        }
+        c.strokeStyle = css(0xd0a894, 0.9);
+        c.lineWidth = 3;
+        for (const r of [6, 10, 14]) {
+          c.beginPath();
+          c.ellipse(w * 0.1 + 4, 62, r * 0.8, r, 0, 0, Math.PI * 2);
+          c.stroke();
+        }
       }
       const wx = w * 0.22;
       glow(c, wx + 22, 49, 66, p.warm, 0.55);
@@ -279,6 +364,11 @@ export function buildHouses(ctx: LevelContext): void {
       if (wallH <= 0) continue;
       const wall: Rect = { x: wx, y: top, w: H.wallWidth, h: wallH };
       picture(side, wx - 1, top - 1, H.wallWidth + 2, wallH + 2, 3, (c) => {
+        if (cube) {
+          const n = Math.max(1, Math.round(wallH / H.wallWidth));
+          for (let k = 0; k < n; k++) toyBlock(c, 1, 1 + (k * wallH) / n, H.wallWidth, wallH / n, k % 2 ? TOY.cream : TOY.wood, { back: 0 });
+          return;
+        }
         block(c, 1, 1, H.wallWidth, wallH, wallColour);
         c.fillStyle = css(shade(wallColour, 0.4), 0.7);
         for (let py = 16; py < wallH; py += 16) c.fillRect(2, py, H.wallWidth - 2, 2);
@@ -288,10 +378,26 @@ export function buildHouses(ctx: LevelContext): void {
 
     const roof: Rect = { x: x - H.roofOverhang, y: top - H.roofHeight, w: w + H.roofOverhang * 2, h: H.roofHeight };
     picture('chimney', x + w - 58, roof.y - 30, 28, 36, 1, (c) => {
+      if (cube) {
+        toyBlock(c, 4, 12, 21, 22, TOY.lilac, { back: 0 });
+        toyBlock(c, 2, 2, 25, 12, TOY.cream, { back: 0 });
+        return;
+      }
       block(c, 2, 4, 24, 30, p.stone);
       if (snowy) block(c, 1, 1, 26, 8, 0xf2f9ff, 4);
     });
     picture('roof', roof.x - 2, roof.y - 2, roof.w + 4, roof.h + 14, 3, (c) => {
+      if (cube) {
+        // One row of roof blocks with a felt fringe, plum and blue in turn: only the thief's house has these.
+        const n = Math.round(roof.w / 34);
+        const s = roof.w / n;
+        for (let i = 0; i < n; i++) toyBlock(c, 2 + i * s, 2, s, roof.h, i % 2 ? 0x5468c0 : TOY.plum, { back: 0, mark: i % 2 ? undefined : 'moon' });
+        for (let i = 0; i < n * 2; i++) toyBlock(c, 3 + (i * s) / 2, roof.h - 2, s / 2 - 2, 10, i % 2 ? TOY.cream : TOY.rose, { back: 0, felt: true });
+        roundRect(c, 2, 2, roof.w, 6, 3);
+        c.fillStyle = css(0xfff4e8);
+        c.fill();
+        return;
+      }
       block(c, 2, 2, roof.w, roof.h, p.accent, 8);
       if (desert) {
         // Striped cloth with a scalloped edge.
@@ -334,12 +440,20 @@ export function buildHouses(ctx: LevelContext): void {
 export function buildScenery(ctx: LevelContext): void {
   const { level, scene } = ctx;
   const p = PALETTES[level.theme];
-  for (const stone of level.oneWay.filter((q) => q.style === 'stone')) {
+  // Stone shelves in the Falling world float: see hangKeels.
+  for (const stone of level.theme === 'sky' ? [] : level.oneWay.filter((q) => q.style === 'stone')) {
     const top = stone.y + stone.h - 2;
     const h = level.spawn.y - top;
     if (h <= 0) continue;
     // A column of blocks, dark under the slab and lit down its right side.
     const key = canvasTexture(scene, `support-${level.theme}-${h}`, 22, h, (c) => {
+      if (level.theme === 'cube') {
+        const n = Math.max(1, Math.round(h / 21));
+        for (let k = 0; k < n; k++) toyBlock(c, 0.5, (k * h) / n, 21, h / n, shade(k % 2 ? TOY.lilac : TOY.blue, 0.22), { back: 0, bevel: 0.8 });
+        c.fillStyle = gradient(c, 0, 0, 0, 40, [[0, DIM, 0.6], [1, DIM, 0]]);
+        c.fillRect(0, 0, 22, Math.min(h, 40));
+        return;
+      }
       for (let y = 0, row = 0; y < h; y += 18, row++) {
         const tone = shade(p.stone, 0.2 + (row % 3) * 0.05);
         roundRect(c, 1, y, 20, 17, 3);

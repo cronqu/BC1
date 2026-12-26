@@ -1,6 +1,7 @@
 /**
  * Development fixtures that show everything a theme can draw, in one short walk.
  * "test:desert" and "test:countryside" are small worlds; "test:race-desert" and "test:race-countryside" are short climbs.
+ * "test:sky", "test:cube-demo", "test:race-sky" and "test:race-cube" do the same for the Falling and Cube worlds.
  */
 import type { CoinData, DecorData, DecorKind, LevelData, PathPoint, Platform } from './types';
 
@@ -19,7 +20,7 @@ const coins = asCoins([
 
 /** What the forest is made of, and what lines the path before and after it. */
 interface Dressing {
-  theme: 'desert' | 'countryside';
+  theme: 'desert' | 'countryside' | 'sky' | 'cube';
   name: string;
   start: [DecorKind, number, number?][];
   forest: [DecorKind, number, number?][];
@@ -138,4 +139,36 @@ export const desertRaceDemo = demoRace('desert', 'Desert tower demo', [
 export const countrysideRaceDemo = demoRace('countryside', 'Countryside tower demo', [
   { kind: 'appleTree', x: 30, y: STREET }, { kind: 'flowerBed', x: 330, y: STREET }, { kind: 'lampPost', x: 480, y: STREET },
   { kind: 'marketStall', x: 900, y: STREET }, { kind: 'appleTree', x: 1465, y: STREET },
+]);
+
+export const skyDemo = demoWorld({
+  theme: 'sky',
+  name: 'Sky demo',
+  start: [['skyTree', 40], ['pinwheels', 190], ['sign', 330], ['skyRock', 400], ['balloon', 850], ['cloudTuft', 990], ['lampPost', 1190], ['skyTree', 1880], ['lampPost', 2300], ['windsock', 2480]],
+  forest: [['skyTree', 2690, 1.1], ['lampPost', 2850], ['lampPost', 3230], ['bush', 3280], ['skyTree', 3530], ['skyRock', 3620]],
+  parade: ['skyTree', 'hangingVines', 'waterfall', 'balloon', 'skyKite', 'windsock', 'birdPerch', 'cloudTuft', 'pinwheels', 'skyRock', 'marketStall', 'well', 'cottage', 'sign', 'lampPost', 'bush', 'tree', 'birch', 'pine', 'snowPile', 'tower'],
+});
+// Vines and falls hang from a shelf, not from the air.
+skyDemo.oneWay.push({ x: 3970, y: 200, w: 340, h: 22, style: 'stone' });
+for (const d of skyDemo.decor ?? []) {
+  if (d.kind === 'hangingVines') d.y = 336;
+  if (d.kind === 'waterfall') d.y = 426;
+}
+
+export const cubeDemo = demoWorld({
+  theme: 'cube',
+  name: 'Cube demo',
+  start: [['blockTree', 40], ['blockFlower', 180], ['sign', 330], ['dotBlock', 400, 0.8], ['blockStack', 840], ['blockBush', 960], ['lampPost', 1190], ['blockTree', 1880], ['lampPost', 2300], ['toyFlag', 2480]],
+  forest: [['blockTree', 2690, 1.1], ['lampPost', 2850], ['lampPost', 3230], ['bush', 3280], ['blockTree', 3530], ['blockBush', 3620]],
+  parade: ['blockTree', 'blockBush', 'blockFlower', 'blockArch', 'toyFlag', 'blockCloud', 'dotBlock', 'spinningTop', 'abacus', 'blockStack', 'marketStall', 'well', 'cottage', 'sign', 'lampPost', 'bush', 'tree', 'birch', 'pine', 'snowPile', 'tower'],
+});
+
+export const skyRaceDemo = demoRace('sky', 'Wind tower demo', [
+  { kind: 'skyTree', x: 30, y: STREET }, { kind: 'pinwheels', x: 330, y: STREET }, { kind: 'lampPost', x: 480, y: STREET },
+  { kind: 'birdPerch', x: 900, y: STREET }, { kind: 'windsock', x: 1465, y: STREET },
+]);
+
+export const cubeRaceDemo = demoRace('cube', 'Block tower demo', [
+  { kind: 'blockTree', x: 30, y: STREET }, { kind: 'blockFlower', x: 330, y: STREET }, { kind: 'lampPost', x: 480, y: STREET },
+  { kind: 'blockStack', x: 900, y: STREET }, { kind: 'blockTree', x: 1465, y: STREET },
 ]);

@@ -120,6 +120,10 @@ export type DecorKind =
   | 'palm' | 'cactus' | 'rock' | 'pot' | 'tent' | 'scrub' | 'rug'
   // Countryside.
   | 'appleTree' | 'oak' | 'hedge' | 'haystack' | 'fence' | 'scarecrow' | 'flowerBed' | 'windmill' | 'washingLine'
+  // Sky (the Falling world). hangingVines and waterfall hang down: y is their lower end.
+  | 'skyTree' | 'hangingVines' | 'waterfall' | 'balloon' | 'skyKite' | 'windsock' | 'birdPerch' | 'cloudTuft' | 'pinwheels' | 'skyRock'
+  // Cube.
+  | 'blockTree' | 'blockBush' | 'blockFlower' | 'blockArch' | 'toyFlag' | 'blockCloud' | 'dotBlock' | 'spinningTop' | 'abacus' | 'blockStack'
   // Both, dressed to match the theme.
   | 'marketStall' | 'well' | 'cottage';
 
@@ -216,6 +220,35 @@ export interface TrailSecret extends SecretBase {
 
 export type SecretData = ChimeSecret | CatchSecret | TrailSecret;
 
+/**
+ * A tall shaft the view scrolls down (the Falling world). The hero leaves the ledge at the top,
+ * and the rectangle's bottom edge (y + h) is the top of a solid ledge across its whole width.
+ */
+export interface DropData {
+  id: string;
+  x: number; // left side of the shaft
+  y: number; // top: the height of the ledge the hero leaves
+  w: number;
+  h: number;
+  restart: { x: number; y: number }; // feet, on the ledge at the top: where a lost life restarts the drop
+  speed?: number; // multiplier on the standard scroll speed
+}
+
+/**
+ * A turning room (the Cube world): a square chamber of cubes that a switch inside turns a quarter turn.
+ * The layout is rows of characters, top to bottom: "#" cube, "." empty, "o" coin, ">" switch turning
+ * clockwise, "<" switch turning counter-clockwise, "^" prickly cube. The border is cubes with gaps for
+ * doors. The bottom row is the floor: put its top level with the ground outside (y + (rows - 1) * cell).
+ */
+export interface CubeRoomData {
+  id: string;
+  x: number; // left
+  y: number; // top
+  cell?: number; // size of one cube, default CONFIG.cube.cell
+  layout: string[]; // as many characters in each row as there are rows
+  optional?: boolean; // its coins are optional ones, not main path ones
+}
+
 export interface LevelData {
   name: string;
   kind: LevelKind;
@@ -245,7 +278,10 @@ export interface LevelData {
   pits: { x: number; w: number }[];
   flag?: { x: number; y: number };
   hints: HintZone[];
+  cubeRooms?: CubeRoomData[]; // turning rooms, see game/level/cubeRooms.ts
   race?: RaceData; // race levels only
   secrets?: SecretData[]; // two in every world level
   peek?: PeekPoint[]; // fly-over stops in order; without any, they are worked out from the level
+  glide?: boolean; // holding jump while falling glides (the Falling world)
+  drops?: DropData[]; // scrolling shafts, see game/level/falling.ts
 }

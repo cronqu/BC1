@@ -35,7 +35,8 @@ export type Beat =
   | { at: number; who: string; do: 'look'; facing: 1 | -1 }
   | { at: number; who: string; do: 'show' | 'hide' };
 
-export type SetId = 'rooftop' | 'snow' | 'towerFoot' | 'summit' | 'meadow' | 'desert' | 'desertTower' | 'countryside' | 'countrysideTower';
+export type SetId = 'rooftop' | 'snow' | 'towerFoot' | 'summit' | 'meadow' | 'desert' | 'desertTower' | 'countryside' | 'countrysideTower'
+  | 'sky' | 'skyTower' | 'cube' | 'cubeTower';
 
 export interface Story {
   set: SetId;
@@ -385,6 +386,204 @@ STORIES['world:normal:end'] = {
     { at: 7700, who: 'thief', do: 'move', ms: 800, x: SLIDE.x, y: SLIDE.y - 14, arc: 110, spin: true },
     { at: 8500, who: 'thief', do: 'vanish', ms: 500 },
     { at: 8800, caption: 'After that rascal!' },
+    { at: 8900, who: 'hero', do: 'move', ms: 1000, x: 470, y: GROUND },
+    { at: 9900, sfx: 'jump' },
+    { at: 9900, who: 'hero', do: 'move', ms: 600, x: SLIDE.x, y: SLIDE.y - 14, arc: 110 },
+    { at: 10_500, who: 'hero', do: 'vanish', ms: 400 },
+  ],
+};
+
+// World 4, the Falling world.
+STORIES['world:falling:start'] = {
+  set: 'sky',
+  theme: 'sky',
+  music: 'story',
+  ms: 9800,
+  actors: [
+    hero(150, { y: 70, hidden: true }),
+    thief(560, { hidden: true, facing: -1 }),
+    coin('c1', 300, 396), coin('c2', 370, 372), coin('c3', 440, 396),
+  ],
+  beats: [
+    { at: 300, who: 'hero', do: 'show' },
+    { at: 300, sfx: 'jump' },
+    // A long, slow float down: this is a glide.
+    { at: 300, who: 'hero', do: 'move', ms: 2400, x: 210, y: GROUND, arc: 40 },
+    { at: 800, caption: `${NAMES.worlds.falling}! Hold on to your hat!` },
+    { at: 2700, sfx: 'land' },
+    { at: 3300, who: 'c1', do: 'show' }, { at: 3450, who: 'c2', do: 'show' }, { at: 3600, who: 'c3', do: 'show' },
+    { at: 3700, who: 'thief', do: 'show' },
+    { at: 3800, who: 'thief', do: 'hop', ms: 900 },
+    { at: 3800, caption: `${NAMES.thief.split(' ')[0]}: Bet you cannot float!` },
+    { at: 4000, who: 'hero', do: 'alarm', ms: 900 },
+    { at: 5400, who: 'thief', do: 'look', facing: 1 },
+    { at: 5500, who: 'thief', do: 'move', ms: 1200, x: 'offRight', y: 300, arc: 80 },
+    { at: 6100, caption: 'Hold jump to glide like a leaf.' },
+    { at: 6200, who: 'hero', do: 'move', ms: 1200, x: 320, y: GROUND, arc: 90 },
+    { at: 6700, who: 'c1', do: 'hide' },
+    { at: 6700, sfx: 'coin' },
+    { at: 7800, who: 'hero', do: 'hop', ms: 1200 },
+    { at: 7900, caption: `Collect 100 coins to find ${NAMES.thief.split(' ')[0]}!` },
+  ],
+};
+
+STORIES['race:falling:start'] = {
+  set: 'skyTower',
+  theme: 'sky',
+  music: 'storyTense',
+  ms: 8500,
+  actors: [hero('offLeft'), thief(360, { facing: 1 })],
+  beats: [
+    { at: 0, caption: 'A hundred coins jingle...' },
+    { at: 200, who: 'hero', do: 'move', ms: 1700, x: 150, y: GROUND },
+    { at: 2000, who: 'thief', do: 'look', facing: -1 },
+    { at: 2000, who: 'thief', do: 'alarm', ms: 1000 },
+    { at: 2100, who: 'thief', do: 'hop', ms: 600 },
+    { at: 2200, caption: 'You floated all the way here?' },
+    { at: 3800, who: 'thief', do: 'look', facing: 1 },
+    { at: 3900, who: 'thief', do: 'move', ms: 1000, x: 540, y: GROUND, dash: true },
+    { at: 4900, who: 'thief', do: 'move', ms: 1900, x: 540, y: -60, dash: true },
+    { at: 5000, who: 'hero', do: 'alarm', ms: 900 },
+    { at: 5600, caption: 'Race up the wind tower!' },
+    { at: 6300, who: 'hero', do: 'move', ms: 1300, x: 520, y: GROUND },
+    { at: 7600, sfx: 'jump' },
+    { at: 7600, who: 'hero', do: 'move', ms: 900, x: 520, y: 250 },
+  ],
+};
+
+STORIES['world:falling:end'] = {
+  set: 'summit',
+  theme: 'sky',
+  music: 'storyHappy',
+  ms: 11_000,
+  actors: [
+    hero('offLeft'), thief(330),
+    coin('c1', 300, 396), coin('c2', 300, 396), coin('c3', 300, 396), coin('c4', 300, 396),
+  ],
+  beats: [
+    { at: 0, caption: 'Top of the wind tower!' },
+    { at: 200, who: 'hero', do: 'move', ms: 1500, x: 150, y: GROUND },
+    { at: 1400, who: 'thief', do: 'shake', ms: 900 },
+    { at: 2300, sfx: 'hurt' },
+    { at: 2300, who: 'thief', do: 'move', ms: 600, x: 420, y: GROUND, arc: 60, spin: true },
+    { at: 2400, who: 'c1', do: 'show' }, { at: 2400, who: 'c2', do: 'show' },
+    { at: 2400, who: 'c3', do: 'show' }, { at: 2400, who: 'c4', do: 'show' },
+    { at: 2400, who: 'c1', do: 'move', ms: 900, x: 215, y: GROUND - 12, arc: 150 },
+    { at: 2400, who: 'c2', do: 'move', ms: 1000, x: 255, y: GROUND - 12, arc: 190 },
+    { at: 2400, who: 'c3', do: 'move', ms: 800, x: 295, y: GROUND - 12, arc: 120 },
+    { at: 2400, who: 'c4', do: 'move', ms: 1100, x: 335, y: GROUND - 12, arc: 210 },
+    { at: 3000, caption: 'A gust! My sack!' },
+    { at: 3600, sfx: 'coin' },
+    { at: 4200, who: 'hero', do: 'hop', ms: 1800 },
+    { at: 4300, caption: 'The sky coins are back!' },
+    { at: 6200, music: 'storyTense' },
+    { at: 6200, who: 'thief', do: 'look', facing: -1 },
+    { at: 6300, caption: 'Too windy for me. Toodle-oo!' },
+    { at: 6500, who: 'thief', do: 'hop', ms: 900 },
+    { at: 7600, who: 'thief', do: 'look', facing: 1 },
+    { at: 7700, sfx: 'jump' },
+    { at: 7700, who: 'thief', do: 'move', ms: 800, x: SLIDE.x, y: SLIDE.y - 14, arc: 110, spin: true },
+    { at: 8500, who: 'thief', do: 'vanish', ms: 500 },
+    { at: 8800, caption: 'Wait for me!' },
+    { at: 8900, who: 'hero', do: 'move', ms: 1000, x: 470, y: GROUND },
+    { at: 9900, sfx: 'jump' },
+    { at: 9900, who: 'hero', do: 'move', ms: 600, x: SLIDE.x, y: SLIDE.y - 14, arc: 110 },
+    { at: 10_500, who: 'hero', do: 'vanish', ms: 400 },
+  ],
+};
+
+// World 5, the Cube world.
+STORIES['world:cube:start'] = {
+  set: 'cube',
+  theme: 'cube',
+  music: 'story',
+  ms: 10_000,
+  actors: [
+    hero(80, { y: 210, hidden: true }),
+    { id: 'house', kind: 'house', x: 640, y: 356, hidden: true },
+    { id: 'prints', kind: 'prints', x: 290, y: GROUND - 3, hidden: true },
+    coin('c1', 330, 390), coin('c2', 400, 366), coin('c3', 470, 390),
+  ],
+  beats: [
+    { at: 500, sfx: 'jump' },
+    { at: 500, who: 'hero', do: 'show' },
+    // Head over heels: everything here turns.
+    { at: 500, who: 'hero', do: 'move', ms: 1200, x: 200, y: GROUND, arc: 70, spin: true },
+    { at: 1700, sfx: 'land' },
+    { at: 1800, who: 'hero', do: 'shake', ms: 900 },
+    { at: 1800, caption: `${NAMES.worlds.cube}! All blocks!` },
+    { at: 3100, who: 'c1', do: 'show' }, { at: 3300, who: 'c2', do: 'show' }, { at: 3500, who: 'c3', do: 'show' },
+    { at: 3600, who: 'c1', do: 'hop', ms: 1800 }, { at: 3800, who: 'c2', do: 'hop', ms: 1800 }, { at: 4000, who: 'c3', do: 'hop', ms: 1800 },
+    { at: 4000, who: 'hero', do: 'alarm', ms: 900 },
+    { at: 4700, who: 'prints', do: 'show' },
+    { at: 4900, who: 'house', do: 'show' },
+    { at: 4900, caption: `Footprints! ${nibName} went that way.` },
+    { at: 5300, who: 'hero', do: 'move', ms: 1700, x: 300, y: GROUND },
+    { at: 5700, who: 'c1', do: 'hide' },
+    { at: 5700, sfx: 'coin' },
+    { at: 7200, who: 'hero', do: 'hop', ms: 1200 },
+    { at: 7300, caption: `Collect 100 coins to find ${nibName}!` },
+  ],
+};
+
+STORIES['race:cube:start'] = {
+  set: 'cubeTower',
+  theme: 'cube',
+  music: 'storyTense',
+  ms: 8500,
+  actors: [hero('offLeft'), thief(360, { facing: 1 })],
+  beats: [
+    { at: 0, caption: 'Clink, clink! A hundred coins.' },
+    { at: 200, who: 'hero', do: 'move', ms: 1700, x: 150, y: GROUND },
+    { at: 2000, who: 'thief', do: 'look', facing: -1 },
+    { at: 2000, who: 'thief', do: 'alarm', ms: 1000 },
+    { at: 2100, who: 'thief', do: 'hop', ms: 600 },
+    { at: 2200, caption: 'You solved all my rooms?' },
+    { at: 3800, who: 'thief', do: 'look', facing: 1 },
+    { at: 3900, who: 'thief', do: 'move', ms: 1000, x: 540, y: GROUND, dash: true },
+    { at: 4900, who: 'thief', do: 'move', ms: 1900, x: 540, y: -60, dash: true },
+    { at: 5000, who: 'hero', do: 'alarm', ms: 900 },
+    { at: 5600, caption: 'Race up the block tower!' },
+    { at: 6300, who: 'hero', do: 'move', ms: 1300, x: 520, y: GROUND },
+    { at: 7600, sfx: 'jump' },
+    { at: 7600, who: 'hero', do: 'move', ms: 900, x: 520, y: 250 },
+  ],
+};
+
+STORIES['world:cube:end'] = {
+  set: 'summit',
+  theme: 'cube',
+  music: 'storyHappy',
+  ms: 11_000,
+  actors: [
+    hero('offLeft'), thief(330),
+    coin('c1', 300, 396), coin('c2', 300, 396), coin('c3', 300, 396), coin('c4', 300, 396),
+  ],
+  beats: [
+    { at: 0, caption: 'Top of the block tower!' },
+    { at: 200, who: 'hero', do: 'move', ms: 1500, x: 150, y: GROUND },
+    { at: 1400, who: 'thief', do: 'shake', ms: 900 },
+    { at: 2300, sfx: 'hurt' },
+    { at: 2300, who: 'thief', do: 'move', ms: 600, x: 420, y: GROUND, arc: 60, spin: true },
+    { at: 2400, who: 'c1', do: 'show' }, { at: 2400, who: 'c2', do: 'show' },
+    { at: 2400, who: 'c3', do: 'show' }, { at: 2400, who: 'c4', do: 'show' },
+    { at: 2400, who: 'c1', do: 'move', ms: 900, x: 215, y: GROUND - 12, arc: 150 },
+    { at: 2400, who: 'c2', do: 'move', ms: 1000, x: 255, y: GROUND - 12, arc: 190 },
+    { at: 2400, who: 'c3', do: 'move', ms: 800, x: 295, y: GROUND - 12, arc: 120 },
+    { at: 2400, who: 'c4', do: 'move', ms: 1100, x: 335, y: GROUND - 12, arc: 210 },
+    { at: 3000, caption: 'My sack turned upside down!' },
+    { at: 3600, sfx: 'coin' },
+    { at: 4200, who: 'hero', do: 'hop', ms: 1800 },
+    { at: 4300, caption: 'The block coins are back!' },
+    { at: 6200, music: 'storyTense' },
+    { at: 6200, who: 'thief', do: 'look', facing: -1 },
+    { at: 6300, caption: 'I feel all dizzy. Bye!' },
+    { at: 6500, who: 'thief', do: 'hop', ms: 900 },
+    { at: 7600, who: 'thief', do: 'look', facing: 1 },
+    { at: 7700, sfx: 'jump' },
+    { at: 7700, who: 'thief', do: 'move', ms: 800, x: SLIDE.x, y: SLIDE.y - 14, arc: 110, spin: true },
+    { at: 8500, who: 'thief', do: 'vanish', ms: 500 },
+    { at: 8800, caption: 'Wait for me!' },
     { at: 8900, who: 'hero', do: 'move', ms: 1000, x: 470, y: GROUND },
     { at: 9900, sfx: 'jump' },
     { at: 9900, who: 'hero', do: 'move', ms: 600, x: SLIDE.x, y: SLIDE.y - 14, arc: 110 },

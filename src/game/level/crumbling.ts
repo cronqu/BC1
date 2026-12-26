@@ -41,6 +41,20 @@ export class Crumbling {
     return this.list.some((p) => x > p.data.x - m && x < p.data.x + p.data.w + m && Math.abs(p.data.y - feetY) < m);
   }
 
+  /** Puts back, at once, every piece inside an area (a drop starting again). */
+  reset(area: { x: number; y: number; w: number; h: number }): void {
+    const { scene, level } = this.ctx;
+    for (const p of this.list) {
+      const { x, y, w } = p.data;
+      if (x + w < area.x || x > area.x + area.w || y < area.y || y > area.y + area.h) continue;
+      p.state = 'whole';
+      p.ms = 0;
+      p.body.enable = true;
+      scene.tweens.killTweensOf(p.image);
+      p.image.setTexture(crumbleTexture(scene, level.theme, w, false)).setPosition(x, y - 2).setAngle(0).setAlpha(1);
+    }
+  }
+
   update(dt: number, { controller }: PlayerRef): void {
     const C = CONFIG.crumble;
     const { scene, level } = this.ctx;

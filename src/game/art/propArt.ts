@@ -96,6 +96,23 @@ export function paintAtmosphereTextures(scene: Phaser.Scene): void {
     glow(c, 170, 260, 168, 0x174a5a, 0.42);
     glow(c, 300, 230, 176, 0x174a5a, 0.42);
   });
+  // The Falling world: thin cloud and blossom petals. The Cube world: scraps of felt.
+  canvasTexture(scene, 'wisp', 420, 64, (c) => {
+    c.scale(1, 64 / 420);
+    glow(c, 150, 230, 148, 0xfff0ec, 0.5);
+    glow(c, 270, 190, 148, 0xfff0ec, 0.5);
+    glow(c, 210, 280, 130, 0xe8c8e4, 0.4);
+  });
+  canvasTexture(scene, 'petal', 12, 9, (c) => {
+    ellipse(c, 6, 4.5, 5.4, 3.4, css(0xc8649c));
+    ellipse(c, 6.6, 3.9, 4.4, 2.4, css(0xf8b8d0));
+  });
+  canvasTexture(scene, 'felt-bit', 9, 9, (c) => {
+    c.fillStyle = css(0x8f88cc);
+    c.fillRect(1, 1, 7, 7);
+    c.fillStyle = css(0xe4dcf4);
+    c.fillRect(1.8, 1.8, 5.4, 4.6);
+  });
   for (const [key, lift] of [['bird-up', -5], ['bird-down', 2]] as const) {
     canvasTexture(scene, key, 22, 14, (c) => {
       c.strokeStyle = css(0x4a3a66, 0.8);

@@ -1,5 +1,8 @@
 /** Checks level data for mistakes. Pure, so tests can run it without a browser. */
 import { CONFIG } from '../config';
+import { dropHolding, insideDrop } from '../game/level/fallingPlan';
+import { isSafeSpot } from '../game/level/safeGround';
+import { allCoins, cubeRoomProblems } from './cubeRoom';
 import type { LevelData, Rect, SecretData } from './types';
 
 const inside = (x: number, y: number, r: Rect): boolean => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
@@ -13,7 +16,7 @@ export function validateLevel(level: LevelData): string[] {
 
   const idLists = {
     secret: (level.secrets ?? []).map((c) => c.id),
-    coin: level.coins.map((c) => c.id),
+    coin: allCoins(level).map((c) => c.id),
     crumbling: (level.crumbling ?? []).map((c) => c.id),
     mover: (level.movers ?? []).map((c) => c.id),
     swing: (level.swings ?? []).map((c) => c.id),
@@ -49,7 +52,9 @@ export function validateLevel(level: LevelData): string[] {
   }
 
   problems.push(...desertProblems(level));
+  problems.push(...dropProblems(level));
 
+  problems.push(...cubeRoomProblems(level));
   if (level.kind === 'openingRace' || level.kind === 'thiefRace') problems.push(...raceProblems(level, inBounds));
 
   if (level.kind === 'world') {
@@ -59,7 +64,7 @@ export function validateLevel(level: LevelData): string[] {
     if (!level.stash) problems.push('a world needs a stash');
     else if (!inBounds(level.stash.x, level.stash.y)) problems.push('the stash is outside the level');
     const value =
-      level.coins.length * CONFIG.points.perCoin + (level.stash ? CONFIG.points.stashCoins * CONFIG.points.perCoin : 0);
+      allCoins(level).length * CONFIG.points.perCoin + (level.stash ? CONFIG.points.stashCoins * CONFIG.points.perCoin : 0);
     if (value < CONFIG.world.minCoinValue) {
       problems.push(`coins and stash are worth ${value}, a world needs ${CONFIG.world.minCoinValue}`);
     }
@@ -105,6 +110,52 @@ function desertProblems(level: LevelData): string[] {
     const strength = s.strength ?? 1;
     if (strength <= 0 || strength > S.maxStrength) problems.push(`storm ${s.id} has a bad strength`);
   }
+  return problems;
+}
+
+/** The Falling world's scrolling shafts. */
+function dropProblems(level: LevelData): string[] {
+  const problems: string[] = [];
+  const drops = level.drops ?? [];
+  for (const id of duplicates(drops.map((d) => d.id))) problems.push(`drop id "${id}" is used twice`);
+  for (const d of drops) {
+    const bad = (what: string): void => void problems.push(`drop ${d.id} ${what}`);
+    const bottom = d.y + d.h;
+    if (d.w <= 0 || d.h < CONFIG.falling.minDropHeight) bad(`needs a width and a height of ${CONFIG.falling.minDropHeight} or more`);
+    if (d.x < 0 || d.x + d.w > level.width || d.y < 0 || bottom > level.height) bad('is outside the level');
+    if ((d.speed ?? 1) <= 0) bad('has a bad speed');
+
+    // Solid ground right across the bottom, so every fall ends on the ledge.
+    let reached = d.x;
+    for (const p of level.platforms.filter((q) => Math.abs(q.y - bottom) < 1).sort((a, b) => a.x - b.x)) {
+      if (p.x <= reached) reached = Math.max(reached, p.x + p.w);
+    }
+    if (reached < d.x + d.w) bad('does not end on solid ground across its width');
+    // The top edge pushes the hero down, which only works through one-way platforms.
+    if (level.platforms.some((p) => p.x < d.x + d.w && p.x + p.w > d.x && p.y < bottom && p.y + p.h > d.y)) {
+      bad('has a solid platform inside it');
+    }
+    if (drops.some((o) => o !== d && o.x < d.x + d.w && o.x + o.w > d.x && o.y < bottom && o.y + o.h > d.y)) {
+      bad('overlaps another drop');
+    }
+    const { x, y } = d.restart;
+    if (y > d.y || !isSafeSpot(level, x, y)) bad('needs a restart spot on safe ground at its top');
+  }
+
+  const within = (x: number, y: number): boolean => dropHolding(drops, x, y) !== null;
+  if (level.stash && within(level.stash.x, level.stash.y)) problems.push('the stash is inside a drop');
+  for (const h of level.houses ?? []) {
+    if (within(h.x, h.y) || within(h.x + h.w, h.y) || drops.some((d) => insideDrop(d, h.x + h.w / 2, h.y))) {
+      problems.push('a house door is inside a drop');
+    }
+  }
+  for (const spot of level.portalSpots ?? []) {
+    if (within(spot.x, spot.y)) problems.push('a portal spot is inside a drop');
+  }
+  for (const s of level.secrets ?? []) {
+    if (within(s.x, s.y)) problems.push(`secret ${s.id} has its trigger inside a drop`);
+  }
+  if (within(level.spawn.x, level.spawn.y)) problems.push('spawn is inside a drop');
   return problems;
 }
 

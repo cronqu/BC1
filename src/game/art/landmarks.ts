@@ -9,8 +9,10 @@ import {
   tintDown, type C,
 } from './canvas';
 import { COUNTRY_AIR, COUNTRY_LANDMARKS, MILL_TURNING, paintSails } from './countryScenery';
+import { CUBE_AIR, CUBE_LANDMARKS } from './cubeScenery';
 import { DESERT_AIR, DESERT_LANDMARKS } from './desertScenery';
 import { archDoor, awning, bunting, cottage, DEEP, falls, lantern, type Draw, type Landmark } from './sceneryKit';
+import { SKY_AIR, SKY_LANDMARKS } from './skyScenery';
 import { PALETTES, mix, type ThemeId } from './style';
 
 export { awning, bunting } from './sceneryKit';
@@ -492,6 +494,8 @@ const LANDMARKS = {
   mossArch: { w: 380, h: 280, draw: mossArch },
   ...DESERT_LANDMARKS,
   ...COUNTRY_LANDMARKS,
+  ...SKY_LANDMARKS,
+  ...CUBE_LANDMARKS,
 } satisfies Record<string, Landmark>;
 
 export type LandmarkId = keyof typeof LANDMARKS;
@@ -503,8 +507,12 @@ export const STANDING: Record<ThemeId, readonly LandmarkId[]> = {
   meadow: ['treeHouse', 'cliff', 'mossArch'],
   desert: ['mesaTown', 'cactusHouse', 'sandArch', 'oasisHall', 'caravan'],
   countryside: ['windmill', 'redVillage', 'greatOak', 'barn', 'stoneBridge'],
+  sky: ['spireHome', 'fallsIsle', 'skyArch', 'isleVillage', 'balloonDock'],
+  cube: ['cubeCastle', 'toyTrain', 'cubeOak', 'cubeRainbow', 'cubeTown'],
 };
-export const FLOATING: Record<ThemeId, readonly LandmarkId[]> = { ice: [], town: ['balloon'], meadow: ['isle'], desert: [], countryside: ['kite'] };
+export const FLOATING: Record<ThemeId, readonly LandmarkId[]> = { ice: [], town: ['balloon'], meadow: ['isle'], desert: [], countryside: ['kite'], sky: ['roseBalloon', 'skyIslet', 'violetBalloon'], cube: ['cubeBalloon', 'cubeCloudlet'] };
+/** The colour of the air in front of the landmarks of each later world. */
+const OWN_AIR: Partial<Record<ThemeId, number>> = { desert: DESERT_AIR, countryside: COUNTRY_AIR, sky: SKY_AIR, cube: CUBE_AIR };
 
 /** One landmark as a texture. Its foot sinks into a glowing mist, which keeps the play layer clear in front of it. */
 export function landmarkTexture(scene: Phaser.Scene, theme: ThemeId, id: LandmarkId, turning = false): string {
@@ -515,10 +523,12 @@ export function landmarkTexture(scene: Phaser.Scene, theme: ThemeId, id: Landmar
     draw(c, p, w, h);
     c.setTransform(1, 0, 0, 1, 0, 0);
     grain(c, w, h, 0.09);
-    if (theme === 'desert' || theme === 'countryside') {
+    const own = OWN_AIR[theme];
+    if (own !== undefined) {
       // The foot sinks into the light of the day, so coins and characters stand clear in front.
-      const own = theme === 'desert' ? DESERT_AIR : COUNTRY_AIR;
-      tintDown(c, w, h, FLOATING[theme].includes(id) ? [[0, own, 0.12], [1, own, 0.2]] : [[0, own, 0.12], [0.45, own, 0.2], [1, own, 0.5]]);
+      // Islands and block towns are full of detail, so they get a little more air.
+      const veil = theme === 'sky' || theme === 'cube' ? 0.1 : 0;
+      tintDown(c, w, h, FLOATING[theme].includes(id) ? [[0, own, 0.12 + veil], [1, own, 0.2 + veil]] : [[0, own, 0.12 + veil], [0.45, own, 0.2 + veil], [1, own, 0.5 + veil]]);
       return;
     }
     const air = theme === 'ice' ? 0x2f78a0 : theme === 'town' ? 0x9a4a86 : 0x3f9a78;

@@ -1,10 +1,15 @@
 /**
- * Decor for the desert and the countryside. Feet stand on the bottom edge, in the middle.
+ * Decor for the desert and the countryside, and the table of every kind that belongs to a world.
+ * The kinds of the sky and cube worlds are drawn in decorSkyCube.ts.
+ * Feet stand on the bottom edge, in the middle.
  * Kinds that suit both worlds (a stall, a well, a cottage) are dressed to match the theme.
  */
 import { circle, css, ellipse, foliage, glow, gradient, limb, path, random, roundRect, type C } from './canvas';
 import { APPLE, CLOTHS, dayWindow, haystack, homestead, LEAVES, roundTree } from './countryScenery';
 import { adobe, cactus, palm, paneArch, pot, rug, RUGS, strata, tent } from './desertScenery';
+import {
+  CUBE_DECOR, paintBlockStall, paintBlockWell, paintSkyCubeCottage, paintSkyCubeGrove, paintSkyCubeTower, SKY_CUBE_GROVES, SKY_DECOR,
+} from './decorSkyCube';
 import { archDoor, awning, DEEP, lantern, WHITE } from './sceneryKit';
 import { edge, mix, PALETTES, type ThemeId } from './style';
 
@@ -39,12 +44,15 @@ type Paint = (c: C, theme: ThemeId, w: number, h: number) => void;
 export type WorldDecorKind =
   | 'palm' | 'cactus' | 'rock' | 'pot' | 'tent' | 'scrub' | 'rug'
   | 'appleTree' | 'oak' | 'hedge' | 'haystack' | 'fence' | 'scarecrow' | 'flowerBed' | 'windmill' | 'washingLine'
+  | keyof typeof SKY_DECOR | keyof typeof CUBE_DECOR
   | 'marketStall' | 'well' | 'cottage';
 
 /** Where the sails of the windmill decor turn, for the level to add them. */
 export const DECOR_MILL = { w: 190, h: 250, hubY: 78, sails: 150 };
 
 export const WORLD_DECOR: Record<WorldDecorKind, { size: [number, number]; paint: Paint }> = {
+  ...SKY_DECOR,
+  ...CUBE_DECOR,
   palm: { size: [150, 180], paint: (c) => {
     shadow(c, 74, 177, 26);
     palm(c, 68, 178, 124, 14, LEAF, BARK, 7, 0.42);
@@ -256,6 +264,7 @@ export const WORLD_DECOR: Record<WorldDecorKind, { size: [number, number]; paint
     for (let k = 1; k < 4; k++) c.fillRect(122, y(130) + k * 9, 29, 3);
   } },
   marketStall: { size: [156, 132], paint: (c, theme) => {
+    if (theme === 'cube') return paintBlockStall(c, PALETTES.cube.warm);
     const dry = theme === 'desert';
     const wood = PALETTES[theme].wood;
     shadow(c, 78, 129, 72);
@@ -290,6 +299,7 @@ export const WORLD_DECOR: Record<WorldDecorKind, { size: [number, number]; paint
     else foliage(c, [[70, 48, 6], [79, 50, 7], [87, 47, 6]], [0x17573f, 0xb8507a, 0xe88aa8, 0xfbe0ea], 3, 2.4);
   } },
   well: { size: [100, 122], paint: (c, theme) => {
+    if (theme === 'cube') return paintBlockWell(c);
     const dry = theme === 'desert';
     const stone = dry ? 0xc47c64 : 0xb4b0b0;
     const wood = PALETTES[theme].wood;
@@ -329,6 +339,7 @@ export const WORLD_DECOR: Record<WorldDecorKind, { size: [number, number]; paint
   } },
   cottage: { size: [190, 180], paint: (c, theme) => {
     shadow(c, 95, 177, 82);
+    if (theme === 'sky' || theme === 'cube') return paintSkyCubeCottage(c, theme);
     if (theme === 'desert') {
       const look = { wall: 0xb8685e, rim: 0xffc088, warm: PALETTES[theme].warm, lit: 0.75 };
       adobe(c, 104, 177, 70, 104, { ...look, wall: 0xa85a70 }, 4, true);
@@ -347,8 +358,8 @@ export const WORLD_DECOR: Record<WorldDecorKind, { size: [number, number]; paint
 };
 
 /** The forest of each world: a palm grove, and an old oak wood with light coming through. */
-const GROVES = { desert: { side: 42, top: 26 }, countryside: { side: 14, top: 8 } };
-const groveOf = (theme: ThemeId): { side: number; top: number } => GROVES[theme === 'desert' ? 'desert' : 'countryside'];
+const GROVES = { desert: { side: 42, top: 26 }, countryside: { side: 14, top: 8 }, ...SKY_CUBE_GROVES };
+const groveOf = (theme: ThemeId): { side: number; top: number } => GROVES[theme in GROVES ? (theme as keyof typeof GROVES) : 'countryside'];
 
 export function groveSize(theme: ThemeId): [number, number] {
   const { side, top } = groveOf(theme);
@@ -357,6 +368,7 @@ export function groveSize(theme: ThemeId): [number, number] {
 
 export function paintGrove(c: C, theme: ThemeId): void {
   c.translate(groveOf(theme).side, groveOf(theme).top); // room for crowns and fronds at the sides and top
+  if (theme === 'sky' || theme === 'cube') return paintSkyCubeGrove(c, theme);
   if (theme === 'desert') {
     const back = [0x3a3468, 0x2f5a78, 0x5a9088] as const;
     const front = [0x1c3a5c, 0x1f6a6c, 0x6cae7c] as const;
@@ -382,6 +394,7 @@ export function paintGrove(c: C, theme: ThemeId): void {
 /** The tall building at the end of a world, matching the one climbed in its race. */
 export function paintTower(c: C, theme: ThemeId): void {
   const p = PALETTES[theme];
+  if (theme === 'sky' || theme === 'cube') return paintSkyCubeTower(c, theme, p.warm);
   shadow(c, 120, 397, 108);
   if (theme === 'desert') {
     const look = { wall: 0xa85a5e, rim: 0xffbc84, warm: p.warm, lit: 0 };

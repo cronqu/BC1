@@ -6,6 +6,10 @@ import { CONFIG } from '../../config';
 import { STEPS_PER_BAR, TRACKS, notes, type Note, type Track, type TrackId } from './tracks';
 
 export type SfxId = 'coin' | 'jump' | 'land' | 'hurt' | 'click' | 'countdown' | 'go' | 'save' | 'portalHum' | 'portalOpen' | 'portalUse' | 'stormWarn' | 'stormBlow'
+  // Falling world
+  | 'glide' | 'edgeWarn' | 'edgePush'
+  // Cube world
+  | 'turn'
   // Secrets (mini games)
   | 'chime0' | 'chime1' | 'chime2' | 'chime3' | 'secretStart' | 'secretFound' | 'tick' | 'tryAgain';
 
@@ -335,6 +339,22 @@ export class AudioEngine {
           break;
         case 'stormBlow':
           this.wind(out, t, 800, 550, 1.4, 0.2);
+          break;
+        case 'glide':
+          this.wind(out, t, 320, 760, 0.45, 0.1);
+          play(523, 0.02, 0.25, 0.05, 659);
+          break;
+        case 'edgeWarn':
+          play(659, 0, 0.22, 0.07, 587);
+          play(659, 0.24, 0.3, 0.07, 587);
+          break;
+        case 'edgePush':
+          this.wind(out, t, 1100, 320, 0.5, 0.2);
+          break;
+        case 'turn': // a soft wooden roll and two round notes
+          this.wind(out, t, 380, 700, 0.6, 0.09);
+          play(262, 0.02, 0.3, 0.09, 330, 'triangle');
+          play(392, 0.3, 0.34, 0.08, 440, 'triangle');
           break;
         case 'portalHum':
           play(392, 0, 0.9, 0.09 * strength, 415);

@@ -10,8 +10,10 @@ import {
   type C,
 } from './canvas';
 import { COUNTRY_LAYERS } from './countryScenery';
+import { CUBE_LAYERS, cubeCloud, cubeSun } from './cubeScenery';
 import { DESERT_LAYERS } from './desertScenery';
 import { cottage, DEEP, falls, LAYER_H, LAYER_W, land, mist, mountain, put, ridgeY, WHITE, type HouseLook, type Painter } from './sceneryKit';
+import { cloudHeap, SKY_LAYERS } from './skyScenery';
 import { mix, PALETTES, type Palette, type ThemeId } from './style';
 
 export { cottage, falls, LAYER_H, LAYER_W } from './sceneryKit';
@@ -260,7 +262,7 @@ const MEADOW: Painter[] = [
   },
 ];
 
-const PAINTERS: Record<ThemeId, Painter[]> = { ice: ICE, town: TOWN, meadow: MEADOW, desert: DESERT_LAYERS, countryside: COUNTRY_LAYERS };
+const PAINTERS: Record<ThemeId, Painter[]> = { ice: ICE, town: TOWN, meadow: MEADOW, desert: DESERT_LAYERS, countryside: COUNTRY_LAYERS, sky: SKY_LAYERS, cube: CUBE_LAYERS };
 
 export const layerKey = (theme: ThemeId, index: number): string => `${LAYERS[index].name}-${theme}`;
 
@@ -348,7 +350,7 @@ function aurora(c: C, w: number): void {
 }
 
 /** Where the sun or moon stands, from the left as a share of the width, and its height. */
-export const SUN: Record<ThemeId, { at: number; y: number }> = { ice: { at: 0.78, y: 104 }, town: { at: 0.7, y: 268 }, meadow: { at: 0.78, y: 92 }, desert: { at: 0.66, y: 158 }, countryside: { at: 0.86, y: 62 } };
+export const SUN: Record<ThemeId, { at: number; y: number }> = { ice: { at: 0.78, y: 104 }, town: { at: 0.7, y: 268 }, meadow: { at: 0.78, y: 92 }, desert: { at: 0.66, y: 158 }, countryside: { at: 0.86, y: 62 }, sky: { at: 0.72, y: 132 }, cube: { at: 0.82, y: 84 } };
 
 /** The whole sky with its light, clouds and rays, as wide as the picture. */
 export function paintSky(c: C, theme: ThemeId, w: number, h: number): void {
@@ -380,10 +382,14 @@ export function paintSky(c: C, theme: ThemeId, w: number, h: number): void {
   glow(c, sun.x, sun.y, theme === 'town' ? 360 : 300, p.sunGlow, theme === 'ice' ? 0.42 : 0.72);
   if (theme === 'town') glow(c, sun.x, sun.y + 60, 520, 0xffb070, 0.4);
   if (theme === 'desert') glow(c, sun.x, sun.y + 40, 460, 0xffb080, 0.45);
+  if (theme === 'sky') glow(c, sun.x, sun.y + 30, 420, 0xffc8a0, 0.4);
   // The sun, or a soft moon.
-  const r = theme === 'town' ? 46 : theme === 'desert' ? 70 : 30;
-  glow(c, sun.x, sun.y, r * 2.4, p.sun, 0.75);
-  circle(c, sun.x, sun.y, r, gradient(c, sun.x, sun.y - r, sun.x, sun.y + r, [[0, WHITE], [1, p.sun]]));
+  const r = theme === 'town' ? 46 : theme === 'desert' ? 70 : theme === 'sky' ? 44 : 30;
+  if (theme === 'cube') cubeSun(c, sun.x, sun.y, 66);
+  else {
+    glow(c, sun.x, sun.y, r * 2.4, p.sun, 0.75);
+    circle(c, sun.x, sun.y, r, gradient(c, sun.x, sun.y - r, sun.x, sun.y + r, [[0, WHITE], [1, p.sun]]));
+  }
   if (theme === 'ice') for (const [x, y, q] of [[-9, -9, 6], [11, 5, 4.5], [-6, 12, 3], [8, -14, 2.5]] as const) circle(c, sun.x + x, sun.y + y, q, css(0xc9d8f2, 0.8));
   const n = Math.ceil(w / 320);
   if (theme === 'ice') {
@@ -412,6 +418,29 @@ export function paintSky(c: C, theme: ThemeId, w: number, h: number): void {
     });
     for (let i = 0; i < n + 1; i++) cloudBank(c, 210 + i * 330, 214, 290, 60, p, 90 + i, 0.75, true);
     for (let i = 0; i < n + 1; i++) cloudBank(c, 70 + i * 372, 134 + ((i * 71) % 50), 250 + (i % 3) * 40, 104 - (i % 2) * 22, p, 60 + i * 3, 0.97, true);
+  } else if (theme === 'sky') {
+    // Combed streaks high up, then slow towers of cloud with the sun on their right side.
+    softly(c, w, h, 2.5, (s) => {
+      for (let i = 0; i < 18; i++) {
+        const y = 20 + rand() * 150;
+        ellipse(s, rand() * w, y, 80 + rand() * 170, 2 + rand() * 5, css(mix(0xdcd8f4, 0xffd8c8, y / 170), 0.36));
+      }
+    });
+    for (let i = 0; i < n + 1; i++) cloudBank(c, 40 + i * 350, 104 + ((i * 67) % 58), 240 + (i % 2) * 60, 74, p, 131 + i * 3, 0.85, true);
+    for (let i = 0; i < n + 1; i++) cloudBank(c, 200 + i * 320, 232, 330, 70, p, 160 + i, 0.8, true);
+  } else if (theme === 'cube') {
+    // Big felt panels for a sky, and clouds of soft white blocks.
+    for (let y = 0, row = 0; y < h; y += 90, row++) {
+      for (let x = (row % 2) * 60 - 60, i = 0; x < w; x += 120, i++) {
+        c.fillStyle = css((i + row) % 2 ? WHITE : p.skyTop, 0.045);
+        c.fillRect(x, y, 120, 90);
+      }
+    }
+    const shapes = [[5, 4, 2], [6, 5, 3], [4, 2], [5, 3, 2]] as const;
+    for (let i = 0; i < n * 2 + 1; i++) {
+      const s = 17 + ((i * 7) % 4) * 3.4;
+      cubeCloud(c, 60 + i * 215 + ((i * 53) % 60), 96 + ((i * 79) % 92), s, shapes[i % 4], mix(p.cloudShade, p.skyBottom, 0.3), p.cloud, 0.75);
+    }
   } else {
     for (let i = 0; i < n + 1; i++) cloudBank(c, 90 + i * 300, 70 + ((i * 71) % 84), 230 + (i % 3) * 50, 58 + (i % 2) * 18, p, 30 + i * 3, 0.95);
     for (let i = 0; i < n + 1; i++) cloudBank(c, 240 + i * 310, 226, 260, 40, p, 50 + i, 0.7);
@@ -419,7 +448,7 @@ export function paintSky(c: C, theme: ThemeId, w: number, h: number): void {
   // Slanting shafts of light.
   softly(c, w, h, 4, (s) => {
     s.globalCompositeOperation = 'lighter';
-    const strength = theme === 'meadow' ? 0.17 : theme === 'town' ? 0.1 : theme === 'ice' ? 0.06 : theme === 'desert' ? 0.12 : 0.07;
+    const strength = theme === 'meadow' ? 0.17 : theme === 'town' ? 0.1 : theme === 'ice' ? 0.06 : theme === 'desert' || theme === 'sky' ? 0.12 : theme === 'cube' ? 0.04 : 0.07;
     for (let i = 0; i < 9; i++) {
       const x = sun.x - 520 + i * 104 + rand() * 40;
       const wide = 16 + rand() * 46;
@@ -474,7 +503,8 @@ export function ensureBackdropTextures(scene: Phaser.Scene, theme: ThemeId): voi
   canvasTexture(scene, `sun-${theme}`, 260, 260, (c) => {
     glow(c, 130, 130, 130, p.sunGlow, 0.75);
     glow(c, 130, 130, 62, p.sun, 0.8);
-    circle(c, 130, 130, 30, css(p.sun));
+    if (theme === 'cube') cubeSun(c, 130, 130, 60);
+    else circle(c, 130, 130, 30, css(p.sun));
   });
   canvasTexture(scene, `cloud-${theme}`, 210, 80, (c) => cloudPicture(c, p, 5));
   canvasTexture(scene, `cloud2-${theme}`, 210, 80, (c) => cloudPicture(c, p, 23));
@@ -516,9 +546,9 @@ export function vistaTexture(scene: Phaser.Scene, theme: ThemeId, width: number,
     c.fillRect(0, far + LAYER_H - 1, width, Math.max(0, height - far - LAYER_H + 1));
     // The sun or moon also lights the air in front of the ridges.
     const sun = { x: width * SUN[theme].at, y: SUN[theme].y };
-    glow(c, sun.x, sun.y + (theme === 'town' ? 0 : 60), 300, PALETTES[theme].sunGlow, theme === 'ice' ? 0.12 : theme === 'countryside' ? 0.16 : 0.3);
+    glow(c, sun.x, sun.y + (theme === 'town' ? 0 : 60), 300, PALETTES[theme].sunGlow, theme === 'ice' ? 0.12 : theme === 'countryside' ? 0.16 : theme === 'cube' ? 0.1 : 0.3);
     // The corner away from the light is deepest.
-    const corners = theme === 'countryside' ? ([[0, 0.24], [width, 0]] as const) : ([[0, 0.46], [width, 0.2]] as const);
+    const corners = theme === 'countryside' ? ([[0, 0.24], [width, 0]] as const) : theme === 'sky' || theme === 'cube' ? ([[0, 0.2], [width, 0.04]] as const) : ([[0, 0.46], [width, 0.2]] as const);
     for (const [x, dark] of corners) {
       const reach = width * (x ? 0.2 : 0.46);
       const g = c.createRadialGradient(x, 0, 0, x, 0, reach);
@@ -534,6 +564,16 @@ export function vistaTexture(scene: Phaser.Scene, theme: ThemeId, width: number,
       const floor = floorColour(theme);
       c.fillStyle = gradient(c, 0, end, 0, height, [[0, floor], [1, mix(floor, DEEP, 0.4)]]);
       c.fillRect(0, end, width, height - end);
+      // Under the islands there is only more cloud, row behind row.
+      if (theme === 'sky') {
+        c.fillStyle = css(PALETTES[theme].close);
+        c.fillRect(0, end, width, height - end);
+        for (let row = 0; row < 3; row++) {
+          for (let x = (row % 2) * 70 - 40, i = 0; x < width + 120; x += 128, i++) {
+            cloudHeap(c, x, end + 62 + row * 30, 210, 44 + ((i * 7 + row) % 4) * 5, mix(0x574a94, 0x3f3478, row / 2), mix(0x7c66ae, 0x8a68b0, row / 2), i * 5 + row + 200, true);
+          }
+        }
+      }
     }
   });
 }

@@ -2,6 +2,7 @@
 import type Phaser from 'phaser';
 import type { DecorKind } from '../../levels/types';
 import { canvasTexture, circle, css, ellipse, fir, foliage, glow, gradient, grain, lampString, path, random, roundRect, type C } from './canvas';
+import { paintBlockForm, paintBlockScatter, paintSkyScatter } from './decorSkyCube';
 import { groveSize, paintGrove, paintTower, WORLD_DECOR, type WorldDecorKind } from './decorWorlds';
 import { cactus, pot } from './desertScenery';
 import { edge, mix, PALETTES, type Palette, type ThemeId } from './style';
@@ -58,7 +59,7 @@ const SIZES: Record<Exclude<DecorKind, WorldDecorKind>, [number, number]> = {
 };
 
 const isWorldKind = (kind: DecorKind): kind is WorldDecorKind => kind in WORLD_DECOR;
-const ownWorld = (theme: ThemeId): boolean => theme === 'desert' || theme === 'countryside';
+const ownWorld = (theme: ThemeId): boolean => theme === 'desert' || theme === 'countryside' || theme === 'sky' || theme === 'cube';
 const sizeOf = (theme: ThemeId, kind: DecorKind): [number, number] => {
   if (isWorldKind(kind)) return WORLD_DECOR[kind].size;
   return kind === 'grove' && ownWorld(theme) ? groveSize(theme) : SIZES[kind];
@@ -69,6 +70,7 @@ function paintDecor(c: C, theme: ThemeId, kind: DecorKind): void {
   if (ownWorld(theme) && kind === 'grove') return paintGrove(c, theme);
   if (ownWorld(theme) && kind === 'tower') return paintTower(c, theme);
   const p = PALETTES[theme];
+  if (theme === 'cube' && paintBlockForm(c, kind, p.warm)) return;
   const snowy = theme === 'ice';
   if (kind === 'pine') {
     pineTree(c, p, snowy);
@@ -267,6 +269,8 @@ export function scatterTexture(scene: Phaser.Scene, theme: ThemeId, variant: num
   const p = PALETTES[theme];
   const snowy = theme === 'ice';
   return canvasTexture(scene, `scatter-${theme}-${variant}`, 72, 48, (c) => {
+    if (theme === 'cube') return paintBlockScatter(c, variant, p.warm);
+    if (theme === 'sky' && paintSkyScatter(c, variant)) return;
     const rand = random(variant * 101 + 5);
     const tuft = (x: number, tall: number, colour: number): void => {
       for (let i = -3; i <= 3; i++) {

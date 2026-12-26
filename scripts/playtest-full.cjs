@@ -414,24 +414,42 @@ async function mainRun(browser) {
 }
 
 /**
- * The "coming soon" screen follows the last world that is built. A real run does not get that far here,
- * so a shortcut starts the Normal world's thief race, which is then won at the flag.
+ * The last three built worlds, one hand-over at a time, and the "coming soon" screen after them. A real
+ * run does not get that far here, so a shortcut starts each thief race, which is then won at the flag.
  */
 async function comingSoon(browser) {
   const t = await start(browser, 'desktop');
   const { page, scene, press, shot, session, raceState, until, level, story } = t;
-  await page.goto(`${BASE}/?level=race:normal`);
-  await level('race:normal');
-  await page.evaluate(() => window.__coinChase.race.skipCountdown());
-  await page.waitForTimeout(500);
-  await page.evaluate(() => window.__coinChase.teleport(1200, 1730 - 8 * 170));
-  await page.waitForTimeout(300);
-  await page.keyboard.down('ArrowRight');
-  await until(async () => (await raceState())?.phase === 'over');
-  await page.keyboard.up('ArrowRight');
-  await page.waitForTimeout(1500);
-  await page.keyboard.press('Enter');
-  await story('world:normal:end', 5000);
+
+  /** Starts a world's thief race and wins it, as far as its end story. */
+  const winRace = async (world) => {
+    await page.goto(`${BASE}/?level=race:${world}`);
+    await level(`race:${world}`);
+    await page.evaluate(() => window.__coinChase.race.skipCountdown());
+    await until(async () => (await raceState())?.phase === 'running');
+    await page.evaluate(() => {
+      const { finish: f } = window.__coinChase.levelInfo().race;
+      window.__coinChase.teleport(f.x + f.w / 2, f.y + f.h);
+    });
+    await until(async () => (await raceState())?.phase === 'over');
+    await page.waitForTimeout(1500);
+    await page.keyboard.press('Enter');
+    return story(`world:${world}:end`, 5000);
+  };
+
+  // Each end story is left to play out, and the next world's start story follows it.
+  for (const [world, next, index] of [['normal', 'falling', 3], ['falling', 'cube', 4]]) {
+    const ended = await winRace(world);
+    const handed = await story(`world:${next}:start`, 20000);
+    const { worldIndex } = (await session()).state;
+    check(
+      `winning the ${world} race hands over to the ${next} world's story`,
+      ended && handed && worldIndex === index,
+      `index ${worldIndex}, ${await t.storyId()}`,
+    );
+  }
+
+  await winRace('cube');
   await until(async () => (await t.info())?.scene === 'ComingSoon', 16000);
   const soon = await scene('ComingSoon');
   await shot('19-coming-soon');
@@ -442,6 +460,8 @@ async function comingSoon(browser) {
       soon.words.includes(`${stats.coinsCollected}`) && soon.words.includes(`${stats.livesLost}`),
     soon.words.join(' | '),
   );
+  const ladder = await page.evaluate(async () => (await import('/src/names.ts')).NAMES.worlds.ladder);
+  check('after the Cube race it names the first world that is not built', soon.words.join(' ').includes(`Next is ${ladder}.`), ladder);
   await press('title');
   check('"Back to title" works', !!(await scene('Title')));
   await t.context.close();

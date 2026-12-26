@@ -14,9 +14,12 @@ import { Background } from '../level/background';
 import { buildClimbables, buildDecor, buildHouses, buildPlatforms, buildScenery, buildSpikes, climbables, Levers } from '../level/build';
 import { Coins } from '../level/coins';
 import { overlaps, type LevelContext, type PlayerRef } from '../level/context';
+import { CubeRooms } from '../level/cubeRooms';
 import { Crumbling } from '../level/crumbling';
 import { burst } from '../level/effects';
 import { Helpers } from '../level/enemies';
+import { Falling, fallTuning } from '../level/falling';
+import { startSpot } from '../level/fallingPlan';
 import { addHens } from '../level/hens';
 import { MovingPlatforms } from '../level/movingPlatforms';
 import { Portal } from '../level/portal';
@@ -24,6 +27,8 @@ import { Peek } from '../level/peek';
 import { isSafeSpot } from '../level/safeGround';
 import { Secrets } from '../level/secrets';
 import { addLizard } from '../level/lizard';
+import { addNoteBlocks } from '../level/noteBlocks';
+import { addSkyBirds } from '../level/skyBirds';
 import { Quicksand } from '../level/quicksand';
 import { Sandstorms } from '../level/sandstorm';
 import { Stash } from '../level/stash';
@@ -58,6 +63,11 @@ export class LevelScene extends Phaser.Scene {
   helpers!: Helpers;
   /** The hidden mini games of a world. */
   secrets!: Secrets;
+  /** Gliding and the scrolling drops of the Falling world. */
+  falling!: Falling;
+
+  /** The turning rooms of the Cube world. */
+  cubes!: CubeRooms;
 
   /** Set in race levels only. */
   race: RaceController | null = null;
@@ -151,6 +161,8 @@ export class LevelScene extends Phaser.Scene {
     buildDecor(ctx);
     if (this.levelId === 'world:normal') addHens(ctx);
     addLizard(ctx);
+    addNoteBlocks(ctx); // the Cube world's note blocks
+    if (this.levelId === 'world:falling') addSkyBirds(ctx, () => this.controller);
     buildHouses(ctx);
     buildPlatforms(ctx);
     buildClimbables(ctx);
@@ -167,8 +179,9 @@ export class LevelScene extends Phaser.Scene {
 
     // Loading a saved world returns the player to their last safe ground.
     const saved = level.kind === 'world' ? session.state.progress.safeGround : null;
-    const start = saved && saved.x > 0 && saved.x < level.width ? saved : level.spawn;
+    const start = saved && saved.x > 0 && saved.x < level.width ? startSpot(level, saved) : level.spawn;
     this.safe = { x: start.x, y: start.y };
+    this.cubes = new CubeRooms(ctx, start.x);
 
     const P = CONFIG.player;
     const zone = this.add.zone(start.x, start.y - P.height / 2, P.width, P.height);
@@ -179,12 +192,15 @@ export class LevelScene extends Phaser.Scene {
     this.physics.world.setBounds(0, -level.height, level.width, level.height * 3, true, true, false, false);
     this.playerBody = body;
     this.controller = new PlayerController(body, climbables(level));
+    this.controller.canGlide = level.glide === true;
     this.hero = new HeroView(this);
+    this.falling = new Falling(this, level);
 
     this.physics.add.collider(zone, ctx.solids);
     // One-way platforms only catch a player who is falling onto them from above.
     this.physics.add.collider(zone, ctx.oneWays, undefined, (_player, other) => {
       const top = ((other as Phaser.Types.Physics.Arcade.GameObjectWithBody).body as Phaser.Physics.Arcade.StaticBody).top;
+      if (this.controller.droppingThrough) return false; // pushed down by the Falling world's top edge
       return !this.controller.onLadder && body.velocity.y >= 0 && body.prev.y + body.height <= top + 2;
     });
 
@@ -192,7 +208,8 @@ export class LevelScene extends Phaser.Scene {
     cam.setBounds(0, 0, level.width, level.height);
     cam.scrollX = this.cameraTarget();
     cam.scrollY = this.cameraTargetY();
-    this.coins = new Coins(ctx);
+    this.coins = new Coins(this.cubes.coinContext(ctx));
+    this.cubes.carry(this.coins);
     this.coins.checkSupply();
     this.secrets = new Secrets(this, level);
     if (level.race) this.race = new RaceController(this);
@@ -254,9 +271,11 @@ export class LevelScene extends Phaser.Scene {
       this.coins.update();
     }
     const c = this.controller;
+    this.cubes.animate(dt, this.peek ? null : this.cubes.switchWithin(c.x, c.feetY, c.onGround));
+    const turning = this.cubes.heroPose(); // carried round with a turning room
     this.hero.update(dt, {
-      x: c.x,
-      feetY: c.feetY,
+      x: turning?.x ?? c.x,
+      feetY: turning?.feetY ?? c.feetY,
       vx: this.playerBody.velocity.x,
       vy: this.playerBody.velocity.y,
       facing: c.facing,
@@ -264,11 +283,13 @@ export class LevelScene extends Phaser.Scene {
       onLadder: c.onLadder !== null,
     });
     const blinkOff = this.invulnerableMs > 0 && Math.floor(this.invulnerableMs / CONFIG.player.blinkMs) % 2 === 0;
-    this.hero.setAlpha(blinkOff ? 0.25 : 1);
+    this.hero.setAlpha((blinkOff ? 0.25 : 1) * this.cubes.alpha);
     this.background.update(dt);
     this.quicksand.animate(dt / 1000);
     this.storms.animate(dt / 1000);
     this.portal.update(dt, this.peek ? null : c);
+    const held = this.peek !== null || !this.controlEnabled || this.hurtMs > 0 || ui.outOfLives;
+    this.falling.animate(dt, held ? null : { x: c.x, feetY: c.feetY, vx: this.playerBody.velocity.x, gliding: c.gliding });
     const cam = this.cameras.main;
     ui.player = { x: c.x - cam.scrollX, top: this.playerBody.top - cam.scrollY, bottom: c.feetY - cam.scrollY };
   }
@@ -308,6 +329,14 @@ export class LevelScene extends Phaser.Scene {
       return;
     }
 
+    // A turning room holds everything else still, and takes no input.
+    if (this.cubes.turning) {
+      input.clearEdges();
+      this.safe = this.cubes.advance(ms, this.player) ?? this.safe;
+      return;
+    }
+    this.cubes.cool(ms);
+
     // A save made just as the last life went comes back with none: finish the game over.
     if (this.level.kind === 'world' && !ui.outOfLives && session.isGameOver()) {
       this.playerBody.setVelocity(0, 0);
@@ -319,7 +348,7 @@ export class LevelScene extends Phaser.Scene {
     this.helpers.update(dt);
     this.traps.update(dt);
     const active = this.controlEnabled && this.hurtMs <= 0 && !ui.outOfLives;
-    this.movers.update(dt, this.player, active);
+    this.movers.update(dt, this.player, active && !this.controller.droppingThrough);
     this.crumbling.update(dt, this.player);
     for (const hook of this.stepHooks) hook(dt);
 
@@ -351,12 +380,16 @@ export class LevelScene extends Phaser.Scene {
       burst(this, 'dust', c.x, c.feetY - 4, 6, 26, 0.15);
     }
 
+    if (this.stepFalling(dt)) return;
+
     this.coins.collectTouching(this.playerRect);
     this.secrets.update(dt, { rect: this.playerRect, onGround: c.onGround });
     this.handleInteraction();
     if (this.portal.panelOpen) return;
+    if (this.cubes.turning) return;
     this.handleHints();
     this.handleFlag();
+    if (this.cubes.justLanded(c.onGround)) this.sampleMs = CONFIG.player.safeGroundSampleMs; // remember it at once
     this.sampleSafeGround(ms);
 
     if (c.feetY > this.level.height + CONFIG.player.fallOutMargin) this.hurt();
@@ -404,7 +437,8 @@ export class LevelScene extends Phaser.Scene {
     const lever = this.levers.within(c.x, c.feetY);
     const chest = this.stash.within(c.x, c.feetY);
     const gate = this.portal.within(c.x, c.feetY);
-    ui.canInteract = lever !== undefined || chest || gate;
+    const dial = this.cubes.switchWithin(c.x, c.feetY, c.onGround);
+    ui.canInteract = lever !== undefined || chest || gate || dial !== null;
     const pressed = input.interactPressed();
     if (!pressed) return;
     if (chest) {
@@ -414,6 +448,9 @@ export class LevelScene extends Phaser.Scene {
     } else if (lever && this.levers.pull(lever.id, lever.opens)) {
       ui.canInteract = false;
       this.game.events.emit(EVENTS.toast, 'A bridge slides out!');
+    } else if (dial) {
+      this.cubes.turn(dial, this.player);
+      ui.canInteract = false;
     } else if (gate) {
       this.portal.use();
     }
@@ -427,10 +464,26 @@ export class LevelScene extends Phaser.Scene {
     if (ui.nearLadder) hint('climb');
     if (this.portal.within(c.x, c.feetY)) hint('portal');
     else if (this.stash.within(c.x, c.feetY)) hint('stash');
+    else if (this.cubes.switchWithin(c.x, c.feetY, c.onGround)) hint('turn');
     else if (ui.canInteract) hint('interact');
     if (c.onGround && this.surface === 'ice') hint('ice');
     if (this.crumbling.near(c.x, c.feetY)) hint('crumble');
     if (this.quicksand.inSand) hint('quicksand');
+    if (this.falling.wantsHint(c.x, c.feetY)) hint('glide');
+  }
+
+  /** The scrolling drops. True when the top edge cost a life, which ends this step. */
+  private stepFalling(dt: number): boolean {
+    const c = this.controller;
+    const who = { x: c.x, feetY: c.feetY, vy: this.playerBody.velocity.y, onGround: c.onGround, gliding: c.gliding };
+    if (!this.falling.update(dt, who).caught) return false;
+    const F = CONFIG.falling;
+    this.movers.release();
+    c.push(F.pushSpeed, F.pushThroughMs, F.pushNoGlideMs);
+    this.falling.gust(c.x, c.feetY);
+    if (!fallTuning.topEdgeCostsLife || this.invulnerableMs > 0) return false;
+    this.hurt();
+    return true;
   }
 
   private handleFlag(): void {
@@ -450,9 +503,15 @@ export class LevelScene extends Phaser.Scene {
     this.sampleMs = 0;
     const x = c.x;
     const y = c.feetY;
+    if (this.cubes.holds(x, y)) {
+      // In a turning room only its own cubes count, and a saved game never starts inside one.
+      this.safe = this.cubes.safeSpot(x, y) ?? this.safe;
+      return;
+    }
     if (!isSafeSpot(this.level, x, y) || (x === this.safe.x && y === this.safe.y)) return;
     this.safe = { x, y };
-    if (this.level.kind === 'world') session.setSafeGround({ x, y });
+    // A spot inside a drop is good for a lost life, but not for a saved game.
+    if (this.level.kind === 'world' && !this.falling.holds(x, y)) session.setSafeGround({ x, y });
   }
 
   private touchingDanger(): boolean {
@@ -460,7 +519,7 @@ export class LevelScene extends Phaser.Scene {
     const me = this.playerRect;
     const hit = (r: Rect): boolean =>
       overlaps(me, { x: r.x + inset, y: r.y + inset, w: r.w - inset * 2, h: r.h - inset });
-    return this.level.hazards.some(hit) || this.helpers.dangers().some(hit) || this.traps.dangers().some(hit);
+    return this.level.hazards.some(hit) || this.helpers.dangers().some(hit) || this.traps.dangers().some(hit) || this.cubes.touching(me);
   }
 
   hurt(): void {
@@ -516,20 +575,32 @@ export class LevelScene extends Phaser.Scene {
     this.hero.setTint(null);
     this.playerBody.moves = true;
     this.movers.release();
+    const spot = this.falling.respawnAt(this.safe);
+    this.safe = { x: spot.x, y: spot.y };
     this.controller.place(this.safe.x, this.safe.y);
     this.quicksand.reset();
     this.invulnerableMs = CONFIG.lives.respawnProtectionMs;
     input.clearEdges();
+    if (spot.restarted) this.crumbling.reset(spot.restarted);
+    // In a tall level the view jumps straight there, so nobody comes back above it.
+    if (this.level.drops && !this.falling.drop) this.snapCamera();
+  }
+
+  private snapCamera(): void {
+    this.cameras.main.scrollX = this.cameraTarget();
+    this.cameras.main.scrollY = this.cameraTargetY();
   }
 
   /** Used by the development test hooks. */
   teleport(x: number, feetY: number): void {
+    this.cubes.finish(this.player);
     this.playerBody.moves = true;
     this.hurtMs = 0;
     this.hero.setTint(null);
     this.movers.release();
     this.controller.place(x, feetY);
     this.quicksand.reset();
+    this.falling.cancel();
   }
 
   isBridgeOpen(id: string): boolean {
@@ -557,7 +628,15 @@ export class LevelScene extends Phaser.Scene {
 
   private updateCamera(dt: number): void {
     const cam = this.cameras.main;
+    if (this.cubes.holdCamera(cam, dt, this.controller.x, this.controller.feetY)) return; // a whole turning room
     const follow = 1 - Math.exp((-CONFIG.camera.followPerSecond * dt) / 1000);
+    const scrolled = this.falling.scrollY;
+    if (scrolled !== null) {
+      // In a drop: the shaft is framed, and the drop says how far down the view is.
+      cam.scrollX += (this.falling.cameraX(this.controller.x) - cam.scrollX) * follow;
+      cam.scrollY = scrolled;
+      return;
+    }
     cam.scrollX += (this.cameraTarget() - cam.scrollX) * follow;
     cam.scrollY += (this.cameraTargetY() - cam.scrollY) * follow;
   }

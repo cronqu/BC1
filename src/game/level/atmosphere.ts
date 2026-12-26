@@ -56,6 +56,21 @@ export class Atmosphere {
       this.addDrifters('bird-up', E.swallowCount, 30, 0, -24);
       this.addDrifters('butterfly', E.butterflyCount, -11, 0, -5.8);
     }
+    const T = CONFIG.themes;
+    if (theme === 'sky') {
+      this.addDrifters('wisp', T.skyWisps, 11, 0, -19.5);
+      this.addDrifters('petal', T.skyPetals, 20, 9, -8);
+      this.addDrifters('bird-up', T.skyBirds, 30, 0, -24);
+    }
+    if (theme === 'cube') {
+      this.addDrifters('felt-bit', T.cubeBits, 9, 4, -8);
+      this.addDrifters('bird-up', T.cubeBirds, 26, 0, -24);
+    }
+  }
+
+  /** In tall levels of the Falling world, drifting things slide up as the view goes down. */
+  private get falls(): boolean {
+    return this.level.theme === 'sky' && !this.level.race && this.level.height > CONFIG.view.height;
   }
 
   /** Plants and odds and ends behind the play layer, on solid ground only. */
@@ -103,7 +118,7 @@ export class Atmosphere {
     const { level } = this;
     const warm = STYLE.lamplight;
     // Lamps are pale by day, so the countryside needs only a hint of their light.
-    const k = level.theme === 'countryside' ? 0.42 : 1;
+    const k = level.theme === 'countryside' ? 0.42 : level.theme === 'cube' ? 0.5 : level.theme === 'sky' ? 0.62 : 1;
     for (const d of level.decor ?? []) {
       const s = d.scale ?? 1;
       if (d.kind === 'lampPost') {
@@ -230,12 +245,17 @@ export class Atmosphere {
       d.x += d.vx * dt;
       d.y += d.vy * dt + Math.sin(this.clock * 1.7 + d.phase) * 8 * dt;
       const key = d.image.texture.key;
-      const margin = key === 'cloud-shadow' ? 300 : 30;
+      const margin = key === 'cloud-shadow' || key === 'wisp' ? 300 : 30;
       const span = cam.width + margin * 2;
       const screenX = ((((d.x - cam.scrollX * 0.3) % span) + span) % span) - margin;
       if (d.y > 440) d.y = 100;
       if (d.y < 60) d.y = 420;
       d.image.setPosition(screenX, d.y);
+      if (this.falls) {
+        const tall = cam.height + 120;
+        const y = d.y - cam.scrollY * CONFIG.themes.skyWispDrift;
+        d.image.y = (((y % tall) + tall) % tall) - 60;
+      }
       if (d.image.texture.key.startsWith('bird')) {
         d.image.setTexture(Math.sin(this.clock * 7 + d.phase) > 0 ? 'bird-up' : 'bird-down');
       } else if (key === 'cloud-shadow' || key === 'seed') {
@@ -243,6 +263,10 @@ export class Atmosphere {
       } else if (key === 'butterfly') {
         d.image.scaleX = 0.25 + Math.abs(Math.sin(this.clock * 9 + d.phase)) * 0.75;
         d.y += Math.cos(this.clock * 1.3 + d.phase) * 14 * dt;
+      } else if (key === 'wisp') {
+        d.image.setAlpha(0.62);
+      } else if (key === 'petal' || key === 'felt-bit') {
+        d.image.setAngle(Math.sin(this.clock * 1.4 + d.phase) * 60);
       } else if (key === 'leaf') {
         d.image.setAngle(Math.sin(this.clock * 2 + d.phase) * 45);
       } else {

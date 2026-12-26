@@ -6,8 +6,10 @@ import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import type { LevelData } from '../../levels/types';
 import { canvasTexture, circle, css, ellipse, foliage, glow, gradient, grain, random, rock, softly, strand } from '../art/canvas';
+import { DIM, heap, TOY, toyBlock } from '../art/cubeScenery';
 import { palm } from '../art/desertScenery';
 import { FLOATING, landmarkTexture, millSails, STANDING } from '../art/landmarks';
+import { BLOSSOM, cloudHeap, TURF } from '../art/skyScenery';
 import { mix, PALETTES, type ThemeId } from '../art/style';
 
 const HORIZON = 420;
@@ -23,7 +25,12 @@ interface Slider {
   factor: number;
   /** Turns slowly on the spot, in radians a second. */
   spin?: number;
+  /** Set for pieces that also slide up as the view goes down: the foot on screen at scroll 0. */
+  y?: number;
 }
+
+/** What drifts by at every height in the tall levels of the Falling world. All of it floats. */
+const ADRIFT = ['fallsIsle', 'roseBalloon', 'skyIslet', 'isleVillage', 'violetBalloon', 'skyIslet'] as const;
 
 export class SetPieces {
   private sliders: Slider[] = [];
@@ -32,10 +39,35 @@ export class SetPieces {
     private scene: Phaser.Scene,
     private level: LevelData,
   ) {
-    this.placeLandmarks();
+    if (this.falls()) this.placeIslands();
+    else this.placeLandmarks();
     this.fillGaps();
     // Tall levels would have the frame pass over their ledges.
     if (level.height <= CONFIG.view.height) this.frame();
+  }
+
+  private falls(): boolean {
+    const { theme, race, height } = this.level;
+    return theme === 'sky' && !race && height > CONFIG.view.height;
+  }
+
+  /** Islands and balloons at every height, deeper in colour the lower they are. */
+  private placeIslands(): void {
+    const { scene, level } = this;
+    const near = CONFIG.camera.landmarkParallax;
+    const { skyIsleGap: gap, skyPieceDrift: drift, skyDeepPiece } = CONFIG.themes;
+    const rand = random(level.width + level.height);
+    const reach = level.width * near + CONFIG.view.maxWidth * (1 - near);
+    const depth = (level.height - CONFIG.view.height) * drift + CONFIG.view.height;
+    for (let y = 330, row = 0; y < depth + 200; y += gap, row++) {
+      for (let x = (row % 2) * -260 + 20 + rand() * 120, i = row * 2; x < reach; x += 420 + rand() * 220, i++) {
+        const key = landmarkTexture(scene, level.theme, ADRIFT[i % ADRIFT.length]);
+        this.slide(key, x, 0, near, -20, 0.58 + rand() * 0.24, rand() > 0.5);
+        const piece = this.sliders[this.sliders.length - 1];
+        piece.y = y + rand() * 110;
+        piece.image.setTint(mix(0xffffff, skyDeepPiece, Math.min(1, piece.y / depth)));
+      }
+    }
   }
 
   private slide(key: string, x: number, y: number, factor: number, depth: number, scale = 1, flip = false): void {
@@ -79,6 +111,8 @@ export class SetPieces {
   /** Where no ground reaches the view, a world-fixed picture of the depths stands behind the gap. */
   private fillGaps(): void {
     const { level, scene } = this;
+    if (this.falls()) return;
+    if (level.drops) return; // ledges at many heights over open sky: there is no one street with gaps in it
     const step = 5;
     const street = level.spawn.y;
     const covered = (x: number): boolean =>
@@ -103,6 +137,7 @@ export class SetPieces {
     const rand = random(level.width * 3 + 1);
     const reach = level.width * factor;
     for (let x = -120, i = 0; x < reach; x += 560 + rand() * 240, i++) this.slide(frameTexture(scene, level.theme, 'low', i % 2), x, CONFIG.view.height + 2, factor, 22);
+    if (level.cubeRooms?.length) return; // a turning room reaches the top of the view, and nothing may hang in front of it
     for (let x = -170, i = 0; x < reach; x += 860 + rand() * 260, i++) {
       this.slide(frameTexture(scene, level.theme, 'high', i % 2), x, FRAME.high.h - 6, factor, 22);
     }
@@ -114,7 +149,12 @@ export class SetPieces {
     for (const s of this.sliders) {
       const x = s.x - cam.scrollX * s.factor;
       if (s.spin) s.image.rotation += (s.spin * deltaMs) / 1000;
-      const seen = x - (s.spin ? s.w : 0) < cam.width && x + s.w > 0 && !(covered && s.factor < 1);
+      let seen = x - (s.spin ? s.w : 0) < cam.width && x + s.w > 0 && !(covered && s.factor < 1);
+      if (s.y !== undefined) {
+        const y = s.y - cam.scrollY * CONFIG.themes.skyPieceDrift;
+        seen &&= y > 0 && y - s.image.displayHeight < cam.height;
+        if (seen) s.image.y = y;
+      }
       if (s.image.visible !== seen) s.image.setVisible(seen);
       if (seen) s.image.x = x;
     }
@@ -149,6 +189,19 @@ function frameTexture(scene: Phaser.Scene, theme: ThemeId, where: 'low' | 'high'
             ellipse(s, cx + dx + 2, y - 3, rx * 0.66, ry * 0.68, css(mix(tone, 0x7ab88a, 0.3)));
           }
           for (const [dx, y] of [[8, 9], [-20, 23], [22, 27]] as const) circle(s, cx + dx, y, 4, css(0xc85a80));
+          return;
+        }
+        if (theme === 'cube') {
+          // A low heap of felt blocks in the shade.
+          heap(s, w * (variant ? 0.62 : 0.36), h + 8, 27, [7, 4, 1], (col, row) => [0x235a6c, 0x2a6a70, 0x2c5480, 0x30706c][(col * 3 + row * 2 + variant) % 4], { felt: true, bevel: 0.8 });
+          toyBlock(s, w * (variant ? 0.12 : 0.8), h - 27, 32, 32, variant ? 0x7a5484 : 0x4a6aa0, { mark: variant ? 'star' : 'moon', bevel: 0.8 });
+          return;
+        }
+        if (theme === 'sky') {
+          // Cloud in violet shade, with blossom growing out of it.
+          foliage(s, [[w * 0.3, h - 16, 17], [w * 0.4, h - 24, 18], [w * 0.52, h - 16, 16]], variant ? [0x1c3a54, 0x235a60, 0x347a5c, 0x7ab868] : [0x3a2560, 0x6a3c80, 0x9c5490, 0xd488ac], 7 + variant, 5);
+          cloudHeap(s, w * 0.3, h + 10, 190, 40, 0x3f3474, 0x7c64a8, 3 + variant, true);
+          cloudHeap(s, w * 0.7, h + 10, 210, 46, 0x3f3474, 0x8468ac, 8 + variant, true);
           return;
         }
         const tones = theme === 'countryside' ? [0x0f4038, 0x155a3e, 0x23783e, 0x5aa83e] : theme === 'meadow' ? [dark, 0x0a3336, 0x0f4a3c, 0x1f6a3c] : [dark, 0x1a2c50, 0x1f4660, 0x5a4a78];
@@ -222,6 +275,31 @@ function frameTexture(scene: Phaser.Scene, theme: ThemeId, where: 'low' | 'high'
         s.restore();
         return;
       }
+      if (theme === 'cube') {
+        // Felt squares on a cord, or blocks hanging from strings like a mobile.
+        const at = (t: number): [number, number] => [w * (0.02 + t * 0.96), 2 + Math.sin(t * Math.PI) * 30];
+        s.strokeStyle = css(mix(TOY.cream, DIM, 0.3));
+        s.lineWidth = 3;
+        s.beginPath();
+        for (let i = 0; i <= 20; i++) s.lineTo(...at(i / 20));
+        s.stroke();
+        for (let i = 0; i < 9; i++) {
+          const [x, y] = at((i + 0.5) / 9);
+          const hang = variant ? 10 + ((i * 7) % 4) * 6 : 0;
+          s.fillStyle = css(mix(TOY.cream, DIM, 0.3));
+          s.fillRect(x - 1, y, 2, hang);
+          if (y + hang + 28 < h) toyBlock(s, x - 13, y + hang, 26, 26, mix([TOY.rose, TOY.blue, TOY.sage, TOY.lilac][(i + variant) % 4], DIM, 0.36), { felt: !variant, back: variant ? 0.2 : 0, bevel: 0.8 });
+        }
+        return;
+      }
+      if (theme === 'sky') {
+        const leaves = variant ? BLOSSOM.map((tone) => mix(tone, 0x3a2560, 0.35)) : TURF.map((tone) => mix(tone, 0x1c3a54, 0.35));
+        const clumps: [number, number, number][] = [];
+        for (let i = 0; i < 11; i++) clumps.push([28 + i * 30, 2 + rand() * 5, 12 + Math.sin(((i + 0.6) / 11.2) * Math.PI) * 22]);
+        for (let i = 0; i < 12; i++) strand(s, 24 + i * 27, 16, 26 + rand() * 40, 0x2c4a60, i + variant * 20, mix(TURF[1], 0x1c3a54, 0.3));
+        foliage(s, clumps, leaves, 5 + variant, 5.6);
+        return;
+      }
       const tones = theme === 'countryside' ? [0x0f4038, 0x155a3e, 0x23783e, 0x62b03e] : theme === 'meadow' ? [dark, 0x08302f, 0x0f4a36, 0x2a7a34] : [dark, 0x221f52, 0x1f4660, 0x7a4a78];
       const clumps: [number, number, number][] = [];
       if (theme === 'countryside') for (let i = 0; i < 11; i++) clumps.push([30 + i * 30, 2 + rand() * 5, 12 + Math.sin(((i + 0.6) / 11.2) * Math.PI) * 24]);
@@ -243,11 +321,34 @@ function depthsTexture(scene: Phaser.Scene, theme: ThemeId, w: number): string {
   const p = PALETTES[theme];
   const h = CONFIG.view.height - HORIZON + 26;
   return canvasTexture(scene, `depths-${theme}-${w}`, w, h, (c) => {
-    const back = mix(p.close, DEEP, 0.3);
-    const air = theme === 'ice' ? 0x3f9fc0 : theme === 'town' ? 0xc0508a : theme === 'desert' ? 0xd0687a : theme === 'countryside' ? 0x5ab4b0 : 0x4fb088;
+    const back = theme === 'sky' ? 0x6a56a0 : theme === 'cube' ? 0x4a5c94 : mix(p.close, DEEP, 0.3);
+    const air = theme === 'ice' ? 0x3f9fc0 : theme === 'town' ? 0xc0508a : theme === 'desert' ? 0xd0687a : theme === 'countryside' ? 0x5ab4b0 : theme === 'sky' ? 0xc48cc4 : theme === 'cube' ? 0x7aa8c8 : 0x4fb088;
     c.fillStyle = gradient(c, 0, 0, 0, h, [[0, back, 0], [0.14, back, 0.75], [0.24, back], [0.62, mix(back, air, 0.34)], [1, mix(back, air, 0.6)]]);
     c.fillRect(0, 0, w, h);
     const rand = random(w + 3);
+    if (theme === 'sky') {
+      // Nothing down there but cloud, soft and deep.
+      for (let row = 0; row < 3; row++) {
+        for (let x = (row % 2) * 60 - 20, i = 0; x < w + 60; x += 92, i++) {
+          cloudHeap(c, x, 88 + row * 34, 150 + rand() * 50, 38 + rand() * 18, mix(0x7a62b0, 0x4c3f88, row / 2), mix(0xe0a8cc, 0x9a7cbc, row / 2), i + row * 9 + 1, true);
+        }
+        c.fillStyle = css(mix(0x7a62b0, 0x4c3f88, row / 2));
+        c.fillRect(0, 87 + row * 34, w, h);
+      }
+      return grain(c, w, h, 0.08);
+    }
+    if (theme === 'cube') {
+      // Stacks of blocks going down into a blue shade.
+      for (const [row, s, tone] of [[0, 34, 0.42], [1, 44, 0.12]] as const) {
+        for (let col = Math.ceil(w / s); col >= -1; col--) {
+          const tall = 1 + ((col * 7 + row * 3 + 11) % 3);
+          for (let k = 0; k < tall; k++) toyBlock(c, col * s - 6, h - (k + 1) * s + (row ? 26 : 6), s, s, mix(mix([0x6a6cb0, 0x4f86a4, 0x7a5f9c][(((col + k) % 3) + 3) % 3], back, 0.4), air, tone), { bevel: 0.6 });
+        }
+        c.fillStyle = gradient(c, 0, h * 0.35, 0, h, [[0, air, 0], [1, air, 0.4]]);
+        c.fillRect(0, 0, w, h);
+      }
+      return grain(c, w, h, 0.08);
+    }
     for (const [row, tone] of [[0, 0.5], [1, 0.22]] as const) {
       for (let x = -30; x < w + 30; x += 46 + rand() * 40) {
         const top = 34 + row * 22 + rand() * 26;

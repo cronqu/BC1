@@ -10,6 +10,10 @@ import { CLOTHS } from './countryScenery';
 import { pointed, pot, rug, RUGS } from './desertScenery';
 import { awning, bunting } from './landmarks';
 import type { G } from './paint';
+import {
+  feltGarland, paintBlockDressing, paintBlockRoof, paintBlockWall, paintBlockWindow, paintPorthole, paintRibbons, paintWindDressing, paintWindRoof,
+} from './raceSkyCube';
+import { SAILS } from './skyScenery';
 import { edge, lighten, mix, PALETTES, STYLE, type ThemeId } from './style';
 
 interface Look {
@@ -47,6 +51,16 @@ const LOOKS: Record<ThemeId, Look> = {
     wall: 0x6f9fa6, brick: 0x5f8f9c, trim: 0xb07a54, trimShade: 0x5a3a3c, frame: 0x4a3038, glass: 0x3f7fae,
     lit: 0xffcf88, roof: 0xb84a40, snow: false,
   },
+  // A wind tower where balloons tie up: violet stone with painted ribbons.
+  sky: {
+    wall: 0x75639c, brick: 0x655690, trim: 0xd0a4b4, trimShade: 0x54406e, frame: 0x3a2c5c, glass: 0x4a70ac,
+    lit: 0xffb878, roof: 0x4a7f9a, snow: false,
+  },
+  // A tower of big toy blocks.
+  cube: {
+    wall: 0x6a6c9c, brick: 0x5c6494, trim: 0xc8a094, trimShade: 0x5a4470, frame: 0x3c346c, glass: 0x5c94b4,
+    lit: 0xffbc80, roof: 0x5c84a8, snow: false,
+  },
 };
 
 const TILE = 128;
@@ -64,6 +78,12 @@ function wallTexture(scene: Phaser.Scene, theme: ThemeId): string {
   return canvasTexture(scene, `facade-${theme}`, size, size, (c) => {
     if (theme === 'desert') return paintSandstone(c, look, size);
     if (theme === 'countryside') return paintTimberWall(c, look, size);
+    if (theme === 'cube') return paintBlockWall(c, size);
+    if (theme === 'sky') {
+      const tones = [look.wall, look.wall, look.brick, mix(look.wall, 0x8a6a9c, 0.5), mix(look.wall, look.trim, 0.14), mix(look.brick, 0x4a5a94, 0.4)];
+      paintSandstone(c, look, size, tones, [0x33285e, 0xb088b8]);
+      return paintRibbons(c, size);
+    }
     const rand = random(theme.length * 13);
     c.fillStyle = css(mix(look.brick, DEEP, 0.28));
     c.fillRect(0, 0, size, size);
@@ -89,11 +109,14 @@ function wallTexture(scene: Phaser.Scene, theme: ThemeId): string {
 }
 
 /** Big sandstone blocks in uneven courses, with a band of glazed tiles. The picture repeats both ways. */
-function paintSandstone(c: C, look: Look, size: number): void {
+function paintSandstone(
+  c: C, look: Look, size: number,
+  tints = [look.wall, look.wall, look.brick, mix(look.wall, 0xc07060, 0.4), mix(look.wall, look.trim, 0.2), mix(look.brick, 0x5a3a7a, 0.35)],
+  stains: readonly [number, number] = [0x3a1c58, 0xe08a6a],
+): void {
   const rand = random(77);
   c.fillStyle = css(mix(look.brick, DEEP, 0.4));
   c.fillRect(0, 0, size, size);
-  const tints = [look.wall, look.wall, look.brick, mix(look.wall, 0xc07060, 0.4), mix(look.wall, look.trim, 0.2), mix(look.brick, 0x5a3a7a, 0.35)];
   const heights = [30, 22, 34, 26, 30, 24, 32, 28, 30]; // 256 in all, twice over
   let y = 0;
   for (let row = 0; row < heights.length * 2; row++) {
@@ -121,7 +144,7 @@ function paintSandstone(c: C, look: Look, size: number): void {
   }
   for (let i = 0; i < 16; i++) {
     const [x, gy, r] = [70 + rand() * (size - 140), 60 + rand() * (size - 120), 34 + rand() * 38];
-    glow(c, x, gy, r, i % 2 ? 0x3a1c58 : 0xe08a6a, i % 2 ? 0.3 : 0.14);
+    glow(c, x, gy, r, i % 2 ? stains[0] : stains[1], i % 2 ? 0.3 : 0.14);
   }
   grain(c, size, size, 0.12);
 }
@@ -168,10 +191,12 @@ function windowTexture(scene: Phaser.Scene, theme: ThemeId, lit: boolean): strin
   const w = WINDOW.w + 16 + WINDOW_GLOW * 2;
   const h = WINDOW.h + 20 + WINDOW_GLOW * 2;
   return canvasTexture(scene, `window-${theme}-${lit ? 'lit' : 'dark'}`, w, h, (c) => {
-    if (lit) glow(c, w / 2, h / 2, w / 2, STYLE.lamplight, theme === 'countryside' ? 0.3 : 0.62);
+    if (lit) glow(c, w / 2, h / 2, w / 2, STYLE.lamplight, theme === 'countryside' ? 0.3 : theme === 'sky' || theme === 'cube' ? 0.44 : 0.62);
     c.translate(WINDOW_GLOW, WINDOW_GLOW);
     if (theme === 'desert') return paintLatticeWindow(c, look, lit);
     if (theme === 'countryside') return paintShutterWindow(c, look, lit);
+    if (theme === 'sky') return paintPorthole(c, lit, warm);
+    if (theme === 'cube') return paintBlockWindow(c, lit, warm);
     const mid = WINDOW.w / 2 + 8;
     const arch = (x: number, y: number, aw: number, ah: number): void => {
       c.beginPath();
@@ -309,6 +334,7 @@ function paintShutterWindow(c: C, look: Look, lit: boolean): void {
 /** What dresses the wall between windows: awnings, ivy, lamps, flags and frost. */
 function paintDressing(c: C, theme: ThemeId, w: number, seed: number): void {
   const p = PALETTES[theme];
+  if (theme === 'cube') return paintBlockDressing(c, seed, p.warm);
   const rand = random(seed);
   // A lantern on a bracket, with its light on the brick.
   const lx = w * 0.72;
@@ -325,6 +351,7 @@ function paintDressing(c: C, theme: ThemeId, w: number, seed: number): void {
   c.fillStyle = css(DEEP);
   c.fillRect(lx - 7, 48, 14, 4);
   c.fillRect(lx - 7, 66, 14, 3);
+  if (theme === 'sky') return paintWindDressing(c, seed);
   if (theme === 'desert') {
     // Rugs hung out from a pole, and a band of glazed tiles above them.
     for (let i = 0; i < 8; i++) {
@@ -394,7 +421,7 @@ export function buildRaceScenery(scene: Phaser.Scene, level: LevelData): void {
   const floors = [...new Set(level.oneWay.map((p) => p.y))].filter((fy) => fy > y + 40).sort((a, b) => a - b);
   floors.push(level.spawn.y);
   const trim = shapes();
-  const lightsOn = theme === 'ice' ? 0.28 : theme === 'countryside' ? 0.3 : 0.38; // share of windows with a light on
+  const lightsOn = theme === 'ice' ? 0.28 : theme === 'countryside' || theme === 'sky' ? 0.3 : 0.38; // share of windows with a light on
   floors.forEach((floorY, row) => {
     const columns = Math.floor((w - 120) / WINDOW_SPACING) + 1;
     const first = x + (w - (columns - 1) * WINDOW_SPACING) / 2;
@@ -454,16 +481,25 @@ export function buildRaceScenery(scene: Phaser.Scene, level: LevelData): void {
     const key = canvasTexture(scene, `garland-${theme}-${w}`, w, 74, (c) => {
       for (let i = 0; i < 4; i++) {
         const [a, b] = [(w * i) / 4 + 6, (w * (i + 1)) / 4 - 6];
-        if (theme === 'ice' || i % 2) lampString(c, a, 8, b, 8, 26, PALETTES[theme].warm, look.frame, 30, 4);
-        else bunting(c, a, 8, b, 8, 24, theme === 'countryside' ? CLOTHS : [0x2fa39a, 0xd8557c, 0x8a5fc0, 0xe58a72], 13);
+        if (theme === 'cube' && i % 2 === 0) feltGarland(c, a, b, 8, 24);
+        else if (theme === 'ice' || i % 2) lampString(c, a, 8, b, 8, 26, PALETTES[theme].warm, look.frame, 30, 4);
+        else bunting(c, a, 8, b, 8, 24, theme === 'countryside' ? CLOTHS : theme === 'sky' ? SAILS : [0x2fa39a, 0xd8557c, 0x8a5fc0, 0xe58a72], 13);
       }
     });
     picture.drawFrame(key, undefined, MARGIN.side, floorY + 30 - top);
   });
 
-  const roof = shapes();
-  drawRoof(roof, level, look);
-  stamp(roof);
+  if (theme === 'sky' || theme === 'cube') {
+    const wide = w + 60;
+    const key = canvasTexture(scene, `race-roof-${theme}-${w}`, wide, MARGIN.top + 34, (c) =>
+      theme === 'sky' ? paintWindRoof(c, wide, MARGIN.top) : paintBlockRoof(c, wide, MARGIN.top),
+    );
+    picture.drawFrame(key, undefined, MARGIN.side - 30, 0);
+  } else {
+    const roof = shapes();
+    drawRoof(roof, level, look);
+    stamp(roof);
+  }
   const rails = shapes();
   drawRails(rails, level);
   stamp(rails);

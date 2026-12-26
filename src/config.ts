@@ -363,6 +363,24 @@ export const CONFIG = {
     sailSpin: 0.32, // windmill sails, radians per second
   },
 
+  // Scenery of the Falling (sky) and Cube worlds: moving pictures and how the light changes.
+  themes: {
+    skyBirds: 5,
+    skyWisps: 4, // thin clouds sliding past
+    skyPetals: 9,
+    skyDeepTop: 0xd88cc0, // in tall levels the view is tinted towards these on the way down
+    skyDeepFoot: 0xa878d0,
+    skyDeepPiece: 0xc49ad8, // the same for the islands behind the play layer
+    skyIsleGap: 330, // tall levels: about this far between two islands, going down
+    skyPieceDrift: 0.42, // tall levels: how much of the view's fall the islands behind show
+    skyWispDrift: 0.7,
+    balloonBobPx: 7,
+    kiteSwayDeg: 4,
+    waterPxPerSecond: 90,
+    cubeBits: 7, // felt fluff in the air
+    cubeBirds: 3,
+  },
+
   // World 3, the Normal world.
   normal: {
     hens: {
@@ -371,6 +389,47 @@ export const CONFIG = {
       calmPx: 260, // how far before they wander back
       scurryPx: 60,
     },
+  },
+
+  // World 4, the Falling world: gliding and scrolling drops. Speeds are pixels per second.
+  falling: {
+    glideSpeed: 110, // the fastest a gliding hero falls
+    scrollSpeed: 70, // how fast the view goes down a drop when the hero does not fall faster
+    reducedMotionSpeedFactor: 0.65, // of scrollSpeed, with reduced motion on
+    followFeetAt: 0.55, // in a drop, the view catches up once the feet are this far down it
+    bottomMargin: 80, // the feet never come closer than this to the bottom of the view
+    minDropHeight: 360,
+    enterPx: 8, // this far below the top of a drop, the scrolling starts
+    rearmPx: 150, // a jump on the landing ledge never starts it again (more than a jump's height)
+    topEdgePx: 30, // the top edge catches a head this close to the top of the view
+    topEdgeWarnPx: 120, // the warning starts this far below that
+    topEdgeCostsLife: false,
+    pushSpeed: 320, // the puff of wind
+    pushThroughMs: 200, // one-way platforms let the pushed hero through for this long
+    pushNoGlideMs: 450,
+    respawnHeadroomPx: 60, // "still in view": the head is this far below the top edge's reach
+    glideSoundMs: 500, // the opening sound plays no more often than this
+    warnSoundMs: 1600,
+    hintNearPx: 150, // the glide hint shows this close to the first drop
+    hintFallMs: 250, // or after falling this long in a level that allows gliding
+  },
+
+  // World 5, the Cube world: turning rooms. Times are milliseconds, sizes pixels.
+  cube: {
+    cell: 52, // one cube; a room 9 cubes across is 468 px, inside the 540 px view
+    minHeadroom: 6, // a cell is at least this much taller than the hero
+    turnMs: 700, // the spin
+    fadeMs: 360, // with reduced motion: half fading out, half fading in
+    cooldownMs: 500, // before a switch works again after a turn
+    switchReachX: 40, // hero's middle to the switch's middle
+    switchReachY: 60, // hero's feet to the bottom of the switch's cell
+    spinShrink: 0.28, // the room draws this much smaller half way round, so its corners stay in view
+    spinCrossFade: 0.6, // the part of the turn over which the light moves back to the top
+    cameraPerSecond: 6, // how quickly the view settles on a room
+    focusMargin: 6, // this far inside the walls counts as in the room (and this far out, as gone)
+    prickleReach: 2, // prickles touch from this far away
+    lidPx: 400, // nothing gets out through the top of a room
+    sillPx: 12, // thickness of the cover over a gap in a room's floor
   },
 
   // World 2, the Desert: quicksand and sandstorms. Speeds are pixels per second.

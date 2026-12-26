@@ -305,13 +305,35 @@ async function winRace(t, page) {
   return { won, before: before.score, score };
 }
 
+/** Where the Ice race must be played for an unbuilt world to follow it, and what to expect there. */
+async function beforeUnbuilt(browser) {
+  const { context, page } = await open(browser, 'flow', DESKTOP, '?level=race:ice');
+  const plan = await page.evaluate(async () => {
+    const { CONFIG } = await import('/src/config.ts');
+    const { getLevel } = await import('/src/levels/index.ts');
+    const { NAMES } = await import('/src/names.ts');
+    const order = CONFIG.worlds.defaultOrder;
+    const unbuilt = order.findIndex((w) => !getLevel(`world:${w}`));
+    // Ice moves down from the front of the order to just ahead of that world.
+    const position = unbuilt - 1;
+    return { position, id: order[unbuilt], name: NAMES.worlds[order[unbuilt]], speed: 1 + CONFIG.race.thiefStepPerPosition * position };
+  });
+  await context.close();
+  return plan;
+}
+
 async function flow(browser) {
-  // The next world is not built yet. Played third, the Ice race is followed by an unbuilt world.
-  let { context, page } = await open(browser, 'flow', DESKTOP, '?level=race:ice&score=150&position=2');
+  // The next world is not built yet.
+  const plan = await beforeUnbuilt(browser);
+  let { context, page } = await open(browser, 'flow', DESKTOP, `?level=race:ice&score=150&position=${plan.position}`);
   let t = helpers(page);
   await t.hook(() => window.__coinChase.useSlot(2));
   const first = await t.world();
-  check('the shortcut starts on the third world', first.worldIndex === 2 && Math.abs(first.thiefSpeedMultiplier - 1.06) < 0.001, `index ${first.worldIndex}, thief x${first.thiefSpeedMultiplier}`);
+  check(
+    'the shortcut starts on the world just ahead of an unbuilt one',
+    first.worldIndex === plan.position && first.worldOrder[plan.position] === 'ice' && first.worldOrder[plan.position + 1] === plan.id && Math.abs(first.thiefSpeedMultiplier - plan.speed) < 0.001,
+    `index ${first.worldIndex}, next ${first.worldOrder[plan.position + 1]}, thief x${first.thiefSpeedMultiplier}, expected x${plan.speed.toFixed(2)}`,
+  );
   let result = await winRace(t, page);
   const soon = await t.until(async () => (await t.menu())?.scene === 'ComingSoon', 5000);
   await t.wait(500);
@@ -320,15 +342,15 @@ async function flow(browser) {
   const words = (screen?.words ?? []).join(' | ');
   const s = await t.session();
   check('winning leads to Coming Soon', result.won && soon);
-  check('it names the next world and says it is not built yet', /Next is Tumblesky Cliffs\. It is not built yet/.test(words), words.slice(0, 140));
+  check('it names the next world and says it is not built yet', words.includes(`Next is ${plan.name}. It is not built yet`), words.slice(0, 140));
   check('the game is saved and the screen says so', /Your game is saved/.test(words) && (await page.evaluate(() => !!localStorage.getItem('coin-chase-slot-2'))));
-  check('100 points come off and the world index moves to 3', result.score === result.before - 100 && s.score === result.score && s.worldIndex === 3, `${result.before} to ${s.score}, index ${s.worldIndex}`);
+  check('100 points come off and the world index moves on by one', result.score === result.before - 100 && s.score === result.score && s.worldIndex === plan.position + 1, `${result.before} to ${s.score}, index ${s.worldIndex}`);
   check('the next world is not marked as entered early', !s.progress.entered && !s.progress.raceActive);
   await page.keyboard.press('Enter');
   check('there is a way back to the title', await t.until(async () => (await t.menu())?.scene === 'Title', 4000));
   await context.close();
 
-  // The next world exists. Only Ice is built, so it stands in as the second world too.
+  // The next world exists. Ice stands in as the second world, so the same level follows itself.
   ({ context, page } = await open(browser, 'flow', DESKTOP, '?level=race:ice&score=150'));
   t = helpers(page);
   await t.hook(() => window.__coinChase.setWorldOrder(['ice', 'ice', 'normal', 'falling', 'cube', 'ladder', 'scary', 'mansion']));

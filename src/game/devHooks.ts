@@ -5,6 +5,7 @@ import { getLevel } from '../levels';
 import type { WorldId } from '../rules';
 import { audio } from './audio';
 import { nextStop } from './flow';
+import { fallTuning } from './level/falling';
 import { raceTuning } from './level/race/RaceController';
 import type { HudScene } from './scenes/HudScene';
 import type { LevelScene } from './scenes/LevelScene';
@@ -65,8 +66,22 @@ export function installDevHooks(game: Phaser.Game): void {
         peeking: l.peek !== null,
         raceActive: session.state.progress.raceActive,
         safe: { ...l.safe },
+        gliding: c.gliding,
       };
     },
+    /** The Falling world: the drop being scrolled, the view and its top edge. */
+    falling() {
+      const l = level();
+      return { ...l.falling.state, camera: { x: l.cameras.main.scrollX, y: l.cameras.main.scrollY } };
+    },
+    setTopEdgeCostsLife: (on: boolean) => {
+      fallTuning.topEdgeCostsLife = on;
+    },
+    forceReducedMotion: (on: boolean) => {
+      fallTuning.forceReducedMotion = on;
+    },
+    /** The Cube world's turning rooms: orientation, cells as they stand, switches and coins left. */
+    cube: () => level().cubes.states,
     startLevel,
     /** Music and sound state, read only. */
     audio: { state: () => audio.state() },

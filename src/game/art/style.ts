@@ -4,11 +4,14 @@
  *     into a cool shade underneath. Lamps, windows, doors and treasure stand in warm pools of
  *     light, all baked into small pictures. Dark areas stay cosy, never frightening.
  *  2. Landmarks. Every stretch has a large set piece behind the play layer (see landmarks.ts):
- *     cabin rocks and crystals, a clock tower and domes, tree-houses and waterfalls.
+ *     cabin rocks and crystals, a clock tower and domes, tree-houses and waterfalls,
+ *     floating islands and rock spires, castles and trains of toy blocks.
  *  3. Colour. Ice is indigo and teal with amber lamps and an aurora; town is a coral, magenta
  *     and teal dusk; meadow is deep teal-green shade against golden sun; desert is glowing sand
  *     against plum and teal under a low sun; countryside is a clear blue midday over green fields
- *     and red roofs. No milky pastels and no pure black.
+ *     and red roofs; sky (the Falling world) is late gold high up that turns to rose and violet
+ *     on the way down; cube is felt and painted wood in sage, coral and lilac under a clear top
+ *     light. No milky pastels and no pure black.
  *  4. Surface. Terrain reads as material: a lit top that overhangs the body (grass, snow,
  *     moss), a textured body (strata, stones, facets, planks, bricks) and a dark underside.
  *     The walkable top edge stays exactly on the collision top.
@@ -67,7 +70,7 @@ export interface Palette {
   warm: number; // lantern and window light
 }
 
-export type ThemeId = 'meadow' | 'town' | 'ice' | 'desert' | 'countryside';
+export type ThemeId = 'meadow' | 'town' | 'ice' | 'desert' | 'countryside' | 'sky' | 'cube';
 
 export const PALETTES: Record<ThemeId, Palette> = {
   // Practice yard, title and, later, the Normal world: deep teal shade against golden sunlight.
@@ -119,6 +122,26 @@ export const PALETTES: Record<ThemeId, Palette> = {
     block: 0xc8a888, stone: 0x8fa0b4, wood: 0xb0703f,
     foliage: 0x2c8a3e, trunk: 0x74503c, warm: 0xffb45c,
     hazard: 0xeef3fa, hazardLight: 0xff6b6b, accent: 0xc04e3e,
+  },
+  // World 4, the Falling world: islands over a sea of cloud, late gold light turning to rose and violet.
+  sky: {
+    skyTop: 0x2f66b4, skyMid: 0x7f9fdc, skyBottom: 0xe8aec6, skyHorizon: 0xffcfa8,
+    sun: 0xfff2d4, sunGlow: 0xffc690, cloud: 0xffeee2, cloudShade: 0xa98ac8, haze: 0xc890c4,
+    hillFar: 0xa394cc, ridge: 0x8474b8, hillNear: 0x6a5ca4, close: 0x574a94,
+    groundTop: 0x9fdc58, groundFill: 0x94709a, groundSpot: 0x4c3a74,
+    block: 0xe4cbe6, stone: 0x8f80b4, wood: 0xa8704e,
+    foliage: 0x33906a, trunk: 0x69485a, warm: 0xffac58,
+    hazard: 0xeef3fa, hazardLight: 0xff6b6b, accent: 0x2f8fb4,
+  },
+  // World 5, the Cube world: a play mat with felt and painted wooden blocks, lit clearly from above.
+  cube: {
+    skyTop: 0x4f8fc0, skyMid: 0x8fc4d4, skyBottom: 0xdcdcd0, skyHorizon: 0xf8dcc8,
+    sun: 0xffe6d8, sunGlow: 0xffdcc0, cloud: 0xfdf4ea, cloudShade: 0x9db4d0, haze: 0xb4cfc4,
+    hillFar: 0x8fa8cc, ridge: 0x74ae98, hillNear: 0x428c84, close: 0x2f6678,
+    groundTop: 0xb4a8e8, groundFill: 0xc08a68, groundSpot: 0x6e4660,
+    block: 0xe08c84, stone: 0x8f98cc, wood: 0xc4875a,
+    foliage: 0x46a07a, trunk: 0x96644c, warm: 0xffb462,
+    hazard: 0xeef3fa, hazardLight: 0xff6b6b, accent: 0x5468c0,
   },
 };
 

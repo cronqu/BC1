@@ -5,6 +5,7 @@
  */
 import type { PlatformStyle, SurfaceKind } from '../../levels/types';
 import { circle, css, ellipse, gradient, grain, path, random, roundRect, type C } from './canvas';
+import { DIM, TOY, toyBlock, type Mark } from './cubeScenery';
 import { edge, mix, PALETTES, type ThemeId } from './style';
 
 export const PAD = { top: 8, bottom: 24 } as const;
@@ -54,6 +55,8 @@ function stone(c: C, x: number, y: number, rx: number, ry: number, colour: numbe
 export function paintTerrain(
   c: C, theme: ThemeId, look: PlatformLook, w: number, h: number, first: boolean, last: boolean,
 ): void {
+  if (theme === 'cube') return paintToyTerrain(c, look, w, h, first, last);
+  if (theme === 'sky' && look.style === 'block' && look.surface !== 'ice') return paintCloudShelf(c, w, h, first, last);
   const p = PALETTES[theme];
   const top = PAD.top;
   const x = first ? 1 : -24;
@@ -75,10 +78,12 @@ export function paintTerrain(
     if (theme === 'ice') paintIceBank(c, w, h, last);
     else if (theme === 'desert') paintSandBank(c, w, h, last);
     else if (theme === 'town') paintBrick(c, fill, w, h);
+    else if (theme === 'sky') paintIsle(c, w, h, last);
     else paintEarth(c, fill, w, h, last);
   } else if (look.style === 'slab') paintPlanks(c, fill, w, h);
   else if (look.style === 'stone' && theme === 'countryside') paintCobbles(c, fill, w, h);
   else if (look.style === 'stone' && theme === 'desert') paintCarving(c, fill, w, h);
+  else if (look.style === 'stone' && theme === 'sky') paintIsle(c, w, h, last);
   else paintBlocks(c, fill, w, h, theme === 'ice', look.style === 'block');
   // The darker underside.
   c.fillStyle = gradient(c, 0, top + h * 0.55, 0, top + h, [[0, DEEP, 0], [1, DEEP, ground ? 0.35 : 0.42]]);
@@ -196,6 +201,293 @@ function paintSandBank(c: C, w: number, h: number, last: boolean): void {
     c.bezierCurveTo(px + 9 * (b - 0.5) * 2, top + 14 + len * 0.35, px - 9 * (b - 0.5) * 2, top + 14 + len * 0.6, px + (d - 0.5) * 16, top + 14 + len);
     c.stroke();
   });
+}
+
+/** The rock of a floating island: violet and rose layers all the way down, with mossy ledges on tall cliffs. */
+function paintIsle(c: C, w: number, h: number, last: boolean): void {
+  const top = PAD.top;
+  const wave = (px: number, i: number): number => {
+    const t = (px / PERIOD) * Math.PI * 2;
+    return Math.sin(t * 3 + i * 1.7) * 3.4 + Math.sin(t * 8 + i * 2.3) * 1.8;
+  };
+  c.fillStyle = gradient(c, 0, top, 0, top + Math.min(h, 420), [[0, 0xa67ca0], [0.35, 0x7e6298], [1, 0x5a4884]]);
+  c.fillRect(-24, top, w + 48, h);
+  const layers = [0xc48ca4, 0x86689c, 0xb07ea6, 0x6f5894, 0x9a74a2, 0x7a5e98, 0xbb88a2, 0x64508c];
+  for (let i = 0, y = top + 8; y < top + h + 8; i++) {
+    const thick = 10 + ((i * 7) % 5) * 3;
+    c.beginPath();
+    for (let px = -24; px <= w + 24; px += 8) c.lineTo(px, y + wave(px, i));
+    for (let px = w + 24; px >= -24; px -= 8) c.lineTo(px, y + thick + wave(px, i + 1));
+    c.closePath();
+    c.fillStyle = css(layers[(i * 3) % layers.length], Math.max(0.24, 0.6 - i * 0.03));
+    c.fill();
+    for (const [dy, colour, alpha, wide] of [[0, 0xffd0c0, Math.max(0.16, 0.42 - i * 0.03), 1.4], [2, DEEP, 0.2, 2.2]] as const) {
+      c.strokeStyle = css(colour, alpha);
+      c.lineWidth = wide;
+      c.beginPath();
+      for (let px = -24; px <= w + 24; px += 8) c.lineTo(px, y + dy + wave(px, i));
+      c.stroke();
+    }
+    y += thick;
+  }
+  if (h < 34) return;
+  // Blocky faces, stones and pale crystals set in the layers, spread over the whole height.
+  const spread = Math.max(40, h - 40);
+  const many = (each: number): number => Math.min(150, Math.round((each * spread) / 100));
+  along(w, many(9), 51, 60, false, (px, a, b, d) => {
+    const y = top + 20 + a * spread;
+    const s = 14 + b * 22;
+    path(c, [[px - s, y], [px - s * 0.4, y - s * 0.6], [px + s * 0.8, y - s * 0.4], [px + s, y + s * 0.3], [px + s * 0.2, y + s * 0.7], [px - s * 0.7, y + s * 0.5]]);
+    c.fillStyle = css(d > 0.5 ? 0xf0b8b8 : DEEP, 0.13);
+    c.fill();
+  });
+  along(w, many(10), 43, 24, last, (px, a, b, d, i) => stone(c, px, top + 32 + a * spread, 6 + b * 11, 4 + b * 6, i % 3 ? 0x8a74a8 : 0xb48aa0, d * 6));
+  along(w, many(3), 88, 14, last, (px, a, b) => {
+    // Pale lumps of crystal, dull enough to stay part of the wall.
+    const y = top + 44 + a * spread;
+    for (const [dx, dy, r] of [[-6, 2, 4], [0, -1, 5.5], [6, 2, 3.6]] as const) {
+      ellipse(c, px + dx, y + dy, r + 1, r * 1.2 + 1, css(0x4c3a74, 0.5));
+      ellipse(c, px + dx, y + dy, r, r * 1.2, css(b > 0.5 ? 0x9c88cc : 0xb88ab4, 0.75));
+      ellipse(c, px + dx + r * 0.3, y + dy - r * 0.4, r * 0.36, r * 0.5, css(0xe4d4f4, 0.5));
+    }
+  });
+  along(w, 10, 57, 24, last, (px, a, b, d) => {
+    const len = 20 + a * Math.min(60, h * 0.4);
+    c.strokeStyle = css(mix(0x8a5a68, DEEP, d * 0.3), 0.85);
+    c.lineWidth = 2.4;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(px, top + 10);
+    c.bezierCurveTo(px + 9 * (b - 0.5) * 2, top + 12 + len * 0.35, px - 9 * (b - 0.5) * 2, top + 12 + len * 0.6, px + (d - 0.5) * 16, top + 12 + len);
+    c.stroke();
+  });
+  // Dull patches of moss, far apart, so a tall cliff is never one plain wall. Ragged, so none looks like a step.
+  if (h < 200) return;
+  along(w, Math.min(40, Math.round(h / 45)), 97, 40, last, (px, a, b, d) => {
+    const y = top + 100 + a * (h - 150);
+    for (let i = 0; i < 13; i++) {
+      const turn = i * 2.4 + d * 6;
+      const far = Math.sqrt(i / 13) * (12 + b * 12);
+      const [mx, my] = [px + Math.cos(turn) * far, y + Math.sin(turn) * far * 0.8];
+      ellipse(c, mx, my, 6.5 - (i % 3), 5 - (i % 3), css([0x2f5a68, 0x3a6c6c, 0x4a7f6c][i % 3], 0.8));
+    }
+    for (const dx of [-7, 2, 9]) {
+      c.strokeStyle = css(0x2f5a68, 0.8);
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.moveTo(px + dx, y + 6);
+      c.quadraticCurveTo(px + dx + 4, y + 18, px + dx - 1, y + 22 + b * 16);
+      c.stroke();
+    }
+  });
+}
+
+/** Island grass: deep blades with leafy strands hanging well over the rock. */
+function isleTurf(c: C, w: number, x: number, right: number, last: boolean): void {
+  const top = PAD.top;
+  along(w, 13, 61, 10, last, (px, a, b) => {
+    if (px < 8) return;
+    const len = 18 + a * 30;
+    c.strokeStyle = css(0x24606a, 0.95);
+    c.lineWidth = 1.8;
+    c.beginPath();
+    c.moveTo(px, top + 12);
+    c.quadraticCurveTo(px + (b - 0.5) * 14, top + 12 + len * 0.5, px + (b - 0.5) * 5, top + 12 + len);
+    c.stroke();
+    for (let y = 6; y < len; y += 5) ellipse(c, px + (y % 10 < 5 ? 3 : -3) + (b - 0.5) * 7, top + 12 + y, 3.4, 2.1, css(b > 0.5 ? 0x48a868 : 0x35906a));
+  });
+  turf(c, 'sky', w, x, right, last);
+}
+
+/** A thin, bright mat of grass on a shelf of rock. */
+function shelfTurf(c: C, w: number, h: number, x: number, right: number, last: boolean): void {
+  const top = PAD.top;
+  const deep = Math.min(9, h * 0.42);
+  c.fillStyle = gradient(c, 0, top, 0, top + deep, [[0, 0xb8e85a], [0.5, 0x62b848], [1, 0x2c7a50]]);
+  c.fillRect(x, top, right - x, deep * 0.7);
+  for (const [seed, colour, len, wide] of [[5, 0x2c7a50, 1.35, 3], [7, 0x4fa848, 1, 2.8], [11, 0x92d44c, 0.62, 2.4]] as const) {
+    c.fillStyle = css(colour);
+    c.beginPath();
+    along(w, 120, seed, 7, last, (px, a, _b, d) => {
+      const l = deep * len * (0.6 + a * 0.7);
+      c.moveTo(px - wide, top + deep * 0.3);
+      c.quadraticCurveTo(px, top + deep * 0.3 + l * 0.6, px + (d - 0.5) * 6, top + deep * 0.3 + l);
+      c.quadraticCurveTo(px + wide, top + deep * 0.3 + l * 0.5, px + wide, top + deep * 0.3);
+    });
+    c.fill();
+  }
+  c.fillStyle = css(0xe4f88a);
+  c.fillRect(x, top, right - x, 2.4);
+  along(w, 7, 19, 4, last, (px, a, b) => {
+    circle(c, px, top + 4 + a * 3, 2.3, css(b > 0.5 ? 0xfff2f4 : 0xf09cc4));
+    circle(c, px, top + 4 + a * 3, 0.9, css(0x9a5088));
+  });
+}
+
+/** A shelf of firm cloud: a flat, bright top to land on, and soft bulges with a violet edge below. */
+function paintCloudShelf(c: C, w: number, h: number, first: boolean, last: boolean): void {
+  const top = PAD.top;
+  const [x0, x1] = [first ? 1 : -30, last ? w - 1 : w + 30];
+  const foot = top + h;
+  const puffs: [number, number, number][] = [];
+  along(w, 30, 71, 22, false, (px, a, b) => {
+    const r = 8 + b * 6;
+    const at = Math.max(first ? r + 1 : -60, Math.min(last ? w - r - 1 : w + 60, px));
+    puffs.push([at, foot - 4 + a * 5, r]);
+  });
+  const body = (grow: number, dx: number, dy: number, fill: string | CanvasGradient): void => {
+    c.fillStyle = fill;
+    roundRect(c, x0 - grow + 1, top, x1 - x0 + grow * 2 - 2, h - 2 + grow, Math.min(11, h / 2));
+    c.fill();
+    c.beginPath();
+    for (const [px, py, r] of puffs) {
+      c.moveTo(px + dx + r + grow, py + dy);
+      c.arc(px + dx, py + dy, r + grow, 0, Math.PI * 2);
+    }
+    c.fill();
+  };
+  c.save();
+  c.beginPath();
+  c.rect(first ? 0 : -40, top, (last ? w : w + 40) - (first ? 0 : -40), h + PAD.bottom);
+  c.clip();
+  body(1, 0, 0, css(0x6e58a4));
+  body(-0.9, 0, 0, css(0xa98cc8));
+  body(-2.6, 0.8, -2.8, css(0xd0b0d8));
+  c.save();
+  roundRect(c, x0 + 1.4, top, x1 - x0 - 2.8, h - 3, Math.min(10, h / 2));
+  c.clip();
+  c.fillStyle = gradient(c, 0, top, 0, foot, [[0, 0xfffaf6], [0.3, 0xf6e2ea], [1, 0xcfaedb]]);
+  c.fillRect(x0, top, x1 - x0, h);
+  c.restore();
+  // Curls inside thick clouds, and light on each bulge.
+  along(w, Math.max(5, Math.round((h / 60) * 26)), 33, 16, last, (px, a, b, d) => {
+    if (px < 14) return;
+    const y = top + 14 + a * Math.max(2, h - 14);
+    const r = 4 + b * 6;
+    c.strokeStyle = css(d > 0.4 ? 0xfffaf6 : 0xa98cc8, d > 0.4 ? 0.8 : 0.6);
+    c.lineWidth = 2;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.arc(px, y, r, Math.PI * 1.05, Math.PI * 1.85);
+    c.stroke();
+  });
+  c.fillStyle = css(WHITE);
+  roundRect(c, x0 + 1, top, x1 - x0 - 2, 3.4, 1.7);
+  c.fill();
+  c.fillStyle = css(0xb090cc, 0.55);
+  c.fillRect(x0 + 5, top + 4.6, x1 - x0 - 10, 1.6);
+  c.restore();
+  grain(c, w, h + top + PAD.bottom, 0.05);
+}
+
+const WOODS = [0xc89068, 0xb87c5c, 0xd09c78, 0xc0886a] as const;
+const FACES: readonly Mark[] = ['star', 'dots', 'heart', 'square', 'peak', 'moon', 'leaf', 'bars'];
+
+/**
+ * Ground and platforms of the Cube world, all on a grid. Ground cubes are 51.2 pixels, ten to a chunk, close to the
+ * cubes of the turning rooms. Raised platforms use one row of smaller blocks as tall as the platform.
+ */
+function paintToyTerrain(c: C, look: PlatformLook, w: number, h: number, first: boolean, last: boolean): void {
+  const top = PAD.top;
+  const ground = look.style === 'ground';
+  const slab = look.style === 'slab';
+  const rows = ground ? Math.ceil(h / (PERIOD / 10)) : Math.max(1, Math.round(h / 34));
+  const high = ground ? PERIOD / 10 : h / rows;
+  const count = ground ? 10 : slab ? 5 : Math.round(PERIOD / high);
+  const wide = PERIOD / count;
+  c.save();
+  if (ground) {
+    // A clean cut at the foot, where the level ends.
+    c.beginPath();
+    c.rect(0, 0, w, top + h);
+    c.clip();
+    c.fillStyle = gradient(c, 0, top, 0, top + 200, [[0, 0x7a5064], [1, 0x453464]]);
+    c.fillRect(0, top, w, h);
+  }
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col * wide < w - 1; col++) {
+      const x = col * wide;
+      let right = Math.min(w, x + wide);
+      if (last && right - x < wide * 0.36 && col > 0) continue; // the block before it reaches to the end
+      if (last && w - right < wide * 0.36) right = w;
+      const turn = (col * 7 + row * 5 + col * row) % 11;
+      let colour: number;
+      let mark: Mark | undefined;
+      if (ground) {
+        // Mostly bare wood, now and then a painted or felt cube. Deeper rows sink into shade.
+        const painted = ({ 1: TOY.cream, 3: TOY.lilac, 4: TOY.blue, 7: TOY.sage, 9: TOY.rose } as Record<number, number>)[turn];
+        colour = mix(painted === undefined ? WOODS[(col * 3 + row * 5) % 4] : mix(painted, 0xb08478, 0.3), 0x4c3a6c, Math.min(0.72, 0.1 + row * 0.2));
+        if (painted !== undefined || turn === 5) mark = FACES[(col + row * 3) % 8];
+      } else if (slab) colour = [0xd09a72, 0xc48a64, 0xd8a884][col % 3];
+      else if (look.style === 'block') {
+        colour = [TOY.rose, TOY.cream, TOY.blue, TOY.sage, TOY.cream, TOY.lilac][(col + row * 2) % 6];
+        if (high > 26 || col % 2 === 0) mark = FACES[(col * 3 + row) % 8];
+      } else colour = [0x949cd0, 0x8a92c8, 0xa09cd4][(col + row) % 3];
+      toyBlock(c, x + 0.4, top + row * high, right - x - 0.8, high - (ground ? 0.4 : 0), colour, { back: 0, felt: look.style === 'stone' || (ground && turn === 7), mark, bevel: ground ? 0.8 : 1 });
+      if (!slab) continue;
+      // Painted ends and two pegs on every plank.
+      c.fillStyle = css(TOY.blue, 0.75);
+      c.fillRect(x + 1.4, top + 1, 7, high - 2);
+      c.fillRect(right - 8.4, top + 1, 7, high - 2);
+      for (const px of [x + 16, right - 16]) circle(c, px, top + high * 0.58, 2, css(DIM, 0.6));
+    }
+  }
+  c.restore();
+  if (ground) {
+    c.fillStyle = gradient(c, 0, top + 10, 0, top + 34, [[0, DIM, 0.5], [1, DIM, 0]]);
+    c.fillRect(0, top + 10, w, 24);
+  } else {
+    c.fillStyle = gradient(c, 0, top + h * 0.6, 0, top + h, [[0, DIM, 0], [1, DIM, 0.32]]);
+    roundRect(c, 0.6, top, w - 1.2, h, 4);
+    c.fill();
+  }
+  grain(c, w, h + top, 0.06);
+  if (look.surface === 'ice') return drawCap(c, 'cube', look, w, h, first ? 1 : -24, last ? w - 1 : w + 24, 6, last);
+  if (ground) return playMat(c, w, first, last);
+  // A pale felt edge along the top, so the landing reads at a glance.
+  const [x0, x1] = [first ? 1 : -8, last ? w - 1 : w + 8];
+  roundRect(c, x0, top, x1 - x0, Math.min(5.5, h * 0.28), 2.6);
+  c.fillStyle = gradient(c, 0, top, 0, top + 5.5, [[0, 0xfffaf0], [1, 0xf0dccc]]);
+  c.fill();
+  c.fillStyle = css(DIM, 0.34);
+  c.fillRect(x0 + 1, top + Math.min(5.5, h * 0.28), x1 - x0 - 2, 1.8);
+}
+
+/** The felt mat on top of the ground: two violets in turn, a scalloped hem and running stitches. */
+function playMat(c: C, w: number, first: boolean, last: boolean): void {
+  const top = PAD.top;
+  const [x0, x1] = [first ? 0 : -16, last ? w : w + 16];
+  const step = PERIOD / 40;
+  const hem = (drop: number, fill: string | CanvasGradient): void => {
+    c.beginPath();
+    c.moveTo(x0, top);
+    c.lineTo(x1, top);
+    c.lineTo(x1, top + 10 + drop);
+    const n = Math.ceil((x1 - x0) / step);
+    for (let i = n - 1; i >= 0; i--) {
+      const cx = Math.floor(x0 / step) * step + (i + 0.5) * step;
+      if (cx - step / 2 > x1) continue;
+      c.arc(Math.min(x1 - 1, Math.max(x0 + 1, cx)), top + 10 + drop, step / 2, 0, Math.PI);
+    }
+    c.closePath();
+    c.fillStyle = fill;
+    c.fill();
+  };
+  hem(2.6, css(0x3a2c64, 0.7));
+  hem(0, gradient(c, 0, top, 0, top + 17, [[0, 0xd4c8fa], [0.35, 0xa094e0], [1, 0x6c60b8]]));
+  c.fillStyle = css(0x5a4cac, 0.34);
+  for (let px = PERIOD / 10; px < w + 10; px += PERIOD / 5) c.fillRect(px, top + 1, PERIOD / 10, 9.5);
+  c.strokeStyle = css(0xfff6ea, 0.8);
+  c.lineWidth = 1.5;
+  c.setLineDash([step * 0.5, step * 0.3]);
+  c.lineDashOffset = 0;
+  c.beginPath();
+  c.moveTo(x0 < 0 ? -step * 0.8 : 3, top + 9);
+  c.lineTo(x1, top + 9);
+  c.stroke();
+  c.setLineDash([]);
+  c.fillStyle = css(0xf6f0ff);
+  c.fillRect(x0, top, x1 - x0, 2.4);
 }
 
 /** Rounded cobbles set close together. */
@@ -448,9 +740,12 @@ function drawCap(
     if (theme === 'ice') snowCap(c, w, x, right, last);
     else if (theme === 'meadow' || theme === 'countryside') turf(c, theme, w, x, right, last);
     else if (theme === 'desert') sandCap(c, w, x, right, last);
+    else if (theme === 'sky') isleTurf(c, w, x, right, last);
     else paving(c, w, x, right, last);
     return;
   }
+
+  if (theme === 'sky' && look.style === 'stone') return shelfTurf(c, w, h, x, right, last);
 
   // Raised platforms: a bright lip along the top, so the landing edge reads at a glance.
   const fill = look.style === 'slab' ? p.wood : look.style === 'block' ? p.block : p.stone;

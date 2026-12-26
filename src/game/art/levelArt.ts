@@ -7,6 +7,7 @@ import { CONFIG } from '../../config';
 import type { SurfaceKind } from '../../levels/types';
 import { ensureBackdropTextures } from './backdrop';
 import { canvasTexture, circle, css, ellipse, glow, gradient, path, roundRect, type C } from './canvas';
+import { DIM, TOY, toyBlock } from './cubeScenery';
 import { decorTexture, snowmanHatTexture } from './decorArt';
 import { edge, mix, PALETTES, STYLE, type ThemeId } from './style';
 import { PAD, paintTerrain, type PlatformLook } from './terrain';
@@ -65,6 +66,8 @@ export function crumbleTexture(scene: Phaser.Scene, theme: ThemeId, w: number, c
   const p = PALETTES[theme];
   const colour = theme === 'ice' ? p.block : theme === 'desert' ? 0xe0926a : p.wood;
   return canvasTexture(scene, `crumble-${theme}-${w}-${cracked ? 'cracked' : 'whole'}`, w, h + 10, (c) => {
+    if (theme === 'sky') return paintCrust(c, w, h, cracked);
+    if (theme === 'cube') return paintLooseBlocks(c, w, h, cracked);
     // Little icicles or splinters underneath say "this is fragile".
     for (let x = 10; x < w - 14; x += 18) {
       path(c, [[x, h - 2], [x + 5, h + 8], [x + 10, h - 2]]);
@@ -102,6 +105,110 @@ export function crumbleTexture(scene: Phaser.Scene, theme: ThemeId, w: number, c
       c.stroke();
     }
   });
+}
+
+/** A row of dry cloud-rock crusts held together by a few roots, with crumbs already falling. */
+function paintCrust(c: C, w: number, h: number, cracked: boolean): void {
+  const n = Math.max(2, Math.round(w / 27));
+  const step = (w - 4) / n;
+  // Crumbs below, rounded, so they never look like spikes.
+  for (let i = 0; i < n * 2; i++) {
+    const x = 9 + ((i * 41) % Math.max(1, w - 18));
+    circle(c, x, h + 1 + (i % 3) * 2.8, 2.6 - (i % 3) * 0.6, css(0x5c4680));
+    circle(c, x + 0.4, h + 0.4 + (i % 3) * 2.8, 1.8 - (i % 3) * 0.5, css(0xc49ab8));
+  }
+  c.strokeStyle = css(0x6a4a68);
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(6, 11);
+  for (let i = 1; i <= n; i++) c.quadraticCurveTo(2 + (i - 0.5) * step, i % 2 ? 16 : 8, Math.min(w - 6, 2 + i * step), 11);
+  c.stroke();
+  for (let i = 0; i < n; i++) {
+    const gap = cracked ? 2.6 : 1.1;
+    const [x, wide] = [2 + i * step + gap, step - gap * 2];
+    const dip = cracked ? (i % 2 ? 2.4 : 0) : 0;
+    const low = h - 2 - (i % 3);
+    const shape = (): void => {
+      c.beginPath();
+      c.moveTo(x + 3, 2 + dip);
+      c.lineTo(x + wide - 3, 2 + dip);
+      c.quadraticCurveTo(x + wide + 0.5, 3 + dip, x + wide - 0.5, 8 + dip);
+      c.quadraticCurveTo(x + wide - 2, low + 1, x + wide * 0.62, low);
+      c.quadraticCurveTo(x + wide * 0.4, low + 3, x + wide * 0.24, low - 2);
+      c.quadraticCurveTo(x, low - 3, x + 0.5, 7 + dip);
+      c.quadraticCurveTo(x - 0.5, 3 + dip, x + 3, 2 + dip);
+      c.closePath();
+    };
+    shape();
+    c.fillStyle = gradient(c, 0, 2, 0, h, [[0, 0xfbe4dc], [0.35, i % 2 ? 0xdcaebc : 0xd0a4bc], [1, 0x8464a0]]);
+    c.fill();
+    c.strokeStyle = css(0x54407c);
+    c.lineWidth = 2.4;
+    c.lineJoin = 'round';
+    c.stroke();
+    c.fillStyle = css(WHITE, 0.8);
+    roundRect(c, x + 4, 3.4 + dip, wide - 8, 2, 1);
+    c.fill();
+    // Hairline cracks at first, deep ones once it has been stepped on.
+    c.strokeStyle = css(0x54407c, cracked ? 1 : 0.65);
+    c.lineWidth = cracked ? 2.2 : 1.3;
+    c.beginPath();
+    const [side, at] = [i % 2 ? 1 : -1, x + wide * (0.5 + ((i * 3) % 5) * 0.06 - 0.12)];
+    c.moveTo(at, 3 + dip);
+    c.lineTo(at + side * 2, 7 + dip);
+    c.lineTo(at - side * 1.4, 10 + dip);
+    c.lineTo(at + side * 1.6, h - (cracked ? 4 : 8));
+    if (i % 3 !== 1) {
+      c.moveTo(at + side * 2, 7 + dip);
+      c.lineTo(at + side * 6.5, 9.4 + dip);
+    }
+    c.stroke();
+  }
+}
+
+/** Small blocks set down in a loose row on a cord, each a little askew: nobody has glued these. */
+function paintLooseBlocks(c: C, w: number, h: number, cracked: boolean): void {
+  const n = Math.max(2, Math.round((w - 4) / (h + 1)));
+  const step = (w - 4) / n;
+  const s = h - 3;
+  c.strokeStyle = css(mix(DIM, TOY.bark, 0.4));
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(3, h * 0.5);
+  c.lineTo(w - 3, h * 0.5);
+  c.stroke();
+  for (let i = 0; i < n; i++) {
+    const tilt = (((i * 5) % 7) / 6 - 0.5) * (cracked ? 0.42 : 0.17);
+    const drop = cracked ? ((i * 3) % 4) * 1.3 : (i % 2) * 0.7;
+    c.save();
+    c.translate(2 + (i + 0.5) * step, 2 + s / 2 + drop);
+    c.rotate(tilt);
+    toyBlock(c, -s / 2, -s / 2, s, s, [0xe8c4b4, 0xd8a8b0, 0xc8b4d8][i % 3], { back: 0 });
+    c.strokeStyle = css(mix(TOY.plum, DIM, 0.4), 0.95);
+    c.lineWidth = 1.8;
+    c.strokeRect(-s / 2 + 0.6, -s / 2 + 0.6, s - 1.2, s - 1.2);
+    // A split runs across each face.
+    c.lineWidth = cracked ? 2 : 1.2;
+    c.beginPath();
+    const side = i % 2 ? 1 : -1;
+    const at = s * (((i * 3) % 5) * 0.09 - 0.18);
+    c.moveTo(at, -s / 2);
+    c.lineTo(at + side * s * 0.14, -s * 0.18);
+    c.lineTo(at - side * s * 0.08, s * 0.08);
+    c.lineTo(at + side * s * 0.1, cracked ? s / 2 : s * 0.28);
+    if (i % 3 !== 1) {
+      c.moveTo(at + side * s * 0.14, -s * 0.18);
+      c.lineTo(at + side * s * 0.36, -s * 0.06);
+    }
+    c.stroke();
+    c.restore();
+  }
+  // Chips and dust under the row.
+  for (let i = 0; i < n * 2; i++) {
+    const q = 3.4 - (i % 3) * 0.8;
+    c.fillStyle = css([0xd8a8b0, 0xc8b4d8, 0xb08c9c][i % 3], 0.95);
+    c.fillRect(8 + ((i * 37) % Math.max(1, w - 16)), h + 1 + (i % 3) * 2.4, q, q);
+  }
 }
 
 /** Fills the current path, then gives it a firm outline and a pale halo, so hazards stand out anywhere. */

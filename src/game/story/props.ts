@@ -4,8 +4,10 @@ import type { DecorKind } from '../../levels/types';
 import { cottage } from '../art/backdrop';
 import { canvasTexture, ellipse, foliage, gradient } from '../art/canvas';
 import { homestead, LEAVES } from '../art/countryScenery';
+import { cubeHouse, FELT_LEAVES, heap, TOY } from '../art/cubeScenery';
 import { decorTexture } from '../art/decorArt';
 import { adobe } from '../art/desertScenery';
+import { capHouse, SAILS, TURF } from '../art/skyScenery';
 import { PALETTES, STYLE, lighten, mix, shade } from '../art/style';
 import { ground, hills, sky, type Piece } from '../ui/scenery';
 import { GROUND, SLIDE, STAGE_WIDTH, type Story } from './data';
@@ -35,6 +37,14 @@ const PIECES: Record<Story['theme'], readonly Piece[]> = {
   countryside: [
     { id: 'kite', x: 290, scale: 0.8, up: 220 }, { id: 'windmill', x: 50, scale: 0.95 }, { id: 'stoneBridge', x: 372, scale: 0.7 }, { id: 'redVillage', x: 730, scale: 0.92 },
     { id: 'greatOak', x: -230 }, { id: 'barn', x: 1050 },
+  ],
+  sky: [
+    { id: 'roseBalloon', x: 290, scale: 0.8, up: 210 }, { id: 'spireHome', x: 40, scale: 0.86 }, { id: 'skyArch', x: 376, scale: 0.62 }, { id: 'isleVillage', x: 704, scale: 0.86 },
+    { id: 'fallsIsle', x: -270, scale: 0.9 }, { id: 'balloonDock', x: 1050, scale: 0.9 },
+  ],
+  cube: [
+    { id: 'cubeBalloon', x: 296, scale: 0.75, up: 210 }, { id: 'cubeCastle', x: -10, scale: 0.78 }, { id: 'cubeRainbow', x: 384, scale: 0.66 }, { id: 'cubeTown', x: 706, scale: 0.86 },
+    { id: 'cubeOak', x: -290, scale: 0.9 }, { id: 'toyTrain', x: 1060, scale: 0.9 },
   ],
 };
 
@@ -87,7 +97,7 @@ let place: Story['theme'] = 'ice';
 export function drawSet(scene: Phaser.Scene, story: Story): void {
   const { theme, set } = story;
   place = theme;
-  const atTower = set === 'towerFoot' || set === 'desertTower' || set === 'countrysideTower';
+  const atTower = set === 'towerFoot' || set === 'desertTower' || set === 'countrysideTower' || set === 'skyTower' || set === 'cubeTower';
   const high = set === 'rooftop' || set === 'summit';
   sky(scene, theme, -EDGE, STAGE_WIDTH + EDGE);
   // A big building needs clear sky behind it.
@@ -95,7 +105,7 @@ export function drawSet(scene: Phaser.Scene, story: Story): void {
   hills(scene, theme, high ? 470 : 400, -EDGE, STAGE_WIDTH + EDGE, pieces);
   ground(scene, theme, GROUND, -EDGE, STAGE_WIDTH + EDGE, high);
   if (atTower) tower(scene, theme);
-  if (set === 'desert' || set === 'countryside' || set === 'desertTower' || set === 'countrysideTower') dress(scene, theme, set);
+  if (set === 'desert' || set === 'countryside' || set === 'desertTower' || set === 'countrysideTower' || theme === 'sky' || theme === 'cube') dress(scene, theme, set);
   if (high) {
     // Lamp posts light the roof.
     for (const x of [-90, 250, 840]) {
@@ -105,7 +115,7 @@ export function drawSet(scene: Phaser.Scene, story: Story): void {
     }
     slideMouth(scene, SLIDE.x, SLIDE.y, set === 'rooftop' ? 0x3d9bd9 : 0x8a6fd6);
   }
-  if (set === 'snow' || set === 'desert' || set === 'countryside') {
+  if (set === 'snow' || set === 'desert' || set === 'countryside' || set === 'sky' || set === 'cube') {
     // The end of the waterslide the hero rode in on.
     const g = scene.add.graphics();
     tube(g, -EDGE, 40, 68, 196, 52, 0x3d9bd9);
@@ -126,6 +136,10 @@ function dress(scene: Phaser.Scene, theme: Story['theme'], set: Story['set']): v
     desertTower: [['palm', -110, 1.25], ['rug', 16], ['pot', 392, 0.9], ['scrub', 720], ['palm', 800, 1.3]],
     countryside: [['oak', -150], ['fence', -20], ['flowerBed', 24, 0.8], ['fence', 660], ['appleTree', 716, 1.1], ['hedge', 850], ['haystack', 960]],
     countrysideTower: [['appleTree', -110, 1.1], ['flowerBed', 10], ['well', 370, 0.95], ['fence', 740], ['oak', 860]],
+    sky: [['skyTree', -140, 1.15], ['pinwheels', -20], ['cloudTuft', 30, 0.8], ['windsock', 680], ['skyRock', 756], ['skyTree', 856, 1.2], ['birdPerch', 980]],
+    skyTower: [['skyTree', -110, 1.15], ['skyRock', 20], ['pinwheels', 372, 0.9], ['windsock', 744], ['skyTree', 850, 1.2]],
+    cube: [['blockTree', -130, 1.2], ['blockFlower', -30], ['dotBlock', 30, 0.8], ['blockStack', 668, 0.8], ['blockTree', 752, 1.1], ['blockBush', 850], ['spinningTop', 930]],
+    cubeTower: [['blockTree', -110, 1.2], ['blockFlower', 14], ['blockStack', 372, 0.8], ['toyFlag', 742], ['blockTree', 838, 1.2]],
   };
   for (const [kind, x, scale] of near[set] ?? []) put(kind, x, scale);
 }
@@ -133,20 +147,26 @@ function dress(scene: Phaser.Scene, theme: Story['theme'], set: Story['set']): v
 /** A trail of footprints leading to the right from x, y. */
 export function prints(scene: Phaser.Scene): Phaser.GameObjects.Container {
   const g = scene.add.graphics();
-  g.fillStyle(place === 'desert' ? 0x9a4a56 : place === 'countryside' ? 0x2c6a34 : 0x3f6fb8);
+  g.fillStyle(place === 'desert' ? 0x9a4a56 : place === 'countryside' ? 0x2c6a34 : place === 'sky' ? 0x2c6a5c : place === 'cube' ? 0x2f7470 : 0x3f6fb8);
   for (let i = 0; i < 9; i++) g.fillEllipse(i * 34, (i % 2) * 8, 20, 9);
   return scene.add.container(0, 0, [g]);
 }
 
 /** A little house far away, with smoke. */
 export function house(scene: Phaser.Scene): Phaser.GameObjects.Container {
-  const ownHome = place === 'desert' || place === 'countryside';
+  const ownHome = place === 'desert' || place === 'countryside' || place === 'sky' || place === 'cube';
   const p = PALETTES[ownHome ? place : 'ice'];
   // The new worlds have no snow bank for it, so their house stands on a rise of its own that reaches down to the ground.
   const [w, h] = ownHome ? [230, 202] : [130, 120];
   const key = canvasTexture(scene, ownHome ? `story-house-${place}` : 'story-house', w, h, (c) => {
+    if (place === 'cube') {
+      // Three steps of blocks, with a block house on top.
+      heap(c, 118, h, 28, [8, 6, 4], (col, row) => FELT_LEAVES[(col * 3 + row) % 4], { felt: true });
+      cubeHouse(c, 88, 118, 20, 3, 2, TOY.cream, TOY.rose, p.warm, 1);
+      return;
+    }
     if (ownHome) {
-      const [lit, low] = place === 'desert' ? [0xf0b088, 0x9a5474] : [0x9ad850, 0x23704a];
+      const [lit, low] = place === 'desert' ? [0xf0b088, 0x9a5474] : place === 'sky' ? [0xa0dc78, 0x2f6a78] : [0x9ad850, 0x23704a];
       const slope = (shift: number, top: number): void => {
         c.beginPath();
         c.moveTo(0, h);
@@ -163,9 +183,12 @@ export function house(scene: Phaser.Scene): Phaser.GameObjects.Container {
       c.fill();
       if (place === 'desert') {
         for (const [x, y, r] of [[64, 192, 9], [82, 196, 6], [158, 190, 7]] as const) ellipse(c, x, y, r * 1.4, r, gradient(c, x - r, 0, x + r, 0, [[0, 0x6a3460], [1, 0xe09a78]]));
-      } else foliage(c, [[74, 122, 8], [156, 124, 9], [168, 146, 9], [58, 176, 11], [76, 184, 11], [148, 184, 12], [170, 188, 11]], LEAVES, 8, 2.8);
+      } else foliage(c, [[74, 122, 8], [156, 124, 9], [168, 146, 9], [58, 176, 11], [76, 184, 11], [148, 184, 12], [170, 188, 11]], place === 'sky' ? TURF : LEAVES, 8, 2.8);
       if (place === 'desert') adobe(c, 80, 118, 70, 58, { wall: 0xb8685e, rim: 0xffc088, warm: p.warm, lit: 1 }, 6, true);
-      else homestead(c, 84, 118, 62, 46, { wall: 0xf6e8cc, roof: 0xc04e3e, timber: 0x8a5a44, paint: 0x2f86a8 }, 6, 0, true);
+      else if (place === 'sky') {
+        capHouse(c, 104, 118, 46, 40, SAILS[2], p.warm);
+        capHouse(c, 142, 119, 28, 26, SAILS[0], p.warm, false);
+      } else homestead(c, 84, 118, 62, 46, { wall: 0xf6e8cc, roof: 0xc04e3e, timber: 0x8a5a44, paint: 0x2f86a8 }, 6, 0, true);
       return;
     }
     cottage(c, 34, 116, 62, 42, { wall: 0x7a4c44, roof: 0x39306a, warm: p.warm, rim: 0x9ac4ee, snow: 0xe6f2ff, lit: 1 }, 6);

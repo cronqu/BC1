@@ -254,13 +254,26 @@ async function effects(d, level) {
       await d.poll(async () => (await q()).phase === 'idle' && (await q()).msLeft > 1800, 14000);
       await d.teleport(8440, G, 100);
     }
+    // Where the jump comes down, noted frame by frame inside the page: read from outside, the hero may have walked on.
+    await d.hook(() => {
+      window.__landed = null;
+      let air = false;
+      const tick = () => {
+        const s = window.__coinChase.getState();
+        if (!s.onGround) air = true;
+        else if (air) return void (window.__landed = s.x);
+        requestAnimationFrame(tick);
+      };
+      tick();
+    });
     await d.press('right');
-    await d.until((t) => t.x > 8478, 3000);
+    // The sand starts at 8500 and a jump from in it is weak, so leave room for the key to arrive late.
+    await d.until((t) => t.x > 8462, 3000);
     await d.press('jump');
     await d.wait(250);
     if (withWind) await d.shot('long-leap');
-    await d.until((t) => t.onGround && t.x > 8520, 3000);
-    const landed = (await d.state()).x;
+    await d.poll(async () => (await d.hook(() => window.__landed)) !== null, 3000);
+    const landed = await d.hook(() => window.__landed);
     await d.release('jump');
     const out = await d.travel(8800);
     return { landed, out, lives: (await d.state()).lives };
@@ -526,7 +539,8 @@ async function stuck(d, level) {
     for (const dir of [1, -1]) {
       await d.calm();
       await d.teleport(x, 478);
-      const out = await d.travel(dir > 0 ? right + 30 : left - 30, { ms: 8000 });
+      // Past the edge the hero may still be coming down: look once they have landed.
+      const out = (await d.travel(dir > 0 ? right + 30 : left - 30, { ms: 8000 })) && (await d.until((q) => q.onGround && q.y === G, 2000));
       const s = await d.state();
       check(`out of the ${name}, ${dir > 0 ? 'forward' : 'back'}`, out && s.lives === 8 && s.y === G, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)}`);
     }

@@ -427,6 +427,16 @@ async function forest(d, tag) {
   }
   check(`${tag}: the hero can leave the house and carry on`, left, `x ${(await d.state()).x.toFixed(0)}, ${tries} tries`);
   await d.calm();
+  // Set off as that helper starts towards the hero, so they meet head on. Caught up from behind, or met at the
+  // turn of its patrol, the bot's jump can come down on it, which says nothing about whether the way is open.
+  const helperX = async () => (await d.elements()).helpers.find((h) => h.x > 7700 && h.x < 7870).x;
+  let was = await helperX();
+  for (const end = Date.now() + 15000; Date.now() < end; ) {
+    await d.wait(16);
+    const x = await helperX();
+    if (x > was && x < 7775) break;
+    was = x;
+  }
   const back = await d.walk(7110);
   check(`${tag}: and can walk back out the way they came`, back && (await d.state()).lives === 8, `x ${(await d.state()).x.toFixed(0)}`);
 }

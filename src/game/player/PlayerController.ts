@@ -41,6 +41,11 @@ export class PlayerController {
   private jumping = false;
   private fallSpeed = 0;
   private regrabMs = 0;
+  /** Set by levels that allow it: jump held while falling glides. */
+  canGlide = false;
+  gliding = false;
+  private noGlideMs = 0;
+  private dropThroughMs = 0;
 
   constructor(
     private body: Phaser.Physics.Arcade.Body,
@@ -66,6 +71,28 @@ export class PlayerController {
     this.jumping = false;
     this.fallSpeed = 0;
     this.regrabMs = 0;
+    this.gliding = false;
+    this.noGlideMs = 0;
+    this.dropThroughMs = 0;
+  }
+
+  /** True while a puff of wind is pushing the hero down through a one-way platform. */
+  get droppingThrough(): boolean {
+    return this.dropThroughMs > 0;
+  }
+
+  /** Pushes the hero down off whatever they are on. */
+  push(speed: number, throughMs: number, noGlideMs: number): void {
+    this.onLadder = null;
+    this.onGround = false;
+    this.jumping = false;
+    this.gliding = false;
+    this.coyoteMs = 0;
+    this.bufferMs = 0;
+    this.regrabMs = CONFIG.player.regrabMs;
+    this.dropThroughMs = throughMs;
+    this.noGlideMs = noGlideMs;
+    this.body.velocity.y = speed;
   }
 
   nearestLadder(distance: number): Climbable | null {
@@ -81,6 +108,9 @@ export class PlayerController {
     const body = this.body;
     const dtMs = dt * 1000;
     const result: StepResult = { jumped: false, landedSpeed: 0 };
+    this.gliding = false;
+    this.noGlideMs = Math.max(0, this.noGlideMs - dtMs);
+    this.dropThroughMs = Math.max(0, this.dropThroughMs - dtMs);
 
     const grounded = !this.onLadder && body.blocked.down && body.velocity.y >= 0;
     if (grounded && !this.onGround) result.landedSpeed = this.fallSpeed;
@@ -140,6 +170,10 @@ export class PlayerController {
     }
 
     body.velocity.y = Math.min(body.velocity.y + P.gravity * dt, P.maxFallSpeed);
+    if (this.canGlide && !grounded && input.jumpHeld && this.noGlideMs <= 0 && body.velocity.y > 0) {
+      body.velocity.y = Math.min(body.velocity.y, CONFIG.falling.glideSpeed);
+      this.gliding = true;
+    }
     this.fallSpeed = body.velocity.y;
     // Extra physics steps in one frame do not clear contact flags by themselves.
     body.resetFlags();

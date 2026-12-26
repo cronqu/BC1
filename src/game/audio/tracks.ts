@@ -128,6 +128,40 @@ const list = {
     ],
     drums: ['k . h . k . h h'],
   },
+  // World 4: high and floating, with room to breathe between the notes.
+  sky: {
+    tempo: 84, loop: true, voice: 'sine',
+    lead: [
+      'D5 - G5 - - . B5 .', 'C#6 - - A5 - - . .', 'B5 - G5 - - . E5 .', 'F#5 - - - . . D5 .',
+      'D5 - G5 - - . B5 .', 'C#6 - - E6 - - . .', 'D6 . B5 . C6 . A5 .', 'G5 - - - . . . .',
+      'E5 . G5 . C6 - - .', 'B5 - - G5 - - . .', 'A5 . C6 . E6 - - .', 'D6 - - - . . A5 .',
+      'E5 . G5 . C6 - - .', 'D6 - - B5 - - . .', 'C6 . A5 . F#5 . A5 .', 'G5 - - - . . . .',
+    ],
+    bass: [
+      'G2 - - - D3 - - -', 'A2 - - - E3 - - -', 'E3 - - - B3 - - -', 'D3 - - - A3 - - -',
+      'G2 - - - D3 - - -', 'A2 - - - E3 - - -', 'D3 - - - F#3 - - -', 'G2 - - - D3 - - -',
+      'C3 - - - G3 - - -', 'G2 - - - D3 - - -', 'A2 - - - E3 - - -', 'D3 - - - A3 - - -',
+      'C3 - - - G3 - - -', 'G2 - - - D3 - - -', 'D3 - - - A3 - - -', 'G2 - - - - - . .',
+    ],
+    drums: ['. . . . h . . .', '. . h . . . h .'],
+  },
+  // World 5: a toy box march. Short plucked notes that hop about, then a turn-around.
+  cube: {
+    tempo: 112, loop: true, voice: 'triangle',
+    lead: [
+      'A4 . E5 . C#5 . E5 .', 'F#5 . E5 . C#5 - . .', 'D5 . A5 . F#5 . A5 .', 'G#5 . E5 . B4 - . .',
+      'A4 . E5 . C#5 . E5 .', 'A5 . G#5 F#5 E5 - . .', 'D5 F#5 . D5 B4 D5 . G#4', 'A4 - . . E5 . A5 .',
+      'C#6 . . A5 . . F#5 .', 'B5 . . G#5 . . E5 .', 'A5 . . F#5 . . D5 .', 'E5 . G#5 . B5 - . .',
+      'C#6 . . A5 . . F#5 .', 'B5 . . G#5 . . E5 .', 'D5 . E5 . F#5 . G#5 .', 'A5 - - . . . . .',
+    ],
+    bass: [
+      'A2 . E3 . A2 . E3 .', 'F#2 . C#3 . F#2 . C#3 .', 'D3 . A3 . D3 . A3 .', 'E3 . B3 . E3 . B2 .',
+      'A2 . E3 . A2 . E3 .', 'F#2 . C#3 . A2 . E3 .', 'D3 . A3 . E3 . B3 .', 'A2 . E3 . A2 . . .',
+      'F#2 . C#3 . F#2 . C#3 .', 'E3 . B3 . E3 . B3 .', 'D3 . A3 . D3 . A3 .', 'E3 . B3 . E3 . G#3 .',
+      'F#2 . C#3 . F#2 . C#3 .', 'E3 . B3 . E3 . B3 .', 'D3 . A3 . E3 . B3 .', 'A2 . E3 . A2 . . .',
+    ],
+    drums: ['k . h . k h s .'],
+  },
   // The race with the thief: faster.
   race: {
     tempo: 144, loop: true, voice: 'triangle',

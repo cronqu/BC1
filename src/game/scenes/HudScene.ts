@@ -27,7 +27,9 @@ const HINTS: Record<HintId, { keys: string; touch: string }> = {
   stash: { keys: 'Press E to open the stash', touch: 'Tap the hand button to open the stash' },
   ice: { keys: 'Ice is slippery. Let go early to stop', touch: 'Ice is slippery. Let go early to stop' },
   portal: { keys: 'Press E to use the time portal', touch: 'Tap the hand button to use the time portal' },
-  crumble: { keys: 'That bridge cracks. Keep moving!', touch: 'That bridge cracks. Keep moving!' },
+  crumble: { keys: 'That floor cracks. Keep moving!', touch: 'That floor cracks. Keep moving!' },
+  glide: { keys: 'Hold jump (Space) to glide', touch: 'Hold the jump button to glide' },
+  turn: { keys: 'Press E to turn the room', touch: 'Tap the hand button to turn the room' },
 };
 
 /** Saves can happen before the HUD is running (entering a world), so note them as they come. */

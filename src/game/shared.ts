@@ -49,6 +49,6 @@ export const EVENTS = {
   levelStart: 'coin:level-start',
 } as const;
 
-export type HintId = 'move' | 'jump' | 'climb' | 'interact' | 'stash' | 'ice' | 'crumble' | 'portal' | 'quicksand' | 'storm';
+export type HintId = 'move' | 'jump' | 'climb' | 'interact' | 'stash' | 'ice' | 'crumble' | 'portal' | 'quicksand' | 'storm' | 'glide' | 'turn';
 
 export const FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';
