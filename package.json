@@ -1,0 +1,24 @@
+{
+  "name": "coin-chase",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "playtest": "node scripts/playtest.cjs",
+    "playtest:all": "node scripts/playtest.cjs && node scripts/playtest-menus.cjs && node scripts/playtest-touch.cjs && node scripts/playtest-race.cjs && node scripts/playtest-portal.cjs && node scripts/playtest-secrets.cjs && node scripts/playtest-desertfx.cjs && node scripts/playtest-fallingfx.cjs && node scripts/playtest-cubefx.cjs && node scripts/playtest-ice.cjs && node scripts/playtest-desert.cjs && node scripts/playtest-normal.cjs && node scripts/playtest-falling.cjs && node scripts/playtest-cube.cjs && node scripts/playtest-story.cjs && node scripts/playtest-full.cjs",
+    "build:single": "npm run build && node scripts/singlefile.cjs"
+  },
+  "dependencies": {
+    "phaser": "3.90.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

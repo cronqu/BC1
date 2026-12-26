@@ -1,0 +1,463 @@
+/**
+ * Every tunable number in the game lives here.
+ * This file must not import Phaser: the rules modules and their tests read it directly.
+ * Values marked ASSUMPTION are defaults the game's owner has not confirmed.
+ */
+export const CONFIG = {
+  saveVersion: 2, // 2 added the secrets; version 1 saves are upgraded on load (rules/save.ts)
+
+  points: {
+    perCoin: 1,
+    worldTarget: 100,
+    stashCoins: 50,
+    // Level design limits for every world with a house, so the stash is what usually reaches the target.
+    mainCoinsBeforeHouseMax: 30, // main-path coins left of the house
+    coinsBeforeHouseMax: 40, // all coins left of the house, optional ones included
+    openingRaceWin: 20,
+    slideValues: [5, 10, 15, 20, 25, 30, 35, 40],
+    portalCost: 59,
+  },
+
+  // Two small hidden mini games in every world. Times are milliseconds, sizes pixels.
+  secrets: {
+    perWorld: 2,
+    maxCoinsPerSecret: 5, // bonus coins one secret can ever pay in a world attempt
+    triggerHalfWidth: 34, // how close to the trigger (sideways) counts as touching it
+    triggerReach: 30, // and how far above or below
+    leavePx: 320, // walking this far outside the play area ends the game
+    twinkleEveryMs: 2800, // the clue
+    twinkleMs: 800,
+    cheerMs: 900, // a short moment after finishing
+    chimeNotes: 3,
+    chimeRadius: 18,
+    chimeShowDelayMs: 500,
+    chimeStepMs: 650, // each note of the order
+    chimeReplayDelayMs: 800, // after a wrong note
+    chimeAnswerMs: 12000, // for each note of the answer
+    catchMs: 10000,
+    catchFirstMs: 400,
+    catchMaxGapMs: 2500, // between falling coins
+    catchFallSpeed: 115, // pixels per second
+    catchDropHeight: 250, // above the floor
+    catchRadius: 20,
+    trailMs: 9000,
+    trailRadius: 14,
+    tickMs: 600,
+    fastTickMs: 280,
+    lastMs: 3000, // the ticking speeds up for this long at the end
+  },
+
+  lives: {
+    start: 8,
+    easyStart: 12, // ASSUMPTION
+    easyBonus: 4, // added once per world attempt when Easy mode is switched on
+    lifeLostPointCost: 10,
+    respawnProtectionMs: 2000,
+  },
+
+  worlds: {
+    // Default order. The Mansion always stays last (ASSUMPTION).
+    defaultOrder: ['ice', 'desert', 'normal', 'falling', 'cube', 'ladder', 'scary', 'mansion'],
+    portalSpotsPerWorld: 3, // ASSUMPTION
+    portalUsesPerWorld: 1, // ASSUMPTION
+  },
+
+  mansion: {
+    minFloor: 1,
+    maxFloor: 1000,
+    floorStyles: ['clockTower', 'attic', 'basement', 'kitchen', 'ballroom'],
+    stashFloorVisit: 3, // the thief's house is on the third floor visited
+  },
+
+  save: {
+    slots: 3,
+    autosaveMs: 30_000,
+    reminderMs: 300_000,
+    storageKeyPrefix: 'coin-chase-slot-',
+  },
+
+  // Ground feel: multipliers on ground acceleration and braking.
+  surfaces: {
+    ice: { accelMultiplier: 0.35, decelMultiplier: 0.15 }, // stops in about 80 px from full speed
+  },
+
+  crumble: {
+    crackMs: 750, // from first step to breaking
+    brokenMs: 2600, // how long it stays broken
+    returnMargin: 70, // the player must be this far away before it comes back
+    height: 18,
+    shakePx: 2.5,
+    fallPx: 220,
+    nearHintPx: 130,
+  },
+
+  trap: {
+    warnMs: 900, // warning before a trap turns on
+    easyWarnMultiplier: 1.5,
+    idleMs: 1800, // default rest between activations
+    activeMs: 900, // default time a trap stays on
+    icicleFallMs: 420,
+    icicleWidth: 22,
+    icicleHeight: 44,
+    burstWidth: 40,
+    burstHeight: 76,
+    wobbleDegrees: 9,
+  },
+
+  // The opening race and the thief race. Speeds are pixels per second along a racer's path.
+  race: {
+    countdownStepMs: 1000, // each of "3", "2", "1"
+    goShowMs: 800,
+    openingBaseSpeed: 126, // rivals finish in about 84, 88 and 109 seconds; a clean climb takes about 70
+    thiefBaseSpeed: 114, // the thief takes about 107 seconds on the Ice course; a clean climb takes about 83
+    thiefStepPerPosition: 0.03, // thief speed up per world position
+    easySpeedMultiplier: 0.85, // thief and rivals in Easy mode
+    variation: 0.08, // random speed change either way
+    variationEveryMs: [1500, 3000] as readonly [number, number],
+    // One profile per rival, in the order of NAMES.rivals.
+    // factor: of the base speed. startFactor and rampMs: speed at the start and how long it takes to reach factor.
+    rivals: [
+      // Quick but clumsy.
+      { factor: 1.22, startFactor: 1.22, rampMs: 0, mistakeEveryMs: [6000, 11000], mistakeMs: [1400, 2600] },
+      // Steady.
+      { factor: 0.98, startFactor: 0.98, rampMs: 0, mistakeEveryMs: [18000, 30000], mistakeMs: [800, 1400] },
+      // Slow starter who speeds up.
+      { factor: 0.9, startFactor: 0.5, rampMs: 45000, mistakeEveryMs: [14000, 24000], mistakeMs: [900, 1600] },
+    ],
+    thief: { factor: 1, startFactor: 1, rampMs: 0, mistakeEveryMs: [16000, 26000], mistakeMs: [600, 1100] },
+    graceMs: 20000, // time left to finish after the last rival has
+    autoContinueMs: 9000, // the result moves on by itself after this long
+    continueGuardMs: 700, // the Continue button ignores presses this soon
+    loseBeatMs: 2400, // "the thief got there first"
+    tumbleMs: 700, // a fall in the opening race, before returning to the last ledge
+    racerScale: 0.95,
+    hopPx: 5, // bob while running
+    hopStridePx: 34,
+    jumpArcPx: 70, // height of a racer's leap across a gap
+    startNearPx: 160, // a racer path must start this close to the player's start
+  },
+
+  // Rules of a world level.
+  world: {
+    alertMs: 2500, // "the thief has spotted you" before the race
+    alertGraceMs: 800, // never alert in the first moment of a level
+    minCoinValue: 150, // coins plus stash a world level must hold
+    respawnViewMargin: 80, // returning coins appear at least this far outside the view
+  },
+
+  // The friendly snowman.
+  snowman: {
+    greetPx: 110, // how close before he says hello
+    hatLiftPx: 16,
+    hatTipDegrees: 22,
+  },
+
+  house: {
+    wallWidth: 16,
+    doorHeight: 70,
+    roofHeight: 26,
+    roofOverhang: 18,
+  },
+
+  // Screen: the logical height is fixed and the width follows the device shape.
+  view: {
+    height: 540,
+    minWidth: 720,
+    maxWidth: 1280,
+  },
+
+  // Player feel. Speeds are pixels per second, accelerations pixels per second squared.
+  player: {
+    width: 28,
+    height: 44,
+    runSpeed: 230,
+    groundAccel: 1800,
+    groundDecel: 2200,
+    airAccel: 1200,
+    airDecel: 500,
+    gravity: 1500,
+    maxFallSpeed: 760,
+    jumpSpeed: 590,
+    jumpCutMultiplier: 0.45, // upward speed kept when jump is released early
+    coyoteMs: 110, // jump allowed this long after leaving a ledge
+    jumpBufferMs: 130, // jump remembered this long before landing
+    climbSpeed: 150,
+    safeGroundSampleMs: 150,
+    fallOutMargin: 120, // pixels below the level bottom before a fall counts
+    ladderGrabDistance: 20, // how close (centre to centre) Up or Down grabs a ladder
+    ladderNearDistance: 40, // how close the climb buttons and hint appear
+    interactReach: 50,
+    safeGroundEdgeMargin: 24,
+    safeGroundHazardMargin: 70,
+    safeGroundHelperMargin: 80,
+    hurtPauseMs: 420, // short freeze and flash before returning to safe ground
+    blinkMs: 100,
+    landDustMinSpeed: 260,
+    regrabMs: 260, // after jumping off a rope or ladder, before it can be grabbed again
+  },
+
+  helper: {
+    speed: 60,
+    easySpeedMultiplier: 0.7,
+    width: 36,
+    height: 32,
+  },
+
+  // Title, menus and cutscenes. Times are milliseconds, sizes logical pixels.
+  menu: {
+    buttonHeight: 68, // stays at least 48 CSS px on an 844 by 390 phone
+    nameMaxLength: 12,
+    introMs: 14_500, // the opening scene stays under 20 seconds
+    introSkipAfterMs: 1000, // any key or tap skips after this
+    rideMs: 2600,
+    blinkEveryMs: 3200,
+    blinkForMs: 130,
+    bobMs: 1400,
+  },
+
+  // Music and sound effects, all made in code. Levels are 0 to 1.
+  audio: {
+    musicVolume: 0.6,
+    effectsVolume: 0.8,
+    volumeStep: 0.2,
+    storageKey: 'coin-chase-settings', // separate from the save slots
+    fadeMs: 700, // cross-fade between tracks
+    lookAheadMs: 200, // notes are queued this far ahead on the audio clock
+    schedulerMs: 25,
+    lowPassHz: 5200, // takes the edge off every sound
+    pausedLevel: 0.3, // music while the game is paused
+    jingleDuckLevel: 0.12, // music under a win or loss jingle
+    leadLevel: 0.14,
+    bassLevel: 0.17,
+    drumLevel: 0.05,
+  },
+
+  // Short story scenes. Their beats and lengths are data in game/story/data.ts.
+  story: {
+    skipAfterMs: 1000, // any key or tap skips after this
+    // The fly-over of a level before it starts. Stops are in the level data.
+    peek: {
+      world: { minMs: 6000, maxMs: 9000, holdMs: 800 },
+      race: { minMs: 3000, maxMs: 4000, holdMs: 500 },
+      pxPerSecond: 2600, // camera speed between stops
+      minLegMs: 500,
+      maxLegMs: 1300,
+      barHeight: 44,
+    },
+  },
+
+  // The time travel portal in a world level.
+  portal: {
+    clueDistancePx: 300, // the hum starts this far from the portal
+    humEveryMs: 1100,
+    humQuietest: 0.15, // strength of the hum at the far edge, 1 is right beside it
+    moteEveryMs: 2000, // a puff of violet and teal motes this often
+    motesPerPuff: 9,
+    moteGapMs: 110, // between motes of one puff
+    moteMax: 20,
+    moteLifeMs: 2800,
+    moteRisePx: 130,
+    moteSwayPx: 14,
+    moteScale: 1.35, // big enough to notice from the path
+    swirlDegPerSec: 80,
+    asleepSwirlDegPerSec: 8,
+    revealFarPx: 170, // the portal starts to show through the scenery
+    revealNearPx: 70, // and is fully in view from here
+    frontAlpha: 0.92,
+    frontDepth: 8.6,
+    successMs: 2600, // the happy message closes by itself
+  },
+
+  touch: {
+    buttonSize: 68, // the pause button, at least 48
+    margin: 18,
+    opacity: 0.55,
+    gap: 16,
+    minCssPx: 50, // buttons grow on small screens so they never shrink below this
+    pointers: 3, // extra pointers for multi-touch
+    // Sizes are across, in game pixels, and never less than the CSS pixels beside them.
+    padSize: 130, // the four-way pad under the left thumb
+    padMinCssPx: 132,
+    padReach: 1.8, // a finger that went down on the pad steers this far out, in pad radii
+    padDeadZone: 0.22, // no direction this close to the middle, in pad radii
+    padCardinalDeg: 54, // width of the slice for one straight direction; diagonals get the rest
+    padCoveringAlpha: 0.45, // the pad fades while the hero is behind it
+    padArmAt: 0.82, // where the middle of an arm's touch spot is, in pad radii
+    jumpSize: 86, // the large lower right button
+    jumpMinCssPx: 72,
+    useSize: 72, // the hand button, above and left of jump
+    useMinCssPx: 56,
+    useAngleDeg: 48, // how steeply the two sit on their diagonal
+    betweenCssPx: 12, // gap between the touch areas of those two
+    // The race progress bar runs down the right edge to here. If the jump button has grown too tall
+    // to sit under it (small screens), the right-hand buttons move in by rightInset instead.
+    raceBarBottom: 434,
+    rightInset: 96,
+    keepHold: 1.6, // a finger may slide this far off a button, in radii, and still hold it
+    useDimAlpha: 0.4, // the hand button with nothing to use
+    usePulseMs: 900,
+  },
+
+  hud: {
+    toastMs: 2200,
+    hintMs: 4500,
+    hintMinMs: 1500, // a hint stays at least this long when another is waiting
+    hintY: 92, // below the score, above where the player goes
+    toastY: 152, // clear of a hint or the world name, shadows included
+    coveringAlpha: 0.25, // message opacity while it would hide the player
+    outOfLivesMs: 2200,
+    noteMs: 2400, // "Progress saved" and similar small notes
+    bannerMs: 2400, // world name on entering
+    bannerY: 86, // top slot, clear of hazard warnings; hints wait until it has gone
+    desktopPauseSize: 40,
+  },
+
+  physics: {
+    stepsPerSecond: 60, // fixed step, so movement is the same at any frame rate
+    maxDeltaMs: 100, // longest frame simulated, so a tab switch cannot cause tunnelling
+  },
+
+  camera: {
+    followPerSecond: 8,
+    lookAhead: 70,
+    feetAt: 0.62, // in tall levels the player's feet sit this far down the screen
+    landmarkParallax: 0.7, // big set pieces behind the play layer
+    floatParallax: 0.5, // islets and balloons
+    fringeParallax: 1.18, // dark leaves and boughs framing the view
+  },
+
+  // How the characters are painted (see game/art/characterPaint.ts). Alphas are 0 to 1, sizes design pixels.
+  characters: {
+    rimAlpha: 0.9, // light along the back edge
+    rimWidth: 0.6,
+    smallRimScale: 1.7, // a wider rim at game size, where a hairline would vanish
+    bounceAlpha: 0.2, // light thrown up from the ground
+    ambientAlpha: 0.16, // cool air over the feet
+    outlineScale: 0.5, // outlines, compared with the style sheet's widths
+    smallOutlineScale: 0.66, // the same at game size
+    smallOversample: 3, // game-size pictures are painted this much larger, then reduced
+  },
+
+  effects: {
+    hazardInset: 6, // forgiving hit boxes for spikes and helpers
+    coinRadius: 11,
+    snowSpeed: 26, // drifting snowflakes, pixels per second
+    stashCoinCount: 24,
+    squashMs: 140,
+    squashAmount: 0.22,
+    stretchAmount: 0.12,
+    legSwingPixels: 6,
+    stridePixels: 46,
+    sparkleCount: 4, // glints on coins, at most this many at once
+    leafCount: 8,
+    moteCount: 10,
+    birdCount: 5,
+    smokeCount: 9,
+    snowflakes: 20, // single soft flakes
+    // Desert and countryside air (about 20 moving pictures at most in each).
+    sandMoteCount: 14, // dust drifting in the evening light
+    seedCount: 8, // dandelion seeds
+    swallowCount: 4,
+    butterflyCount: 3,
+    cloudShadowCount: 2, // soft shadows sliding over the far fields
+    sailSpin: 0.32, // windmill sails, radians per second
+  },
+
+  // Scenery of the Falling (sky) and Cube worlds: moving pictures and how the light changes.
+  themes: {
+    skyBirds: 5,
+    skyWisps: 4, // thin clouds sliding past
+    skyPetals: 9,
+    skyDeepTop: 0xd88cc0, // in tall levels the view is tinted towards these on the way down
+    skyDeepFoot: 0xa878d0,
+    skyDeepPiece: 0xc49ad8, // the same for the islands behind the play layer
+    skyIsleGap: 330, // tall levels: about this far between two islands, going down
+    skyPieceDrift: 0.42, // tall levels: how much of the view's fall the islands behind show
+    skyWispDrift: 0.7,
+    balloonBobPx: 7,
+    kiteSwayDeg: 4,
+    waterPxPerSecond: 90,
+    cubeBits: 7, // felt fluff in the air
+    cubeBirds: 3,
+  },
+
+  // World 3, the Normal world.
+  normal: {
+    hens: {
+      flocks: [{ x: 540, y: 420 }, { x: 2720, y: 420 }, { x: 10520, y: 420 }],
+      scarePx: 110, // how close before they scatter
+      calmPx: 260, // how far before they wander back
+      scurryPx: 60,
+    },
+  },
+
+  // World 4, the Falling world: gliding and scrolling drops. Speeds are pixels per second.
+  falling: {
+    glideSpeed: 110, // the fastest a gliding hero falls
+    scrollSpeed: 70, // how fast the view goes down a drop when the hero does not fall faster
+    reducedMotionSpeedFactor: 0.65, // of scrollSpeed, with reduced motion on
+    followFeetAt: 0.55, // in a drop, the view catches up once the feet are this far down it
+    bottomMargin: 80, // the feet never come closer than this to the bottom of the view
+    minDropHeight: 360,
+    enterPx: 8, // this far below the top of a drop, the scrolling starts
+    rearmPx: 150, // a jump on the landing ledge never starts it again (more than a jump's height)
+    topEdgePx: 30, // the top edge catches a head this close to the top of the view
+    topEdgeWarnPx: 120, // the warning starts this far below that
+    topEdgeCostsLife: false,
+    pushSpeed: 320, // the puff of wind
+    pushThroughMs: 200, // one-way platforms let the pushed hero through for this long
+    pushNoGlideMs: 450,
+    respawnHeadroomPx: 60, // "still in view": the head is this far below the top edge's reach
+    glideSoundMs: 500, // the opening sound plays no more often than this
+    warnSoundMs: 1600,
+    hintNearPx: 150, // the glide hint shows this close to the first drop
+    hintFallMs: 250, // or after falling this long in a level that allows gliding
+  },
+
+  // World 5, the Cube world: turning rooms. Times are milliseconds, sizes pixels.
+  cube: {
+    cell: 52, // one cube; a room 9 cubes across is 468 px, inside the 540 px view
+    minHeadroom: 6, // a cell is at least this much taller than the hero
+    turnMs: 700, // the spin
+    fadeMs: 360, // with reduced motion: half fading out, half fading in
+    cooldownMs: 500, // before a switch works again after a turn
+    switchReachX: 40, // hero's middle to the switch's middle
+    switchReachY: 60, // hero's feet to the bottom of the switch's cell
+    spinShrink: 0.28, // the room draws this much smaller half way round, so its corners stay in view
+    spinCrossFade: 0.6, // the part of the turn over which the light moves back to the top
+    cameraPerSecond: 6, // how quickly the view settles on a room
+    focusMargin: 6, // this far inside the walls counts as in the room (and this far out, as gone)
+    prickleReach: 2, // prickles touch from this far away
+    lidPx: 400, // nothing gets out through the top of a room
+    sillPx: 12, // thickness of the cover over a gap in a room's floor
+  },
+
+  // World 2, the Desert: quicksand and sandstorms. Speeds are pixels per second.
+  desert: {
+    quicksand: {
+      speedMultiplier: 0.45, // walking in the sand (about 100 px/s)
+      jumpMultiplier: 0.65, // jump speed from the sand: about 49 px high instead of 116
+      sinkMs: 3700, // standing still, from the surface to the bottom
+      depth: 40, // default depth; the player is 44 tall
+      climbPxPerSecond: 90, // rising while pushing against the pit's edge
+      edgeReachPx: 6, // how close to the edge counts as pushing against it
+      minJumpClearPx: 6, // a jump from the bottom must rise at least this far above the surface
+    },
+    storm: {
+      groundPush: 140, // holding against it still gains 90 px/s
+      airPush: 195, // holding against it in the air still gains 35 px/s
+      maxStrength: 1.15, // keeps airPush below the run speed
+      shelterPx: 70, // how close behind a block counts as hiding
+      idleMs: 3500,
+      warnMs: 1800,
+      minWarnMs: 1500,
+      easyWarnMultiplier: 1.4,
+      activeMs: 3000,
+      rampMs: 300, // the push builds up over this long
+      gustEveryMs: 1100, // the wind sound repeats while it blows
+      streaks: 18, // dust sprites, shared by all storms
+    },
+  },
+} as const;
+
+export type Config = typeof CONFIG;

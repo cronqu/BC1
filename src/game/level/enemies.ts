@@ -1,0 +1,46 @@
+/** The thief's helpers, walking their patrol routes. */
+import Phaser from 'phaser';
+import { CONFIG } from '../../config';
+import type { PatrolRoute, Rect } from '../../levels/types';
+import type { LevelContext } from './context';
+
+interface Walker {
+  route: PatrolRoute;
+  image: Phaser.GameObjects.Image;
+  x: number;
+  dir: 1 | -1;
+}
+
+export class Helpers {
+  private list: Walker[];
+  private speed: number;
+
+  constructor(ctx: LevelContext, easyMode: boolean) {
+    this.speed = CONFIG.helper.speed * (easyMode ? CONFIG.helper.easySpeedMultiplier : 1);
+    this.list = ctx.level.helpers.map((route) => ({
+      route,
+      image: ctx.scene.add.image(route.x2, route.y, 'helper').setOrigin(0.5, 1).setDepth(15),
+      x: route.x2,
+      dir: -1,
+    }));
+  }
+
+  get states(): { x: number; y: number }[] {
+    return this.list.map((h) => ({ x: h.x, y: h.route.y }));
+  }
+
+  update(dt: number): void {
+    for (const h of this.list) {
+      h.x += h.dir * this.speed * (h.route.speed ?? 1) * dt;
+      if (h.x >= h.route.x2) h.dir = -1;
+      else if (h.x <= h.route.x1) h.dir = 1;
+      h.x = Phaser.Math.Clamp(h.x, h.route.x1, h.route.x2);
+      h.image.setPosition(h.x, h.route.y - Math.abs(Math.sin(h.x / 9)) * 3).setFlipX(h.dir < 0);
+    }
+  }
+
+  dangers(): Rect[] {
+    const { width: w, height: h } = CONFIG.helper;
+    return this.list.map((e) => ({ x: e.x - w / 2, y: e.route.y - h, w, h }));
+  }
+}
