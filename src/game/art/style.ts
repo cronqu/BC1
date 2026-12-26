@@ -5,13 +5,17 @@
  *     light, all baked into small pictures. Dark areas stay cosy, never frightening.
  *  2. Landmarks. Every stretch has a large set piece behind the play layer (see landmarks.ts):
  *     cabin rocks and crystals, a clock tower and domes, tree-houses and waterfalls,
- *     floating islands and rock spires, castles and trains of toy blocks.
+ *     floating islands and rock spires, castles and trains of toy blocks, houses stacked on
+ *     stilts up to the clouds, crooked houses and pumpkins under a sleepy moon.
  *  3. Colour. Ice is indigo and teal with amber lamps and an aurora; town is a coral, magenta
  *     and teal dusk; meadow is deep teal-green shade against golden sun; desert is glowing sand
  *     against plum and teal under a low sun; countryside is a clear blue midday over green fields
  *     and red roofs; sky (the Falling world) is late gold high up that turns to rose and violet
  *     on the way down; cube is felt and painted wood in sage, coral and lilac under a clear top
- *     light. No milky pastels and no pure black.
+ *     light; rung (the Ladder world) is a breezy morning in aqua, cream, terracotta and teal, with
+ *     honey-coloured timber kept for what can be climbed; spooky (the Scary world) is indigo and plum
+ *     moonlight with peach windows and teal toadstools, in clear steps of value, because the level
+ *     dims it and lets warm light back in. No milky pastels and no pure black.
  *  4. Surface. Terrain reads as material: a lit top that overhangs the body (grass, snow,
  *     moss), a textured body (strata, stones, facets, planks, bricks) and a dark underside.
  *     The walkable top edge stays exactly on the collision top.
@@ -70,7 +74,7 @@ export interface Palette {
   warm: number; // lantern and window light
 }
 
-export type ThemeId = 'meadow' | 'town' | 'ice' | 'desert' | 'countryside' | 'sky' | 'cube';
+export type ThemeId = 'meadow' | 'town' | 'ice' | 'desert' | 'countryside' | 'sky' | 'cube' | 'rung' | 'spooky';
 
 export const PALETTES: Record<ThemeId, Palette> = {
   // Practice yard, title and, later, the Normal world: deep teal shade against golden sunlight.
@@ -142,6 +146,27 @@ export const PALETTES: Record<ThemeId, Palette> = {
     block: 0xe08c84, stone: 0x8f98cc, wood: 0xc4875a,
     foliage: 0x46a07a, trunk: 0x96644c, warm: 0xffb462,
     hazard: 0xeef3fa, hazardLight: 0xff6b6b, accent: 0x5468c0,
+  },
+  // World 6, the Ladder world: a town built upward, on a bright and breezy morning. Its wood is pale honey, so
+  // ladders stand clear of everything behind them.
+  rung: {
+    skyTop: 0x2b8fb0, skyMid: 0x69c4cc, skyBottom: 0xbfe6dc, skyHorizon: 0xffe6c8,
+    sun: 0xfff6dc, sunGlow: 0xffe0a8, cloud: 0xffffff, cloudShade: 0x8fc0d0, haze: 0xa4d4d0,
+    hillFar: 0x7db6c4, ridge: 0x5a9cb0, hillNear: 0x3f7f98, close: 0x2c5f7c,
+    groundTop: 0xe0a878, groundFill: 0x8a5a4c, groundSpot: 0x4a3448,
+    block: 0xc8684e, stone: 0x9aa8b0, wood: 0xdba06c,
+    foliage: 0x3f9a62, trunk: 0x7a5244, warm: 0xffb864,
+    hazard: 0xeef3fa, hazardLight: 0xff6b6b, accent: 0x1f8f8c,
+  },
+  // World 7, the Scary world: a moonlit hollow, spooky and funny. Bright rims and warm windows hold up in the dark.
+  spooky: {
+    skyTop: 0x1a1f5c, skyMid: 0x3b3f94, skyBottom: 0x7d63b6, skyHorizon: 0xb884c0,
+    sun: 0xe8ecff, sunGlow: 0xa8b4ff, cloud: 0xb9a8e0, cloudShade: 0x4a4690, haze: 0x7f6cb4,
+    hillFar: 0x5a5aa0, ridge: 0x454e90, hillNear: 0x2c4a78, close: 0x223a64,
+    groundTop: 0x7cc47a, groundFill: 0x6a4a72, groundSpot: 0x3a2a56,
+    block: 0x7a6090, stone: 0x8488b8, wood: 0xc49a90,
+    foliage: 0x3a7a6c, trunk: 0x5a3e5c, warm: 0xffa868,
+    hazard: 0xeef3fa, hazardLight: 0xff6b6b, accent: 0x9a5cc8,
   },
 };
 

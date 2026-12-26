@@ -34,6 +34,30 @@ export interface LadderData {
   bottomY: number;
 }
 
+/**
+ * A ladder that glides along a rail between two places (game/level/ladders.ts), resting at each. x, topY and
+ * bottomY are where it starts; toX and toTopY are the far position (its length stays the same). Each stop needs
+ * a still ledge level with the ladder's top or foot.
+ */
+export interface SlidingLadderData extends LadderData {
+  id: string;
+  toX?: number; // default x (it only goes up and down)
+  toTopY?: number; // default topY (it only goes sideways)
+  travelMs?: number; // one way, default CONFIG.ladders.travelMs
+  pauseMs?: number; // rest at each stop, default CONFIG.ladders.pauseMs
+  phaseMs?: number; // how far through its cycle it starts (0: resting at the start)
+}
+
+/** A ladder that rolls away and comes back on a timer, with a warning first. It needs a ledge at its foot or top. */
+export interface RetractingLadderData extends LadderData {
+  id: string;
+  outMs?: number; // ready to climb, default CONFIG.ladders.outMs
+  warnMs?: number; // wobbling before it rolls up, default CONFIG.ladders.warnMs
+  awayMs?: number; // rolled up, default CONFIG.ladders.awayMs
+  phaseMs?: number; // how far through out, warning and away it starts
+  whenOccupied?: 'wait' | 'drop'; // default CONFIG.ladders.whenOccupied ('wait': never rolls up under the hero)
+}
+
 export interface PatrolRoute {
   x1: number;
   x2: number;
@@ -125,7 +149,13 @@ export type DecorKind =
   | 'skyTree' | 'hangingVines' | 'waterfall' | 'balloon' | 'skyKite' | 'windsock' | 'birdPerch' | 'cloudTuft' | 'pinwheels' | 'skyRock'
   // Cube.
   | 'blockTree' | 'blockBush' | 'blockFlower' | 'blockArch' | 'toyFlag' | 'blockCloud' | 'dotBlock' | 'spinningTop' | 'abacus' | 'blockStack'
-  // Both, dressed to match the theme.
+  // Rung (the Ladder world).
+  | 'stiltHouse' | 'waterTower' | 'clothesLine' | 'flowerBox' | 'weatherVane' | 'chimneyPot' | 'lanternString' | 'crateStack' | 'roofGarden' | 'signalFlag'
+  | 'pottedTree'
+  // Spooky (the Scary world). lantern and lanternLit are one lantern, unlit and lit.
+  | 'lantern' | 'lanternLit' | 'pumpkin' | 'pumpkinPatch' | 'jackLantern' | 'crookedHouse' | 'owlPost' | 'patchScarecrow' | 'cobwebBunting' | 'twistyTree'
+  | 'bareTree' | 'glowshrooms' | 'wonkyFence' | 'soupPot'
+  // All later worlds, dressed to match the theme.
   | 'marketStall' | 'well' | 'cottage';
 
 export interface DecorData {
@@ -263,6 +293,43 @@ export interface CubeRoomData {
   optional?: boolean; // its coins are optional ones, not main path ones
 }
 
+/** A fixed pool of light in a dark level. x and y are its middle. */
+export interface LightData {
+  x: number;
+  y: number;
+  radius?: number; // default CONFIG.dark.lightRadius
+  warmth?: number; // 0 plain to 1 orange lamplight, default CONFIG.dark.warmth
+}
+
+/** A lantern on a post. Walking past lights it; a lit one keeps ghosts faded. */
+export interface LanternData {
+  id: string;
+  x: number; // centre of the post
+  y: number; // the ground it stands on
+  radius?: number; // its light, default CONFIG.dark.lanternRadius
+  lit?: boolean; // default true; false starts dark until the hero walks past
+}
+
+/** The Scary world's dark (game/level/dark.ts): a circle of light round the hero, plus these lights. */
+export interface DarkData {
+  darkness?: number; // default CONFIG.dark.darkness, at most CONFIG.dark.maxDarkness
+  lights?: LightData[];
+  lanterns?: LanternData[];
+}
+
+/** A ghost (game/level/ghosts.ts): it patrols a short way, fading out and, after a tell, turning solid. */
+export interface GhostData {
+  id: string;
+  x: number; // one end of its path (middle of the ghost)
+  y: number; // the ground it floats over
+  toX?: number; // the other end; without it the ghost hovers in place
+  toY?: number;
+  visibleMs?: number; // solid, default CONFIG.ghosts.visibleMs
+  hiddenMs?: number; // faded before the tell, default CONFIG.ghosts.hiddenMs
+  offsetMs?: number; // extra faded time at the start, so neighbours differ
+  variant?: 0 | 1 | 2; // nightcap, bow, little hat
+}
+
 export interface LevelData {
   name: string;
   kind: LevelKind;
@@ -300,4 +367,10 @@ export interface LevelData {
   peek?: PeekPoint[]; // fly-over stops in order; without any, they are worked out from the level
   glide?: boolean; // holding jump while falling glides (the Falling world)
   drops?: DropData[]; // scrolling shafts, see game/level/falling.ts
+  dark?: DarkData; // the Scary world's dim light, see game/level/dark.ts
+  ghosts?: GhostData[];
+  // The Ladder world (game/level/ladders.ts).
+  slidingLadders?: SlidingLadderData[];
+  retractingLadders?: RetractingLadderData[];
+  easyLadders?: boolean; // ladders forgive: sideways needs a short hold, climbing down and hopping reach further
 }

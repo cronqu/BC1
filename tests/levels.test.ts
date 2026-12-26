@@ -21,8 +21,8 @@ describe('coins in a world with a house', () => {
   // "test:" levels are development fixtures for the engine checks, packed with coins on purpose.
   const worlds = levelIds().filter((id) => !id.startsWith('test:') && getLevel(id)!.kind === 'world' && getLevel(id)!.houses?.[0]);
 
-  it('covers the Ice world', () => {
-    expect(worlds).toContain('world:ice');
+  it('covers every built world', () => {
+    for (const id of ['ice', 'desert', 'normal', 'falling', 'cube', 'ladder', 'scary']) expect(worlds).toContain(`world:${id}`);
   });
 
   it.each(worlds)('%s leaves the stash to reach the target', (id) => {
@@ -131,6 +131,18 @@ describe('race levels', () => {
     // Short enough to lose by dawdling, long enough that a clean climb of about 55 seconds wins by far.
     expect(time).toBeGreaterThan(89);
     expect(time).toBeLessThan(111);
+  });
+
+  it.each([
+    ['ladder', 89, 105],
+    ['scary', 107, 123],
+  ] as const)('gives the %s thief, at its default position, a time that leaves a child room for mistakes', (world, least, most) => {
+    const position = CONFIG.worlds.defaultOrder.indexOf(world);
+    const speed = CONFIG.race.thiefBaseSpeed * (1 + position * CONFIG.race.thiefStepPerPosition);
+    const time = typical(`race:${world}`, 0, speed, CONFIG.race.thief);
+    console.log(`${world} race, typical thief seconds at its default position:`, time.toFixed(1));
+    expect(time).toBeGreaterThan(least);
+    expect(time).toBeLessThan(most);
   });
 });
 

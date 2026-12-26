@@ -13,6 +13,7 @@ import { EVENTS } from '../shared';
 
 /** The banner when one is gained. Short words for a young player. */
 export const POWER_UP_WORDS: Record<PowerUpId, string> = {
+  bigLantern: 'Big lantern! Your light reaches further.',
   grip: 'Grip boots! No more slipping here.',
   shield: 'Bubble shield! Your next bump is free.',
   sandShoes: 'Sand shoes! You sink much slower.',
@@ -21,6 +22,7 @@ export const POWER_UP_WORDS: Record<PowerUpId, string> = {
   magnet: 'Coin magnet! Close coins fly to you.',
   bigLeaf: 'Big leaf! Float down nice and slow.',
   cloudBoots: 'Cloud boots! Cracking floors wait longer.',
+  quickClimb: 'Quick gloves! Climb faster here.',
 };
 
 export class PowerUpView {

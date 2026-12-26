@@ -56,8 +56,10 @@ export const CONFIG = {
     bigLeafGlide: 0.67, // big leaf: glide fall speed (and how fast a drop scrolls), compared with usual
     bigLeafSize: 1.35, // how much bigger the leaf is drawn
     cloudBootsHold: 2, // cloud boots: crumbling pieces take this many times as long to break
+    quickClimbSpeed: 1.4, // quick gloves: climbing speed on ladders and ropes, compared with usual
     bannerMs: 3400, // "Grip boots! ..." stays this long
     bannerY: 208, // under the "Secret found!" message
+    bigLanternLight: 1.5, // big lantern: the circle of light in the dark, compared with usual
     badgeSize: 44, // the badges beside the score
     badgeGap: 6,
   },
@@ -442,6 +444,22 @@ export const CONFIG = {
     cubeBirds: 3,
   },
 
+  // Scenery of the Ladder (rung) and Scary (spooky) worlds.
+  newWorlds: {
+    rungBirds: 5,
+    rungBits: 7, // scraps of cloth on the breeze
+    rungDrift: 0.42, // tall levels: how much of the view's climb the stacks of houses behind show
+    rungStackGap: 420, // tall levels: about this far between two stacks
+    rungLowest: 0.4, // how high a stack reaches, as a share of the climb
+    rungHighest: 0.95,
+    rungSink: 0.2, // tall levels: the near streets sink by this share of the climb, and roofs show behind them
+    rungSinkMax: 170,
+    rungPostMax: 300, // a ledge higher than this above the next one is held by braces, not posts
+    spookyBats: 5,
+    spookyFireflies: 12,
+    spookyMists: 4, // slow banks of mist
+  },
+
   // World 3, the Normal world.
   normal: {
     hens: {
@@ -491,6 +509,103 @@ export const CONFIG = {
     prickleReach: 2, // prickles touch from this far away
     lidPx: 400, // nothing gets out through the top of a room
     sillPx: 12, // thickness of the cover over a gap in a room's floor
+  },
+
+  // World 7, the Scary world: the dark. Sizes are pixels, times milliseconds, alphas 0 to 1.
+  dark: {
+    darkness: 0.72, // how much the world is dimmed; the HUD never is
+    maxDarkness: 0.8, // no level may go darker: dim, never black
+    colour: 0x1c1660, // blue-violet, not grey
+    resolution: 4, // the dark is painted this many times smaller than the view, then stretched (cheap and soft)
+    core: 0.55, // of a light's radius: fully clear inside this, fading to dark at the edge
+    readableDarkness: 0.4, // dimmed less than this is "clearly visible" (used to check warning distances)
+    minNoticeS: 0.6, // at full run speed, the hero's light must show what is ahead at least this long before it
+    heroRadius: 190, // the circle of light around the hero
+    followPerSecond: 18, // how quickly the circle follows
+    leadPx: 26, // the circle sits this far ahead of the hero, the way they face
+    snapPx: 240, // a jump further than this (a new start, a respawn) moves the light at once
+    radiusPerSecond: 6, // how quickly the circle grows with the big lantern
+    lightRadius: 140, // a fixed light without its own radius
+    warmth: 0.6, // of a fixed light without its own: 0 plain, 1 orange lamplight
+    lanternRadius: 165, // a lit lantern's light: ghosts stay faded inside it
+    lanternHeight: 58, // the flame, above the ground the post stands on
+    lanternReachX: 60, // walking this close lights a lantern
+    lanternReachY: 110,
+    lanternGrowMs: 700,
+    unlitRadius: 52, // a faint glimmer, so an unlit lantern can be found
+    coinRadius: 34, // coins show the way
+    coinGlowAlpha: 0.34,
+    stashRadius: 100,
+    doorRadius: 90,
+    signRadius: 100,
+    portalRadius: 100,
+    secretRadius: 76,
+    hazardRadius: 52, // spikes are always visible
+    edgeRadius: 46, // so are the two sides of every gap
+    trapRadius: 46, // a resting trap
+    trapWarnRadius: 100, // a warning or working trap shows wherever it is
+    helperRadius: 64,
+    pieceRadius: 56, // levers, moving, swinging and cracking platforms, ladder tops
+    racerRadius: 100, // the thief and the rivals carry lanterns
+    glowAlpha: 0.24, // the warm colour laid over lamplight
+    peekDarkness: 0.4, // the fly-over lifts the dark
+    peekRadius: 400, // and lights what the camera looks at
+    fadePerSecond: 2.5, // how quickly the dark comes back after the fly-over
+    flickerPx: 4, // lantern flames waver this much
+    flickerAlpha: 0.035,
+    hintGapMs: 3200, // between two hints about the dark
+    hintNearPx: 170, // how close before the lantern hint
+  },
+
+  // World 7: ghosts. Only a solid, glowing ghost can bump, and that costs coins (CONFIG.bump), never a life.
+  ghosts: {
+    tellMs: 1400, // shimmer and silly sound before a ghost turns solid; never under 1200
+    minTellMs: 1200,
+    hiddenMs: 2200, // faded and harmless, before the tell (default)
+    visibleMs: 2400, // solid (default)
+    fadeMs: 600, // fading out, already harmless
+    releaseMs: 600, // after leaving a lantern's light: this long faded, then a whole tell
+    speed: 32, // px per second, slower than the helpers
+    maxPatrolPx: 240, // a ghost's path is short
+    width: 34, // hit box of a solid ghost
+    height: 40,
+    lift: 6, // the box floats this far above the ground
+    reachMargin: 10, // validation keeps paths this much further from a respawn point
+    fadedAlpha: 0.22,
+    bobPx: 4,
+    bobMs: 2600,
+    swayDeg: 4,
+    lightRadius: 66, // a solid ghost glows this far
+    hintNearPx: 260,
+    soundMarginPx: 60, // the tell is heard when the ghost is this close to the view
+  },
+
+  // World 6, the Ladder world: moving ladders and easy ladders. Sizes are pixels, times milliseconds.
+  ladders: {
+    // Sliding ladders.
+    travelMs: 2800, // one way, unless the ladder says
+    pauseMs: 2200, // rest at each stop
+    minPauseMs: 1500, // no level may give less time to get on or off
+    stopReachPx: 32, // the ledge at a stop starts at most this far to the side of the ladder
+    // Rolling ladders.
+    outMs: 5500, // ready to climb
+    warnMs: 1800, // wobbling, its foot curling up, before it goes
+    minWarnMs: 1200, // no level may warn for less
+    awayMs: 2600, // rolled up
+    rollMs: 450, // the rolling and unrolling itself, part of awayMs
+    whenOccupied: 'wait' as 'wait' | 'drop', // with the hero on it: wait for them, or roll up and drop them
+    wobblePx: 3,
+    soundPx: 600, // the warning and the rattle are heard this close
+    hintPx: 190, // how close before the first-meeting hint
+    topWidth: 36, // the top of a moving ladder can be stood on, this wide
+    // Easy ladders (only in levels with easyLadders).
+    stepOffHoldMs: 220, // sideways must be held this long to let go where there is no ledge (a jump hops meanwhile)
+    stepSnapPx: 22, // a ledge this near the feet, up or down, can be stepped on to straight from a ladder
+    stepReachPx: 30, // and starting at most this far to the side
+    downGrabPx: 34, // pressing Down on a ledge takes a ladder below from this far (usually 20)
+    airGrabPx: 28, // grabbing in mid-air (usually 20)
+    hopGrabPx: 30, // after jumping off a ladder, the next one is caught from this far
+    hopOverPx: 48, // and from this far above its top, since a hop rises high
   },
 
   // World 2, the Desert: quicksand and sandstorms. Speeds are pixels per second.

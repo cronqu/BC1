@@ -213,8 +213,8 @@ export function roomy(w: number, h: number, side: number, top: number, draw: Dra
   };
 }
 
-export function lantern(c: C, x: number, y: number, warm: number, size = 5): void {
-  glow(c, x, y, size * 6, 0xff8a42, 0.5);
+export function lantern(c: C, x: number, y: number, warm: number, size = 5, halo = size * 6): void {
+  glow(c, x, y, halo, 0xff8a42, 0.5);
   c.fillStyle = css(0x2a2140);
   c.fillRect(x - 0.7, y - size * 2.2, 1.4, size * 1.4);
   path(c, [[x - size * 1.1, y - size * 0.8], [x, y - size * 1.7], [x + size * 1.1, y - size * 0.8]]);

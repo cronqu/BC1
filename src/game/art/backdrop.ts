@@ -13,7 +13,9 @@ import { COUNTRY_LAYERS } from './countryScenery';
 import { CUBE_LAYERS, cubeCloud, cubeSun } from './cubeScenery';
 import { DESERT_LAYERS } from './desertScenery';
 import { cottage, DEEP, falls, LAYER_H, LAYER_W, land, mist, mountain, put, ridgeY, WHITE, type HouseLook, type Painter } from './sceneryKit';
+import { paintRoofscape, RUNG_LAYERS } from './rungScenery';
 import { cloudHeap, SKY_LAYERS } from './skyScenery';
+import { paintMoon, SPOOKY_LAYERS } from './spookyScenery';
 import { mix, PALETTES, type Palette, type ThemeId } from './style';
 
 export { cottage, falls, LAYER_H, LAYER_W } from './sceneryKit';
@@ -262,7 +264,7 @@ const MEADOW: Painter[] = [
   },
 ];
 
-const PAINTERS: Record<ThemeId, Painter[]> = { ice: ICE, town: TOWN, meadow: MEADOW, desert: DESERT_LAYERS, countryside: COUNTRY_LAYERS, sky: SKY_LAYERS, cube: CUBE_LAYERS };
+const PAINTERS: Record<ThemeId, Painter[]> = { ice: ICE, town: TOWN, meadow: MEADOW, desert: DESERT_LAYERS, countryside: COUNTRY_LAYERS, sky: SKY_LAYERS, cube: CUBE_LAYERS, rung: RUNG_LAYERS, spooky: SPOOKY_LAYERS };
 
 export const layerKey = (theme: ThemeId, index: number): string => `${LAYERS[index].name}-${theme}`;
 
@@ -350,7 +352,7 @@ function aurora(c: C, w: number): void {
 }
 
 /** Where the sun or moon stands, from the left as a share of the width, and its height. */
-export const SUN: Record<ThemeId, { at: number; y: number }> = { ice: { at: 0.78, y: 104 }, town: { at: 0.7, y: 268 }, meadow: { at: 0.78, y: 92 }, desert: { at: 0.66, y: 158 }, countryside: { at: 0.86, y: 62 }, sky: { at: 0.72, y: 132 }, cube: { at: 0.82, y: 84 } };
+export const SUN: Record<ThemeId, { at: number; y: number }> = { ice: { at: 0.78, y: 104 }, town: { at: 0.7, y: 268 }, meadow: { at: 0.78, y: 92 }, desert: { at: 0.66, y: 158 }, countryside: { at: 0.86, y: 62 }, sky: { at: 0.72, y: 132 }, cube: { at: 0.82, y: 84 }, rung: { at: 0.84, y: 74 }, spooky: { at: 0.7, y: 118 } };
 
 /** The whole sky with its light, clouds and rays, as wide as the picture. */
 export function paintSky(c: C, theme: ThemeId, w: number, h: number): void {
@@ -383,9 +385,17 @@ export function paintSky(c: C, theme: ThemeId, w: number, h: number): void {
   if (theme === 'town') glow(c, sun.x, sun.y + 60, 520, 0xffb070, 0.4);
   if (theme === 'desert') glow(c, sun.x, sun.y + 40, 460, 0xffb080, 0.45);
   if (theme === 'sky') glow(c, sun.x, sun.y + 30, 420, 0xffc8a0, 0.4);
+  if (theme === 'spooky') {
+    for (let i = 0; i < 150; i++) {
+      const [x, y, q] = [rand() * w, rand() ** 1.5 * 280, 0.5 + rand() ** 3 * 1.5];
+      if (q > 1.5) glow(c, x, y, q * 5, 0xc8d0ff, 0.5);
+      circle(c, x, y, q, css(i % 5 ? 0xe4e8ff : 0xffd0e8, 0.4 + rand() * 0.5));
+    }
+  }
   // The sun, or a soft moon.
   const r = theme === 'town' ? 46 : theme === 'desert' ? 70 : theme === 'sky' ? 44 : 30;
   if (theme === 'cube') cubeSun(c, sun.x, sun.y, 66);
+  else if (theme === 'spooky') paintMoon(c, sun.x, sun.y, 64);
   else {
     glow(c, sun.x, sun.y, r * 2.4, p.sun, 0.75);
     circle(c, sun.x, sun.y, r, gradient(c, sun.x, sun.y - r, sun.x, sun.y + r, [[0, WHITE], [1, p.sun]]));
@@ -428,6 +438,23 @@ export function paintSky(c: C, theme: ThemeId, w: number, h: number): void {
     });
     for (let i = 0; i < n + 1; i++) cloudBank(c, 40 + i * 350, 104 + ((i * 67) % 58), 240 + (i % 2) * 60, 74, p, 131 + i * 3, 0.85, true);
     for (let i = 0; i < n + 1; i++) cloudBank(c, 200 + i * 320, 232, 330, 70, p, 160 + i, 0.8, true);
+  } else if (theme === 'rung') {
+    // Combed streaks and brisk white clouds, small and high.
+    softly(c, w, h, 3, (s) => {
+      for (let i = 0; i < 14; i++) ellipse(s, rand() * w, 20 + rand() * 120, 70 + rand() * 140, 2 + rand() * 4, css(WHITE, 0.42));
+    });
+    for (let i = 0; i < n + 1; i++) cloudBank(c, 60 + i * 330, 92 + ((i * 61) % 56), 170 + (i % 2) * 60, 56, p, 211 + i * 3, 0.95, true);
+    for (let i = 0; i < n + 1; i++) cloudBank(c, 220 + i * 300, 196, 260, 46, p, 240 + i, 0.8, true);
+  } else if (theme === 'spooky') {
+    // Thin violet clouds drawn across the moonlight, and a low bank over the hills.
+    softly(c, w, h, 2.5, (s) => {
+      for (let i = 0; i < 20; i++) {
+        const [x, y, wide] = [rand() * w, 40 + rand() * 190, 80 + rand() * 180];
+        ellipse(s, x, y + 3, wide, 3 + rand() * 6, css(0x3a3484, 0.3));
+        ellipse(s, x + 12, y, wide * 0.84, 2 + rand() * 3.4, css(mix(0x8f86d8, 0xd8a4d0, y / 230), 0.42));
+      }
+    });
+    for (let i = 0; i < n + 1; i++) cloudBank(c, 30 + i * 340, 206 + (i % 2) * 18, 270, 40, p, 171 + i, 0.62);
   } else if (theme === 'cube') {
     // Big felt panels for a sky, and clouds of soft white blocks.
     for (let y = 0, row = 0; y < h; y += 90, row++) {
@@ -448,7 +475,7 @@ export function paintSky(c: C, theme: ThemeId, w: number, h: number): void {
   // Slanting shafts of light.
   softly(c, w, h, 4, (s) => {
     s.globalCompositeOperation = 'lighter';
-    const strength = theme === 'meadow' ? 0.17 : theme === 'town' ? 0.1 : theme === 'ice' ? 0.06 : theme === 'desert' || theme === 'sky' ? 0.12 : theme === 'cube' ? 0.04 : 0.07;
+    const strength = theme === 'meadow' ? 0.17 : theme === 'town' ? 0.1 : theme === 'ice' ? 0.06 : theme === 'desert' || theme === 'sky' ? 0.12 : theme === 'cube' ? 0.04 : theme === 'rung' ? 0.1 : 0.07;
     for (let i = 0; i < 9; i++) {
       const x = sun.x - 520 + i * 104 + rand() * 40;
       const wide = 16 + rand() * 46;
@@ -504,6 +531,7 @@ export function ensureBackdropTextures(scene: Phaser.Scene, theme: ThemeId): voi
     glow(c, 130, 130, 130, p.sunGlow, 0.75);
     glow(c, 130, 130, 62, p.sun, 0.8);
     if (theme === 'cube') cubeSun(c, 130, 130, 60);
+    else if (theme === 'spooky') paintMoon(c, 130, 130, 44);
     else circle(c, 130, 130, 30, css(p.sun));
   });
   canvasTexture(scene, `cloud-${theme}`, 210, 80, (c) => cloudPicture(c, p, 5));
@@ -529,6 +557,13 @@ export function midTexture(scene: Phaser.Scene, theme: ThemeId, horizon: number)
       c.drawImage(source, 0, horizon - LAYERS[i].above - MID.top);
     }
     // The foot melts into the ground colour below it. Only tall levels show this part.
+    if (theme === 'rung') {
+      // In the Ladder world it melts away, so that the roofs further down show through.
+      c.globalCompositeOperation = 'destination-out';
+      c.fillStyle = gradient(c, 0, LAYER_H - 40, 0, LAYER_H - 4, [[0, 0x000000, 0], [1, 0x000000]]);
+      c.fillRect(0, LAYER_H - 40, LAYER_W, 40);
+      return;
+    }
     const floor = floorColour(theme);
     c.fillStyle = gradient(c, 0, LAYER_H - 24, 0, LAYER_H - 2, [[0, floor, 0], [1, floor]]);
     c.fillRect(0, LAYER_H - 24, LAYER_W, 24);
@@ -546,9 +581,9 @@ export function vistaTexture(scene: Phaser.Scene, theme: ThemeId, width: number,
     c.fillRect(0, far + LAYER_H - 1, width, Math.max(0, height - far - LAYER_H + 1));
     // The sun or moon also lights the air in front of the ridges.
     const sun = { x: width * SUN[theme].at, y: SUN[theme].y };
-    glow(c, sun.x, sun.y + (theme === 'town' ? 0 : 60), 300, PALETTES[theme].sunGlow, theme === 'ice' ? 0.12 : theme === 'countryside' ? 0.16 : theme === 'cube' ? 0.1 : 0.3);
+    glow(c, sun.x, sun.y + (theme === 'town' ? 0 : 60), 300, PALETTES[theme].sunGlow, theme === 'ice' ? 0.12 : theme === 'countryside' || theme === 'spooky' ? 0.16 : theme === 'cube' || theme === 'rung' ? 0.1 : 0.3);
     // The corner away from the light is deepest.
-    const corners = theme === 'countryside' ? ([[0, 0.24], [width, 0]] as const) : theme === 'sky' || theme === 'cube' ? ([[0, 0.2], [width, 0.04]] as const) : ([[0, 0.46], [width, 0.2]] as const);
+    const corners = theme === 'countryside' ? ([[0, 0.24], [width, 0]] as const) : theme === 'sky' || theme === 'cube' || theme === 'rung' ? ([[0, 0.2], [width, 0.04]] as const) : ([[0, 0.46], [width, 0.2]] as const);
     for (const [x, dark] of corners) {
       const reach = width * (x ? 0.2 : 0.46);
       const g = c.createRadialGradient(x, 0, 0, x, 0, reach);
@@ -564,6 +599,8 @@ export function vistaTexture(scene: Phaser.Scene, theme: ThemeId, width: number,
       const floor = floorColour(theme);
       c.fillStyle = gradient(c, 0, end, 0, height, [[0, floor], [1, mix(floor, DEEP, 0.4)]]);
       c.fillRect(0, end, width, height - end);
+      // Between the towers of the Ladder world the town goes on, roof behind roof.
+      if (theme === 'rung') paintRoofscape(c, width, far + LAYER_H - 6, height);
       // Under the islands there is only more cloud, row behind row.
       if (theme === 'sky') {
         c.fillStyle = css(PALETTES[theme].close);

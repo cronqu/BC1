@@ -7,6 +7,7 @@ import type { PlatformStyle, SurfaceKind } from '../../levels/types';
 import { circle, css, ellipse, gradient, grain, path, random, roundRect, type C } from './canvas';
 import { DIM, TOY, toyBlock, type Mark } from './cubeScenery';
 import { edge, mix, PALETTES, type ThemeId } from './style';
+import { paintRungSpookyTerrain } from './terrainRungSpooky';
 
 export const PAD = { top: 8, bottom: 24 } as const;
 
@@ -21,7 +22,7 @@ const DEEP = 0x0e1038;
 const PERIOD = 512;
 
 /** Places `count` details along the platform. Those near a chunk edge are drawn again across the join. */
-function along(w: number, count: number, seed: number, reach: number, last: boolean, draw: (x: number, r1: number, r2: number, r3: number, i: number) => void): void {
+export function along(w: number, count: number, seed: number, reach: number, last: boolean, draw: (x: number, r1: number, r2: number, r3: number, i: number) => void): void {
   const rand = random(seed);
   for (let i = 0; i < count; i++) {
     const x = rand() * PERIOD;
@@ -57,6 +58,11 @@ export function paintTerrain(
 ): void {
   if (theme === 'cube') return paintToyTerrain(c, look, w, h, first, last);
   if (theme === 'sky' && look.style === 'block' && look.surface !== 'ice') return paintCloudShelf(c, w, h, first, last);
+  if (theme === 'rung' || theme === 'spooky') {
+    paintRungSpookyTerrain(c, theme, look, w, h, first, last);
+    if (look.surface === 'ice') drawCap(c, 'ice', look, w, h, first ? 1 : -24, last ? w - 1 : w + 24, 6, last);
+    return;
+  }
   const p = PALETTES[theme];
   const top = PAD.top;
   const x = first ? 1 : -24;

@@ -1,6 +1,7 @@
 /** Decides whether a spot is a fair place to come back to. Only still, solid ground counts. */
 import { CONFIG } from '../../config';
 import type { LevelData } from '../../levels/types';
+import { ghostReaches } from './ghostPlan';
 
 export function isSafeSpot(level: LevelData, x: number, y: number): boolean {
   const P = CONFIG.player;
@@ -20,5 +21,7 @@ export function isSafeSpot(level: LevelData, x: number, y: number): boolean {
   const helper = level.helpers.some((h) => near(h.x1, h.x2, h.y, P.safeGroundHelperMargin));
   // Quicksand is never safe, and neither is its rim.
   const sand = (level.quicksand ?? []).some((q) => near(q.x, q.x + q.w, q.y, P.safeGroundEdgeMargin));
-  return !hazard && !trap && !helper && !sand;
+  // Nor anywhere a ghost can turn solid on top of the hero.
+  const ghost = (level.ghosts ?? []).some((g) => ghostReaches(level, g, x, y));
+  return !hazard && !trap && !helper && !sand && !ghost;
 }

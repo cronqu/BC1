@@ -5,7 +5,7 @@
 import { CONFIG } from '../../config';
 import { STEPS_PER_BAR, TRACKS, notes, type Note, type Track, type TrackId } from './tracks';
 
-export type SfxId = 'coin' | 'jump' | 'land' | 'hurt' | 'click' | 'countdown' | 'go' | 'save' | 'portalHum' | 'portalOpen' | 'portalUse' | 'stormWarn' | 'stormBlow'
+export type SfxId = 'ghostTell' | 'lantern' | 'coin' | 'jump' | 'land' | 'hurt' | 'click' | 'countdown' | 'go' | 'save' | 'portalHum' | 'portalOpen' | 'portalUse' | 'stormWarn' | 'stormBlow'
   // Falling world
   | 'glide' | 'edgeWarn' | 'edgePush'
   // Cube world
@@ -15,7 +15,9 @@ export type SfxId = 'coin' | 'jump' | 'land' | 'hurt' | 'click' | 'countdown' | 
   // Power-ups
   | 'powerUp' | 'pop'
   // Kinder play: a bump from a helper, and the rescue bubble
-  | 'bump' | 'rescue';
+  | 'bump' | 'rescue'
+  // Ladder world: a rolling ladder's warning, and the rattle as it rolls
+  | 'ladderWarn' | 'ladderRoll';
 
 export interface Settings {
   musicVolume: number;
@@ -309,6 +311,15 @@ export class AudioEngine {
         case 'rescue': // a gentle rising bubble
           [523, 659, 784, 1047].forEach((hz, i) => play(hz, i * 0.12, 0.3, 0.08, hz * 1.06));
           break;
+        case 'ladderWarn': // two creaky knocks, then a third
+          [0, 0.22, 0.55].forEach((at, i) => play(i === 2 ? 392 : 330, at, 0.14, 0.11, i === 2 ? 294 : 262, 'triangle'));
+          break;
+        case 'ladderRoll': // a wooden rattle
+          [0, 0.07, 0.14, 0.21].forEach((at, i) => {
+            play(220 + i * 45, at, 0.05, 0.07, undefined, 'triangle');
+            this.hiss(out, t + at, 1200, 0.03, 0.04);
+          });
+          break;
         case 'click':
           play(660, 0, 0.06, 0.12, 880, 'triangle');
           break;
@@ -375,6 +386,16 @@ export class AudioEngine {
           this.wind(out, t, 380, 700, 0.6, 0.09);
           play(262, 0.02, 0.3, 0.09, 330, 'triangle');
           play(392, 0.3, 0.34, 0.08, 440, 'triangle');
+          break;
+        case 'ghostTell': // a silly wobbly "woo-oo-OOP"
+          play(330, 0, 0.34, 0.09, 494);
+          play(494, 0.32, 0.34, 0.08, 349);
+          play(392, 0.68, 0.2, 0.08, 880, 'triangle');
+          break;
+        case 'lantern': // a soft puff and two warm notes
+          this.hiss(out, t, 900, 0.18, 0.04);
+          play(523, 0.04, 0.35, 0.09);
+          play(784, 0.16, 0.6, 0.08);
           break;
         case 'portalHum':
           play(392, 0, 0.9, 0.09 * strength, 415);

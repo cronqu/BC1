@@ -36,6 +36,8 @@ export class Background {
   private setPieces: SetPieces;
   /** How deep the light is set for, in steps. Only tall levels of the Falling world use it. */
   private depth = -1;
+  /** Where the near scenery stands. In tall levels of the Ladder world it sinks as the view climbs. */
+  private midTop = 0;
 
   constructor(
     private scene: Phaser.Scene,
@@ -62,6 +64,7 @@ export class Background {
       .setOrigin(0)
       .setScrollFactor(0)
       .setDepth(-26);
+    this.midTop = this.mid.y;
     this.setPieces = new SetPieces(scene, level);
 
     if (theme === 'ice') {
@@ -130,12 +133,22 @@ export class Background {
     this.mid.setTint(mix(top, foot, a), mix(top, foot, a), mix(top, foot, b), mix(top, foot, b));
   }
 
+  /** In the Ladder world the streets drop away below as the view climbs. */
+  private sink(scrollY: number): void {
+    const { level } = this;
+    const room = level.height - CONFIG.view.height;
+    if (level.theme !== 'rung' || level.race || room <= 0) return;
+    const { rungSink, rungSinkMax } = CONFIG.newWorlds;
+    this.mid.y = this.midTop + Math.min(rungSinkMax, Math.max(0, room - scrollY) * rungSink);
+  }
+
   update(deltaMs: number): void {
     const cam = this.scene.cameras.main;
     this.fallen += deltaMs / 1000;
     if (cam.width !== this.width) this.resize(cam.width);
     this.uncover();
     this.deepen(cam.scrollY);
+    this.sink(cam.scrollY);
     this.mid.tilePositionX = MID_OFFSET + cam.scrollX * MID.parallax + this.shown.x;
     this.setPieces.update(this.shown.w < cam.width, deltaMs);
     const span = cam.width + 24;

@@ -9,6 +9,8 @@ import { canvasTexture, circle, css, ellipse, foliage, glow, gradient, grain, ra
 import { DIM, heap, TOY, toyBlock } from '../art/cubeScenery';
 import { palm } from '../art/desertScenery';
 import { FLOATING, landmarkTexture, millSails, STANDING } from '../art/landmarks';
+import { STOREY_W, STOREYS, type StoreyKind } from '../art/rungScenery';
+import { isOwn, paintFrame, paintRungDepths, STOREY_FOOT, storeyTexture } from '../art/sceneRungSpooky';
 import { BLOSSOM, cloudHeap, TURF } from '../art/skyScenery';
 import { mix, PALETTES, type ThemeId } from '../art/style';
 
@@ -27,6 +29,8 @@ interface Slider {
   spin?: number;
   /** Set for pieces that also slide up as the view goes down: the foot on screen at scroll 0. */
   y?: number;
+  /** How much of the view's fall such a piece shows, if not CONFIG.themes.skyPieceDrift. */
+  drift?: number;
 }
 
 /** What drifts by at every height in the tall levels of the Falling world. All of it floats. */
@@ -40,6 +44,7 @@ export class SetPieces {
     private level: LevelData,
   ) {
     if (this.falls()) this.placeIslands();
+    else if (this.climbs()) this.placeStacks();
     else this.placeLandmarks();
     this.fillGaps();
     // Tall levels would have the frame pass over their ledges.
@@ -49,6 +54,47 @@ export class SetPieces {
   private falls(): boolean {
     const { theme, race, height } = this.level;
     return theme === 'sky' && !race && height > CONFIG.view.height;
+  }
+
+  /** A tall level of the Ladder world. */
+  private climbs(): boolean {
+    const { theme, race, height } = this.level;
+    return theme === 'rung' && !race && height > CONFIG.view.height;
+  }
+
+  /** Houses, tanks and gardens stacked on each other from the street to the clouds, with kites between them. */
+  private placeStacks(): void {
+    const { scene, level } = this;
+    const near = CONFIG.camera.landmarkParallax;
+    const { rungDrift: drift, rungStackGap: gap, rungLowest, rungHighest } = CONFIG.newWorlds;
+    const rand = random(level.width + level.height);
+    const reach = level.width * near + CONFIG.view.maxWidth * (1 - near);
+    const climb = (level.height - CONFIG.view.height) * drift;
+    const foot = HORIZON + SUNK + climb;
+    const pin = (y: number): void => void Object.assign(this.sliders[this.sliders.length - 1], { y, drift });
+    const middle: StoreyKind[] = ['house', 'garden', 'shop', 'tank'];
+    for (let x = 30 + rand() * 60, i = 0; x < reach; x += gap + rand() * 160, i++) {
+      const tall = 330 + climb * (i % 2 ? rungLowest + rand() * 0.2 : rungHighest - rand() * 0.25);
+      const scale = 0.94 + rand() * 0.12;
+      const kinds: StoreyKind[] = ['foot'];
+      let sum = STOREYS.foot;
+      for (let k = i; sum + STOREYS.cap < tall; k++) {
+        kinds.push(middle[k % 4]);
+        sum += STOREYS[middle[k % 4]];
+      }
+      kinds.push('cap');
+      // From the top down, so each deck lies over the posts of the storey below it.
+      let y = foot - (sum + STOREYS.cap) * scale;
+      for (let k = kinds.length - 1; k >= 0; k--) {
+        y += STOREYS[kinds[k]] * scale;
+        this.slide(storeyTexture(scene, kinds[k], i + k), x, 0, near, -20, scale);
+        pin(y + STOREY_FOOT * scale);
+      }
+      // Something in the air between this stack and the next.
+      const float = landmarkTexture(scene, level.theme, FLOATING.rung[i % 2]);
+      this.slide(float, x + STOREY_W + 10 + rand() * 60, 0, near * 0.8, -21, 0.8);
+      pin(foot - 300 - climb * (0.25 + rand() * 0.7));
+    }
   }
 
   /** Islands and balloons at every height, deeper in colour the lower they are. */
@@ -112,6 +158,7 @@ export class SetPieces {
   private fillGaps(): void {
     const { level, scene } = this;
     if (this.falls()) return;
+    if (this.climbs()) return; // the town goes on below the street, roof behind roof
     if (level.drops) return; // ledges at many heights over open sky: there is no one street with gaps in it
     const step = 5;
     const street = level.spawn.y;
@@ -151,7 +198,7 @@ export class SetPieces {
       if (s.spin) s.image.rotation += (s.spin * deltaMs) / 1000;
       let seen = x - (s.spin ? s.w : 0) < cam.width && x + s.w > 0 && !(covered && s.factor < 1);
       if (s.y !== undefined) {
-        const y = s.y - cam.scrollY * CONFIG.themes.skyPieceDrift;
+        const y = s.y - cam.scrollY * (s.drift ?? CONFIG.themes.skyPieceDrift);
         seen &&= y > 0 && y - s.image.displayHeight < cam.height;
         if (seen) s.image.y = y;
       }
@@ -168,6 +215,7 @@ function frameTexture(scene: Phaser.Scene, theme: ThemeId, where: 'low' | 'high'
   const p = PALETTES[theme];
   return canvasTexture(scene, `frame-${theme}-${where}-${variant}`, w, h, (c) => {
     softly(c, w, h, 1.7, (s) => {
+      if (isOwn(theme)) return paintFrame(s, theme, where, variant, w, h);
       const rand = random(variant * 71 + theme.length + (where === 'low' ? 3 : 40));
       const dark = mix(p.close, DEEP, 0.72);
       if (where === 'low') {
@@ -321,8 +369,8 @@ function depthsTexture(scene: Phaser.Scene, theme: ThemeId, w: number): string {
   const p = PALETTES[theme];
   const h = CONFIG.view.height - HORIZON + 26;
   return canvasTexture(scene, `depths-${theme}-${w}`, w, h, (c) => {
-    const back = theme === 'sky' ? 0x6a56a0 : theme === 'cube' ? 0x4a5c94 : mix(p.close, DEEP, 0.3);
-    const air = theme === 'ice' ? 0x3f9fc0 : theme === 'town' ? 0xc0508a : theme === 'desert' ? 0xd0687a : theme === 'countryside' ? 0x5ab4b0 : theme === 'sky' ? 0xc48cc4 : theme === 'cube' ? 0x7aa8c8 : 0x4fb088;
+    const back = theme === 'sky' ? 0x6a56a0 : theme === 'cube' ? 0x4a5c94 : theme === 'rung' ? 0x4a8a98 : theme === 'spooky' ? 0x2a2760 : mix(p.close, DEEP, 0.3);
+    const air = theme === 'ice' ? 0x3f9fc0 : theme === 'town' ? 0xc0508a : theme === 'desert' ? 0xd0687a : theme === 'countryside' ? 0x5ab4b0 : theme === 'sky' ? 0xc48cc4 : theme === 'cube' ? 0x7aa8c8 : theme === 'rung' ? 0x74b8bc : theme === 'spooky' ? 0x5c74c4 : 0x4fb088;
     c.fillStyle = gradient(c, 0, 0, 0, h, [[0, back, 0], [0.14, back, 0.75], [0.24, back], [0.62, mix(back, air, 0.34)], [1, mix(back, air, 0.6)]]);
     c.fillRect(0, 0, w, h);
     const rand = random(w + 3);
@@ -335,6 +383,10 @@ function depthsTexture(scene: Phaser.Scene, theme: ThemeId, w: number): string {
         c.fillStyle = css(mix(0x7a62b0, 0x4c3f88, row / 2));
         c.fillRect(0, 87 + row * 34, w, h);
       }
+      return grain(c, w, h, 0.08);
+    }
+    if (theme === 'rung') {
+      paintRungDepths(c, w, h, back, air);
       return grain(c, w, h, 0.08);
     }
     if (theme === 'cube') {

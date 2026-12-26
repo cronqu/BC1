@@ -21,6 +21,11 @@ import type { LevelScene } from './LevelScene';
 const INK = 0x1d2433;
 
 const HINTS: Record<HintId, { keys: string; touch: string }> = {
+  ladderSlide: { keys: 'This ladder slides. Hop on!', touch: 'This ladder slides. Hop on!' },
+  ladderRoll: { keys: 'This ladder rolls up. Wait for it.', touch: 'This ladder rolls up. Wait for it.' },
+  dark: { keys: 'Your lantern lights the way.', touch: 'Your lantern lights the way.' },
+  lantern: { keys: 'Lanterns keep ghosts away.', touch: 'Lanterns keep ghosts away.' },
+  ghost: { keys: 'Ghosts can only bump you when they glow. Wait, then go!', touch: 'Ghosts can only bump you when they glow. Wait, then go!' },
   quicksand: { keys: 'Quicksand! Keep jumping to get out', touch: 'Quicksand! Keep jumping to get out' },
   storm: { keys: 'A sandstorm is coming! Hide behind a rock.', touch: 'A sandstorm is coming! Hide behind a rock.' },
   move: { keys: 'Arrow keys or A and D to move', touch: 'Use the pad to move' },

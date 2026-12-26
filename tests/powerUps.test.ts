@@ -136,7 +136,7 @@ describe('saving power-ups', () => {
   });
 });
 
-describe('the ten secrets', () => {
+describe('the fourteen secrets', () => {
   const given = (world: string) => getLevel(`world:${world}`)!.secrets!.map((s) => s.powerUp);
 
   it('each give a power-up, in the order of the level data', () => {
@@ -145,10 +145,12 @@ describe('the ten secrets', () => {
     expect(given('normal')).toEqual(['spring', 'magnet']);
     expect(given('falling')).toEqual(['bigLeaf', 'cloudBoots']);
     expect(given('cube')).toEqual(['magnet', 'shield']);
+    expect(given('ladder')).toEqual(['quickClimb', 'spring']);
+    expect(given('scary')).toEqual(['bigLantern', 'shield']);
   });
 
   it('use every power-up somewhere', () => {
-    const used = new Set(['ice', 'desert', 'normal', 'falling', 'cube'].flatMap(given));
+    const used = new Set(['ice', 'desert', 'normal', 'falling', 'cube', 'ladder', 'scary'].flatMap(given));
     expect([...used].sort()).toEqual([...POWER_UPS].sort());
   });
 

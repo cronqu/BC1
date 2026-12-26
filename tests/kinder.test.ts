@@ -9,7 +9,7 @@ import type { LevelData } from '../src/levels/types';
 import { cancelNextCost, chargeBump, chargeHazard, coinsNeededToRespawn, loseRace } from '../src/rules';
 import { game } from './helpers';
 
-const RACES = ['openingRace', 'race:ice', 'race:desert', 'race:normal', 'race:falling', 'race:cube'];
+const RACES = ['openingRace', 'race:ice', 'race:desert', 'race:normal', 'race:falling', 'race:cube', 'race:ladder', 'race:scary'];
 const TOWER_LEFT = 90;
 const TOWER_RIGHT = 1420;
 
@@ -38,7 +38,7 @@ describe('a bump from a helper', () => {
     for (let i = 0; i < 4; i++) state = chargeBump(state).state;
     // With only 30 coins still lying about there is not enough left, so the collected ones return.
     expect(coinsNeededToRespawn(30, false, state.score)).toBe(true);
-    for (const id of ['ice', 'desert', 'normal', 'falling', 'cube']) {
+    for (const id of ['ice', 'desert', 'normal', 'falling', 'cube', 'ladder', 'scary']) {
       const coins = allCoins(getLevel(`world:${id}`)!).length * CONFIG.points.perCoin;
       expect(coins, id).toBeGreaterThanOrEqual(CONFIG.points.worldTarget);
     }
@@ -85,9 +85,10 @@ describe('safe climbing', () => {
     throw new Error(`no safe spot on storey ${n}`);
   };
 
-  it('is on for every race and off for the worlds', () => {
+  it('is on for every race, off for the first five worlds, and on for the two with a climb in them', () => {
     for (const id of RACES) expect(climbOf(getLevel(id)!), id).not.toBeNull();
     for (const id of ['ice', 'desert', 'normal', 'falling', 'cube']) expect(climbOf(getLevel(`world:${id}`)!), id).toBeNull();
+    for (const id of ['ladder', 'scary']) expect(climbOf(getLevel(`world:${id}`)!)?.zones?.length, id).toBeGreaterThan(0);
     expect(climbOf({ ...level, climb: false })).toBeNull();
   });
 
@@ -181,7 +182,8 @@ describe('safe climbing', () => {
 
 describe('falls in the worlds (no rescue needed)', () => {
   it('always has safe ground within about a screen, so a pit never sends the hero far back', () => {
-    for (const id of ['ice', 'desert', 'normal', 'cube']) {
+    // The Ladder world is tall on purpose: its climb zones catch long falls instead.
+    for (const id of ['ice', 'desert', 'normal', 'cube', 'scary']) {
       const level = getLevel(`world:${id}`)!;
       const columns: number[] = [];
       for (let x = 20; x < level.width - 20; x += 10) {

@@ -50,6 +50,6 @@ export const EVENTS = {
   powerUp: 'coin:power-up',
 } as const;
 
-export type HintId = 'move' | 'jump' | 'climb' | 'interact' | 'stash' | 'ice' | 'crumble' | 'portal' | 'quicksand' | 'storm' | 'glide' | 'turn';
+export type HintId = 'ladderSlide' | 'ladderRoll' | 'dark' | 'lantern' | 'ghost' | 'move' | 'jump' | 'climb' | 'interact' | 'stash' | 'ice' | 'crumble' | 'portal' | 'quicksand' | 'storm' | 'glide' | 'turn';
 
 export const FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';

@@ -7,14 +7,20 @@ import { fallingWorld } from './falling';
 import { fallingRace } from './fallingRace';
 import { iceWorld } from './ice';
 import { iceRace } from './iceRace';
+import { ladderWorld } from './ladder';
+import { ladderRace } from './ladderRace';
 import { normalWorld } from './normal';
 import { normalRace } from './normalRace';
 import { openingRace } from './openingRace';
 import { practiceYard } from './practiceYard';
 import { testFalling } from './testFalling';
+import { scaryWorld } from './scary';
+import { scaryRace } from './scaryRace';
+import { testScary } from './testScary';
 import { testCube } from './testCube';
+import { testLadder } from './testLadder';
 import { testWorld } from './testWorld';
-import { countrysideDemo, countrysideRaceDemo, cubeDemo, cubeRaceDemo, desertDemo, desertRaceDemo, skyDemo, skyRaceDemo } from './themeDemo';
+import { countrysideDemo, countrysideRaceDemo, cubeDemo, cubeRaceDemo, desertDemo, desertRaceDemo, rungDemo, rungRaceDemo, rungStreetDemo, skyDemo, skyRaceDemo, spookyDemo, spookyRaceDemo } from './themeDemo';
 import type { LevelData } from './types';
 
 const LEVELS: Record<string, LevelData> = {
@@ -30,9 +36,15 @@ const LEVELS: Record<string, LevelData> = {
   'world:falling': fallingWorld,
   'race:cube': cubeRace,
   'world:cube': cubeWorld,
+  'race:ladder': ladderRace,
+  'world:ladder': ladderWorld,
+  'race:scary': scaryRace,
+  'world:scary': scaryWorld,
   'test:world': testWorld, // development playtest: every element close together
   'test:falling': testFalling, // development playtest: gliding and scrolling drops
+  'test:scary': testScary, // development playtest: the dark, lanterns and ghosts
   'test:cube': testCube, // development playtest: turning rooms
+  'test:ladder': testLadder, // development playtest: sliding and rolling ladders, a tall climb
   // Development fixtures that show everything a theme can draw.
   'test:desert': desertDemo,
   'test:countryside': countrysideDemo,
@@ -42,6 +54,11 @@ const LEVELS: Record<string, LevelData> = {
   'test:cube-demo': cubeDemo,
   'test:race-sky': skyRaceDemo,
   'test:race-cube': cubeRaceDemo,
+  'test:rung': rungDemo,
+  'test:rung-street': rungStreetDemo,
+  'test:spooky': spookyDemo,
+  'test:race-rung': rungRaceDemo,
+  'test:race-spooky': spookyRaceDemo,
 };
 
 export function getLevel(id: string): LevelData | null {

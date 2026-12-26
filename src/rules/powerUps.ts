@@ -5,7 +5,7 @@
  */
 import type { GameState } from './types';
 
-export const POWER_UPS = ['grip', 'shield', 'sandShoes', 'goggles', 'spring', 'magnet', 'bigLeaf', 'cloudBoots'] as const;
+export const POWER_UPS = ['grip', 'shield', 'sandShoes', 'goggles', 'spring', 'magnet', 'bigLeaf', 'cloudBoots', 'bigLantern', 'quickClimb'] as const;
 export type PowerUpId = (typeof POWER_UPS)[number];
 
 /** True while the power-up is working: gained and not used up. */

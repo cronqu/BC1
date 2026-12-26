@@ -4,7 +4,8 @@
  */
 import Phaser from 'phaser';
 import { CONFIG } from '../../config';
-import type { LadderData } from '../../levels/types';
+import type { LadderData, Rect } from '../../levels/types';
+import { stepOffSpot } from '../level/ladderPlan';
 import type { InputState } from '../input/InputState';
 
 /** Changes how the ground feels (an ice world lowers both). */
@@ -22,6 +23,10 @@ export const NORMAL_SURFACE: Surface = { accelMultiplier: 1, decelMultiplier: 1 
 export interface Climbable extends LadderData {
   rope?: boolean;
   solidTop?: boolean;
+  /** Moving ladders only (game/level/ladders.ts), which change these objects as they go. */
+  id?: string;
+  away?: boolean; // rolled up: cannot be grabbed
+  holdFoot?: boolean; // nothing below the foot: climbing down stops there instead of letting go
 }
 
 export interface StepResult {
@@ -50,6 +55,12 @@ export class PlayerController {
   private dropThroughMs = 0;
   /** While above 0 the hero is hopping back from a bump, and the pad is ignored. */
   private recoilMs = 0;
+  /** Easy ladders: the still ledges, for stepping off and climbing down. Null keeps ladders as they were. */
+  ledges: readonly Rect[] | null = null;
+  /** Above 1 climbs faster (the quick gloves power-up). */
+  climbScale = 1;
+  private sideMs = 0; // how long sideways has been held on a ladder
+  private hopFrom: Climbable | null = null; // the ladder just jumped off, until the hero lands
 
   constructor(
     private body: Phaser.Physics.Arcade.Body,
@@ -79,6 +90,15 @@ export class PlayerController {
     this.noGlideMs = 0;
     this.dropThroughMs = 0;
     this.recoilMs = 0;
+    this.sideMs = 0;
+    this.hopFrom = null;
+  }
+
+  /** The ladder under the hero has gone: they drop. */
+  letGo(): void {
+    this.onLadder = null;
+    this.hopFrom = null;
+    this.regrabMs = CONFIG.player.regrabMs;
   }
 
   /** True while a puff of wind is pushing the hero down through a one-way platform. */
@@ -110,7 +130,7 @@ export class PlayerController {
   nearestLadder(distance: number): Climbable | null {
     return (
       this.ladders.find(
-        (l) => Math.abs(this.x - l.x) <= distance && this.feetY >= l.topY - 2 && this.feetY <= l.bottomY + 2,
+        (l) => !l.away && Math.abs(this.x - l.x) <= distance && this.feetY >= l.topY - 2 && this.feetY <= l.bottomY + 2,
       ) ?? null
     );
   }
@@ -127,6 +147,7 @@ export class PlayerController {
     const grounded = !this.onLadder && body.blocked.down && body.velocity.y >= 0;
     if (grounded && !this.onGround) result.landedSpeed = this.fallSpeed;
     this.onGround = grounded;
+    if (grounded) this.hopFrom = null;
     if (grounded) this.jumping = false;
     this.coyoteMs = grounded ? P.coyoteMs : Math.max(0, this.coyoteMs - dtMs);
 
@@ -140,24 +161,29 @@ export class PlayerController {
 
     this.regrabMs = Math.max(0, this.regrabMs - dtMs);
     if (!this.onLadder && climbY !== 0 && this.regrabMs <= 0) this.tryAttach(climbY);
+    if (!this.onLadder && this.hopFrom && !grounded && (moveX !== 0 || climbY !== 0)) this.catchHop();
+    if (!this.onLadder || moveX === 0 || climbY !== 0) this.sideMs = 0;
 
     if (this.onLadder) {
       const ladder = this.onLadder;
       if (jumpPressed) {
         this.onLadder = null;
         this.regrabMs = P.regrabMs;
+        if (this.ledges) this.hopFrom = ladder;
         this.jump(result);
-      } else if (moveX !== 0 && climbY === 0) {
-        this.onLadder = null; // stepping off sideways
-        this.regrabMs = P.regrabMs;
-        this.coyoteMs = P.coyoteMs; // a jump pressed just after the direction still counts
+      } else if (moveX !== 0 && climbY === 0 && this.stepOff(moveX, dtMs)) {
+        this.regrabMs = P.regrabMs; // stepped off sideways
       } else {
-        body.setVelocity(0, climbY * P.climbSpeed);
-        const nextFeet = this.feetY + climbY * P.climbSpeed * dt;
+        const speed = P.climbSpeed * this.climbScale;
+        body.setVelocity(0, climbY * speed);
+        const nextFeet = this.feetY + climbY * speed * dt;
         if (climbY < 0 && nextFeet <= ladder.topY) {
           if (ladder.solidTop !== false) this.leaveLadder(ladder.topY);
           else this.hangAt(ladder.topY);
-        } else if (climbY > 0 && nextFeet >= ladder.bottomY) this.leaveLadder(ladder.bottomY);
+        } else if (climbY > 0 && nextFeet >= ladder.bottomY) {
+          if (ladder.holdFoot) this.hangAt(ladder.bottomY);
+          else this.leaveLadder(ladder.bottomY);
+        }
       }
       body.resetFlags();
       return result;
@@ -193,11 +219,59 @@ export class PlayerController {
     return result;
   }
 
+  /**
+   * Sideways on a ladder. True when the hero lets go. With easy ladders, a ledge beside them is stepped on to
+   * at once; anywhere else the direction must be held a moment, so a jump pressed just after it still hops.
+   */
+  private stepOff(dir: 1 | -1, dtMs: number): boolean {
+    if (this.ledges) {
+      const spot = stepOffSpot(this.ledges, this.x, this.feetY, dir);
+      if (spot) {
+        this.body.position.x = spot.x - this.body.halfWidth;
+        this.leaveLadder(spot.y);
+        return true;
+      }
+      this.sideMs += dtMs;
+      if (this.sideMs < CONFIG.ladders.stepOffHoldMs) return false;
+    }
+    this.onLadder = null;
+    this.coyoteMs = CONFIG.player.coyoteMs; // a jump pressed just after the direction still counts
+    return true;
+  }
+
   private tryAttach(climbY: -1 | 1): void {
-    const ladder = this.nearestLadder(CONFIG.player.ladderGrabDistance);
+    const easy = this.ledges !== null;
+    const reach = easy && !this.onGround ? CONFIG.ladders.airGrabPx : CONFIG.player.ladderGrabDistance;
+    let ladder = this.nearestLadder(reach);
+    // Easy ladders: Down on a ledge takes a ladder whose top is at the feet, from a little further off.
+    if (!ladder && easy && this.onGround && climbY > 0) {
+      ladder =
+        this.ladders.find(
+          (l) => !l.away && Math.abs(l.topY - this.feetY) <= 2 && Math.abs(this.x - l.x) <= CONFIG.ladders.downGrabPx,
+        ) ?? null;
+    }
     if (!ladder) return;
     if (climbY < 0 && this.feetY <= ladder.topY + 1 && ladder.solidTop !== false) return;
     if (climbY > 0 && this.feetY >= ladder.bottomY - 1) return;
+    this.attach(ladder);
+  }
+
+  /** After a jump off a ladder, another one in reach is caught without pressing anything more. */
+  private catchHop(): void {
+    const { hopGrabPx, hopOverPx } = CONFIG.ladders;
+    // A hop rises well over a ladder level with the last one, so it is caught a little above its top too.
+    const next = this.ladders.find(
+      (l) =>
+        l !== this.hopFrom && !l.away && Math.abs(this.x - l.x) <= hopGrabPx &&
+        this.feetY >= l.topY - hopOverPx && this.feetY <= l.bottomY,
+    );
+    if (!next) return;
+    this.attach(next);
+    if (this.feetY < next.topY) this.hangAt(next.topY);
+  }
+
+  private attach(ladder: Climbable): void {
+    this.hopFrom = null;
     this.onLadder = ladder;
     this.onGround = false;
     this.jumping = false;

@@ -11,6 +11,7 @@ import { edge, lighten, STYLE } from './style';
 
 /** The disc behind each icon. */
 const DISC: Record<PowerUpId, number> = {
+  bigLantern: 0x2c3a86,
   grip: 0x3f7fd0,
   shield: 0x35a9c4,
   sandShoes: 0xa0684a,
@@ -19,6 +20,7 @@ const DISC: Record<PowerUpId, number> = {
   magnet: 0x5468c0,
   bigLeaf: 0x2f8f8a,
   cloudBoots: 0x8f74e0,
+  quickClimb: 0xb8568c,
 };
 
 const PALE = 0xf6f8fc;
@@ -49,6 +51,25 @@ const boot = (c: C, lift = 0): (() => void) => () =>
   path(c, [[13, 10 - lift], [23, 10 - lift], [23, 21 - lift], [33, 24 - lift], [35, 30 - lift], [13, 30 - lift]]);
 
 const ICONS: Record<PowerUpId, (c: C) => void> = {
+  quickClimb(c) {
+    // A climbing glove reaching up, with little speed lines under it.
+    for (const [x, y] of [[16, 9], [21, 7], [26, 8], [31, 11]] as const) part(c, () => roundRect(c, x - 2.3, y, 4.6, 14, 2.3), 0x8fe0d0, 1.4);
+    part(c, () => roundRect(c, 8, 18, 9, 5.5, 2.7), 0x8fe0d0, 1.4);
+    part(c, () => roundRect(c, 13.5, 17, 20, 13, 5), 0x8fe0d0);
+    part(c, () => roundRect(c, 15, 28, 17, 5, 2), PALE, 1.4);
+    for (const [x, y] of [[17, 36], [23.5, 35], [30, 36]] as const) line(c, [[x, y], [x, y + 4]], PALE, 1.8);
+  },
+  bigLantern(c) {
+    // A lantern with a wide ring of light round it.
+    circle(c, 22, 24, 17, css(0xffe9c4, 0.28));
+    circle(c, 22, 24, 12, css(0xffe9c4, 0.32));
+    line(c, [[17, 14], [17, 10], [22, 7], [27, 10], [27, 14]], PALE, 2);
+    part(c, () => roundRect(c, 14, 13, 16, 5, 2), 0x8f74c8, 1.6);
+    part(c, () => roundRect(c, 15, 18, 14, 15, 5), 0xffb48a, 1.8);
+    ellipse(c, 22, 26, 3, 5, css(PALE));
+    part(c, () => roundRect(c, 13, 33, 18, 5, 2), 0x8f74c8, 1.6);
+    for (const [x0, y0, x1, y1] of [[5, 25, 9, 25], [35, 25, 39, 25], [8, 13, 11, 16], [33, 16, 36, 13]] as const) line(c, [[x0, y0], [x1, y1]], PALE, 1.8);
+  },
   grip(c) {
     part(c, boot(c), 0xe8689a);
     for (const x of [15, 21, 27, 33]) part(c, () => path(c, [[x - 3, 30], [x + 2, 30], [x - 0.5, 36]]), PALE, 1.4);

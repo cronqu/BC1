@@ -414,7 +414,7 @@ async function mainRun(browser) {
 }
 
 /**
- * The last three built worlds, one hand-over at a time, and the "coming soon" screen after them. A real
+ * The last five built worlds, one hand-over at a time, and the "coming soon" screen after them. A real
  * run does not get that far here, so a shortcut starts each thief race, which is then won at the flag.
  */
 async function comingSoon(browser) {
@@ -438,7 +438,7 @@ async function comingSoon(browser) {
   };
 
   // Each end story is left to play out, and the next world's start story follows it.
-  for (const [world, next, index] of [['normal', 'falling', 3], ['falling', 'cube', 4]]) {
+  for (const [world, next, index] of [['normal', 'falling', 3], ['falling', 'cube', 4], ['cube', 'ladder', 5], ['ladder', 'scary', 6]]) {
     const ended = await winRace(world);
     const handed = await story(`world:${next}:start`, 20000);
     const { worldIndex } = (await session()).state;
@@ -449,7 +449,7 @@ async function comingSoon(browser) {
     );
   }
 
-  await winRace('cube');
+  await winRace('scary');
   await until(async () => (await t.info())?.scene === 'ComingSoon', 16000);
   const soon = await scene('ComingSoon');
   await shot('19-coming-soon');
@@ -460,8 +460,8 @@ async function comingSoon(browser) {
       soon.words.includes(`${stats.coinsCollected}`) && soon.words.includes(`${stats.livesLost}`),
     soon.words.join(' | '),
   );
-  const ladder = await page.evaluate(async () => (await import('/src/names.ts')).NAMES.worlds.ladder);
-  check('after the Cube race it names the first world that is not built', soon.words.join(' ').includes(`Next is ${ladder}.`), ladder);
+  const mansion = await page.evaluate(async () => (await import('/src/names.ts')).NAMES.worlds.mansion);
+  check('after the Scary race it names the first world that is not built', soon.words.join(' ').includes(`Next is ${mansion}.`), mansion);
   await press('title');
   check('"Back to title" works', !!(await scene('Title')));
   await t.context.close();

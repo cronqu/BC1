@@ -5,7 +5,10 @@ import { getLevel } from '../levels';
 import type { PowerUpId, WorldId } from '../rules';
 import { audio } from './audio';
 import { nextStop } from './flow';
+import { darkTuning } from './level/dark';
 import { fallTuning } from './level/falling';
+import { ladderTuning } from './level/ladders';
+import type { WhenOccupied } from './level/ladderPlan';
 import { raceTuning } from './level/race/RaceController';
 import type { HudScene } from './scenes/HudScene';
 import type { LevelScene } from './scenes/LevelScene';
@@ -69,7 +72,17 @@ export function installDevHooks(game: Phaser.Game): void {
         bumps: l.bumps, // times a helper has bumped the hero in this level
         climb: l.climb.state,
         gliding: c.gliding,
+        ladder: c.onLadder ? (c.onLadder.id ?? 'fixed') : null, // which ladder the hero is on
+        ladderX: c.onLadder?.x ?? null,
+        onLadderTop: l.ladders.onTop, // standing on the top of a moving ladder
+        climbScale: c.climbScale,
       };
+    },
+    /** The moving ladders: where each is, what it is doing and how long until that changes. */
+    ladders: () => level().ladders.states,
+    /** What an occupied rolling ladder does, for every ladder; null goes back to the level data. */
+    setLadderWhenOccupied: (mode: WhenOccupied | null) => {
+      ladderTuning.whenOccupied = mode;
     },
     /** The Falling world: the drop being scrolled, the view and its top edge. */
     falling() {
@@ -122,6 +135,46 @@ export function installDevHooks(game: Phaser.Game): void {
       };
     },
     collectCoin: (id: string) => level().coins.collectById(id),
+    /** The Scary world's dark: on or off, the hero's circle of light, every light and the lanterns. */
+    dark: () => ({
+      ...(level().dark?.state ?? { on: false }),
+      layers: level().children.list.filter((o) => o.name === 'dark').length, // dark pictures in the level
+    }),
+    /** Takes the dark away or puts it back, to measure what it costs. */
+    setDark: (on: boolean) => {
+      darkTuning.enabled = on;
+    },
+    /** Each ghost: where it is, its phase, the time to the next change and whether a lantern holds it. */
+    ghosts: () => level().ghosts.states,
+    /**
+     * Times this many frames: the gap between frames, and the work in each one (with the graphics card
+     * made to finish, so drawing is counted). Milliseconds.
+     */
+    frameCost: (count: number) =>
+      new Promise((resolve) => {
+        const gl = (game.renderer as unknown as { gl?: WebGLRenderingContext }).gl;
+        const work: number[] = [];
+        const gaps: number[] = [];
+        let start = 0;
+        let last = 0;
+        const before = (): void => {
+          start = performance.now();
+          if (last) gaps.push(start - last);
+          last = start;
+        };
+        const after = (): void => {
+          gl?.finish();
+          work.push(performance.now() - start);
+          if (work.length < count) return;
+          game.events.off('prestep', before);
+          game.events.off('postrender', after);
+          const mean = (list: number[]): number => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
+          const sorted = [...work].sort((a, b) => a - b);
+          resolve({ work: mean(work), p95: sorted[Math.floor(sorted.length * 0.95)], gap: mean(gaps), webgl: !!gl });
+        };
+        game.events.on('prestep', before);
+        game.events.on('postrender', after);
+      }),
     /** The hidden mini games, and the pause menu's count of them. */
     secrets: () => level().secrets.states,
     /** Loads a slot, as the slots screen does (used to check what a save keeps). */

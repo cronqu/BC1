@@ -1,7 +1,10 @@
 /** Checks level data for mistakes. Pure, so tests can run it without a browser. */
 import { CONFIG } from '../config';
 import { dropHolding, insideDrop } from '../game/level/fallingPlan';
+import { litFromStart } from '../game/level/darkPlan';
+import { ghostReaches, pathLength } from '../game/level/ghostPlan';
 import { isSafeSpot } from '../game/level/safeGround';
+import { climbsMovingLadder, ledgeAtStop, riderSweep, slideStops, slideTimes, rollTimes, type LadderPose } from '../game/level/ladderPlan';
 import { allCoins, cubeRoomProblems } from './cubeRoom';
 import type { LevelData, Rect, SecretData } from './types';
 import { POWER_UPS } from '../rules/powerUps';
@@ -55,6 +58,9 @@ export function validateLevel(level: LevelData): string[] {
   problems.push(...desertProblems(level));
   problems.push(...dropProblems(level));
   problems.push(...climbProblems(level));
+  problems.push(...ladderProblems(level));
+  problems.push(...darkProblems(level));
+  problems.push(...ghostProblems(level));
 
   problems.push(...cubeRoomProblems(level));
   if (level.kind === 'openingRace' || level.kind === 'thiefRace') problems.push(...raceProblems(level, inBounds));
@@ -111,6 +117,128 @@ function desertProblems(level: LevelData): string[] {
     }
     const strength = s.strength ?? 1;
     if (strength <= 0 || strength > S.maxStrength) problems.push(`storm ${s.id} has a bad strength`);
+  }
+  return problems;
+}
+
+/** The Scary world's dark: never black, and a light wherever a child must be able to find something. */
+function darkProblems(level: LevelData): string[] {
+  const dark = level.dark;
+  if (!dark) return [];
+  const problems: string[] = [];
+  const inside = (x: number, y: number): boolean => x >= 0 && x <= level.width && y >= 0 && y <= level.height;
+  const darkness = dark.darkness ?? CONFIG.dark.darkness;
+  if (darkness <= 0 || darkness > CONFIG.dark.maxDarkness) problems.push(`darkness must be above 0 and at most ${CONFIG.dark.maxDarkness}`);
+  for (const id of duplicates((dark.lanterns ?? []).map((l) => l.id))) problems.push(`lantern id "${id}" is used twice`);
+  for (const l of dark.lights ?? []) {
+    if (!inside(l.x, l.y) || (l.radius ?? CONFIG.dark.lightRadius) <= 0) problems.push(`a light at ${l.x},${l.y} is outside the level or has no size`);
+  }
+  for (const l of dark.lanterns ?? []) {
+    if (!inside(l.x, l.y) || (l.radius ?? CONFIG.dark.lanternRadius) <= 0) problems.push(`lantern ${l.id} is outside the level or has no size`);
+  }
+  const needs: [string, number, number][] = [['the hero start', level.spawn.x, level.spawn.y]];
+  if (level.stash) needs.push(['the stash', level.stash.x, level.stash.y]);
+  for (const h of level.houses ?? []) needs.push(['the left house door', h.x, h.y], ['the right house door', h.x + h.w, h.y]);
+  (level.portalSpots ?? []).forEach((s, i) => needs.push([`portal spot ${i + 1}`, s.x, s.y]));
+  for (const [what, x, y] of needs) {
+    if (!litFromStart(level, x, y)) problems.push(`${what} needs a light (a fixed light or a lit lantern)`);
+  }
+  return problems;
+}
+
+/** Ghosts: short paths, sensible times, and never solid where the hero starts or comes back. */
+function ghostProblems(level: LevelData): string[] {
+  const problems: string[] = [];
+  const G = CONFIG.ghosts;
+  const ghosts = level.ghosts ?? [];
+  for (const id of duplicates(ghosts.map((g) => g.id))) problems.push(`ghost id "${id}" is used twice`);
+  const returns = [level.spawn, ...(level.drops ?? []).map((d) => d.restart)];
+  for (const g of ghosts) {
+    const bad = (what: string): void => void problems.push(`ghost ${g.id} ${what}`);
+    const ends = [{ x: g.x, y: g.y }, { x: g.toX ?? g.x, y: g.toY ?? g.y }];
+    if (ends.some((p) => p.x < 0 || p.x > level.width || p.y < 0 || p.y > level.height)) bad('leaves the level');
+    if (pathLength(g) > G.maxPatrolPx) bad(`has a path longer than ${G.maxPatrolPx}`);
+    if ((g.visibleMs ?? G.visibleMs) <= 0 || (g.hiddenMs ?? G.hiddenMs) <= 0 || (g.offsetMs ?? 0) < 0) bad('has a bad timing');
+    if (returns.some((p) => ghostReaches(level, g, p.x, p.y))) bad('can be solid where the hero starts or comes back');
+  }
+  return problems;
+}
+
+/** Every moving ladder, as the places it stops at. */
+function movingLadderStops(level: LevelData): { id: string; stops: LadderPose[] }[] {
+  return [
+    ...(level.slidingLadders ?? []).map((s) => ({ id: s.id, stops: slideStops(s) })),
+    ...(level.retractingLadders ?? []).map((r) => ({ id: r.id, stops: [{ x: r.x, topY: r.topY, bottomY: r.bottomY }] })),
+  ];
+}
+
+/**
+ * The Ladder world's moving ladders: a ledge at every stop, nothing solid or harmful anywhere a rider can be
+ * carried, long enough rests and warnings, and no racer climbing one.
+ */
+function ladderProblems(level: LevelData): string[] {
+  const problems: string[] = [];
+  const L = CONFIG.ladders;
+  const sliding = level.slidingLadders ?? [];
+  const rolling = level.retractingLadders ?? [];
+  for (const id of duplicates([...sliding, ...rolling].map((l) => l.id))) problems.push(`ladder id "${id}" is used twice`);
+  for (const s of sliding) {
+    const { travel, pause } = slideTimes(s);
+    if (travel <= 0 || (s.phaseMs ?? 0) < 0) problems.push(`ladder ${s.id} has a bad timing`);
+    if (pause < L.minPauseMs) problems.push(`ladder ${s.id} rests for too short a time`);
+  }
+  for (const r of rolling) {
+    const times = rollTimes(r);
+    if (times.out <= 0 || times.away <= L.rollMs * 2 || (r.phaseMs ?? 0) < 0) problems.push(`ladder ${r.id} has a bad timing`);
+    if (times.warn < L.minWarnMs) problems.push(`ladder ${r.id} warns for too short a time`);
+    if (r.whenOccupied !== undefined && r.whenOccupied !== 'wait' && r.whenOccupied !== 'drop') {
+      problems.push(`ladder ${r.id} has an unknown whenOccupied`);
+    }
+  }
+
+  const ledges = [...level.platforms, ...level.oneWay];
+  const meets = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  const { wallWidth, doorHeight } = CONFIG.house;
+  const solid = [
+    ...level.platforms,
+    ...(level.houses ?? []).flatMap((h) =>
+      [h.x, h.x + h.w - wallWidth].map((x) => ({ x, y: h.y - h.h, w: wallWidth, h: h.h - doorHeight })),
+    ),
+  ];
+  const harmful = [
+    ...level.hazards,
+    ...(level.quicksand ?? []).map((q) => ({ x: q.x, y: q.y, w: q.w, h: q.depth })),
+    ...(level.traps ?? []).map((t) => ({
+      x: t.x - CONFIG.trap.burstWidth / 2,
+      y: t.y,
+      w: CONFIG.trap.burstWidth,
+      h: Math.max(1, (t.floorY ?? t.y) - t.y),
+    })),
+  ];
+  const moving = movingLadderStops(level);
+  for (const { id, stops } of moving) {
+    const bad = (what: string): void => void problems.push(`ladder ${id} ${what}`);
+    if (stops.some((q) => q.bottomY - q.topY < CONFIG.player.height)) bad('is shorter than the hero');
+    if (stops.some((q) => q.x < 0 || q.x > level.width || q.topY < 0 || q.bottomY > level.height)) bad('leaves the level');
+    if (stops.some((q) => !ledgeAtStop(ledges, q))) bad('has a stop with no ledge to step to');
+    const sweep = riderSweep(stops);
+    if (solid.some((p) => meets(sweep, p))) bad('would carry the hero into something solid');
+    if (harmful.some((p) => meets(sweep, p))) bad('would carry the hero into a hazard');
+  }
+
+  if (moving.length && level.race) {
+    const fixed = [...level.ladders, ...(level.ropes ?? [])];
+    const sweeps = moving.map((m) => m.stops);
+    for (const { character, path } of level.race.racers) {
+      const uses = path.some(
+        (b, i) =>
+          i > 0 &&
+          !b.jump &&
+          Math.abs(b.y - path[i - 1].y) > Math.abs(b.x - path[i - 1].x) * 2 &&
+          climbsMovingLadder(b.x, path[i - 1].y, b.y, sweeps, fixed),
+      );
+      if (uses) problems.push(`${character} climbs a moving ladder; racers use fixed ladders only`);
+    }
   }
   return problems;
 }

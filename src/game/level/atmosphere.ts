@@ -8,6 +8,7 @@ import { CONFIG } from '../../config';
 import type { LevelData, Platform } from '../../levels/types';
 import { random } from '../art/canvas';
 import { SCATTER, scatterTexture } from '../art/decorArt';
+import { ensureAirTextures, isOwn } from '../art/sceneRungSpooky';
 import { STYLE } from '../art/style';
 import type { LevelScene } from '../scenes/LevelScene';
 
@@ -66,6 +67,17 @@ export class Atmosphere {
       this.addDrifters('felt-bit', T.cubeBits, 9, 4, -8);
       this.addDrifters('bird-up', T.cubeBirds, 26, 0, -24);
     }
+    const W = CONFIG.newWorlds;
+    if (isOwn(theme)) ensureAirTextures(scene, theme);
+    if (theme === 'rung') {
+      for (let i = 0; i < 3; i++) this.addDrifters(`breeze-bit-${i}`, Math.ceil((W.rungBits - i) / 3), 34, 4, -8);
+      this.addDrifters('bird-up', W.rungBirds, 32, 0, -24);
+    }
+    if (theme === 'spooky') {
+      this.addDrifters('hollow-mist', W.spookyMists, 9, 0, -19.5);
+      this.addDrifters('firefly', W.spookyFireflies, 7, -4, -8);
+      this.addDrifters('bat-up', W.spookyBats, 30, 0, -24);
+    }
   }
 
   /** In tall levels of the Falling world, drifting things slide up as the view goes down. */
@@ -118,12 +130,18 @@ export class Atmosphere {
     const { level } = this;
     const warm = STYLE.lamplight;
     // Lamps are pale by day, so the countryside needs only a hint of their light.
-    const k = level.theme === 'countryside' ? 0.42 : level.theme === 'cube' ? 0.5 : level.theme === 'sky' ? 0.62 : 1;
+    const k = level.theme === 'countryside' ? 0.42 : level.theme === 'cube' ? 0.5 : level.theme === 'sky' ? 0.62 : level.theme === 'rung' ? 0.42 : 1;
     for (const d of level.decor ?? []) {
       const s = d.scale ?? 1;
       if (d.kind === 'lampPost') {
         this.glowAt(d.x, d.y - 105 * s, 190 * s, warm, 0.62 * k, -5.5);
         this.pool(d.x, d.y, 190 * s, 0.6 * k);
+      } else if (d.kind === 'lanternLit') {
+        const side = d.flip ? -24 : 24; // the lamp hangs beside its post
+        this.glowAt(d.x + side * s, d.y - 90 * s, 200 * s, warm, 0.6, -5.5);
+        this.pool(d.x + side * s, d.y, 200 * s, 0.6);
+      } else if (d.kind === 'jackLantern') {
+        this.pool(d.x, d.y, 150 * s, 0.5);
       } else if (d.kind === 'tower') {
         this.pool(d.x, d.y, 260, 0.6 * k);
       }
@@ -147,13 +165,13 @@ export class Atmosphere {
   private addDrifters(key: string, count: number, vx: number, vy: number, depth: number): void {
     const { width } = this.scene.scale;
     for (let i = 0; i < count; i++) {
-      const bird = key === 'bird-up';
+      const bird = key === 'bird-up' || key === 'bat-up';
       const image = this.scene.add.image(0, 0, key).setScrollFactor(0).setDepth(depth);
       if (key === 'glint') image.setScale(0.45).setAlpha(0.8);
       this.drifters.push({
         image,
         x: this.rand() * width,
-        y: key === 'cloud-shadow' ? 336 + this.rand() * 50 : key === 'butterfly' ? 330 + this.rand() * 60 : bird ? 70 + this.rand() * 130 : 110 + this.rand() * 320,
+        y: key === 'hollow-mist' ? 300 + this.rand() * 90 : key === 'cloud-shadow' ? 336 + this.rand() * 50 : key === 'butterfly' ? 330 + this.rand() * 60 : bird ? 70 + this.rand() * 130 : 110 + this.rand() * 320,
         vx: vx * (0.6 + this.rand() * 0.8),
         vy: vy * (0.6 + this.rand() * 0.8),
         phase: this.rand() * Math.PI * 2,
@@ -245,7 +263,7 @@ export class Atmosphere {
       d.x += d.vx * dt;
       d.y += d.vy * dt + Math.sin(this.clock * 1.7 + d.phase) * 8 * dt;
       const key = d.image.texture.key;
-      const margin = key === 'cloud-shadow' || key === 'wisp' ? 300 : 30;
+      const margin = key === 'cloud-shadow' || key === 'wisp' || key === 'hollow-mist' ? 300 : 30;
       const span = cam.width + margin * 2;
       const screenX = ((((d.x - cam.scrollX * 0.3) % span) + span) % span) - margin;
       if (d.y > 440) d.y = 100;
@@ -258,6 +276,12 @@ export class Atmosphere {
       }
       if (d.image.texture.key.startsWith('bird')) {
         d.image.setTexture(Math.sin(this.clock * 7 + d.phase) > 0 ? 'bird-up' : 'bird-down');
+      } else if (key.startsWith('bat-')) {
+        d.image.setTexture(Math.sin(this.clock * 9 + d.phase) > 0 ? 'bat-up' : 'bat-down');
+      } else if (key === 'hollow-mist') {
+        d.image.setAlpha(0.5);
+      } else if (key.startsWith('breeze-bit')) {
+        d.image.setAngle(Math.sin(this.clock * 1.6 + d.phase) * 70);
       } else if (key === 'cloud-shadow' || key === 'seed') {
         if (key === 'seed') d.image.setAngle(Math.sin(this.clock + d.phase) * 20);
       } else if (key === 'butterfly') {

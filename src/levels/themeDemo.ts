@@ -2,6 +2,8 @@
  * Development fixtures that show everything a theme can draw, in one short walk.
  * "test:desert" and "test:countryside" are small worlds; "test:race-desert" and "test:race-countryside" are short climbs.
  * "test:sky", "test:cube-demo", "test:race-sky" and "test:race-cube" do the same for the Falling and Cube worlds.
+ * "test:rung", "test:spooky", "test:race-rung" and "test:race-spooky" do the same for the Ladder and Scary worlds.
+ * "test:rung" is three screens tall; "test:rung-street" is the same walk in a level one screen tall.
  */
 import type { CoinData, DecorData, DecorKind, LevelData, PathPoint, Platform } from './types';
 
@@ -20,7 +22,7 @@ const coins = asCoins([
 
 /** What the forest is made of, and what lines the path before and after it. */
 interface Dressing {
-  theme: 'desert' | 'countryside' | 'sky' | 'cube';
+  theme: 'desert' | 'countryside' | 'sky' | 'cube' | 'rung' | 'spooky';
   name: string;
   start: [DecorKind, number, number?][];
   forest: [DecorKind, number, number?][];
@@ -172,3 +174,83 @@ export const cubeRaceDemo = demoRace('cube', 'Block tower demo', [
   { kind: 'blockTree', x: 30, y: STREET }, { kind: 'blockFlower', x: 330, y: STREET }, { kind: 'lampPost', x: 480, y: STREET },
   { kind: 'blockStack', x: 900, y: STREET }, { kind: 'blockTree', x: 1465, y: STREET },
 ]);
+
+const rungDressing: Dressing = {
+  theme: 'rung',
+  name: 'Rung demo',
+  start: [['pottedTree', 40], ['flowerBox', 190], ['sign', 330], ['crateStack', 400, 0.8], ['clothesLine', 850], ['roofGarden', 990], ['lampPost', 1190], ['pottedTree', 1880], ['lampPost', 2300], ['signalFlag', 2480]],
+  forest: [['pottedTree', 2690, 1.2], ['lampPost', 2850], ['lampPost', 3230], ['bush', 3280], ['pottedTree', 3530, 1.2], ['flowerBox', 3620]],
+  parade: ['stiltHouse', 'waterTower', 'clothesLine', 'flowerBox', 'weatherVane', 'chimneyPot', 'lanternString', 'crateStack', 'roofGarden', 'signalFlag', 'pottedTree', 'marketStall', 'well', 'cottage', 'sign', 'lampPost', 'bush', 'tree', 'birch', 'pine', 'snowPile', 'tower'],
+};
+
+/** The same level with its street this much lower, and so much more sky above it. */
+function raise(level: LevelData, by: number): LevelData {
+  const down = <T extends { y: number }>(list: T[] | undefined): T[] => (list ?? []).map((q) => ({ ...q, y: q.y + by }));
+  const long = <T extends { topY: number; bottomY: number }>(list: T[] | undefined): T[] => (list ?? []).map((q) => ({ ...q, topY: q.topY + by, bottomY: q.bottomY + by }));
+  return {
+    ...level,
+    height: level.height + by,
+    spawn: { ...level.spawn, y: level.spawn.y + by },
+    platforms: down(level.platforms), oneWay: down(level.oneWay), coins: down(level.coins), hazards: down(level.hazards), helpers: down(level.helpers),
+    ladders: long(level.ladders), ropes: long(level.ropes), crumbling: down(level.crumbling), traps: down(level.traps), decor: down(level.decor),
+    houses: down(level.houses), portalSpots: down(level.portalSpots), levers: down(level.levers), bridges: down(level.bridges),
+    movers: (level.movers ?? []).map((m) => ({ ...m, y: m.y + by, toY: m.toY + by })),
+    swings: (level.swings ?? []).map((s) => ({ ...s, pivotY: s.pivotY + by })),
+    stash: level.stash && { ...level.stash, y: level.stash.y + by },
+  };
+}
+
+export const rungStreetDemo = demoWorld(rungDressing);
+
+const CLIMB = 1080;
+export const rungDemo = raise(rungStreetDemo, CLIMB);
+{
+  // A town to climb above the start: mid-town, then the roofs, then above the chimneys.
+  const up = (y: number): number => CLIMB + y;
+  rungDemo.oneWay.push(
+    { x: 640, y: up(90), w: 420, h: 24, style: 'block' }, { x: 180, y: up(-60), w: 420, h: 20, style: 'slab' }, { x: 680, y: up(-210), w: 460, h: 26, style: 'stone' },
+    { x: 240, y: up(-350), w: 380, h: 20, style: 'slab' }, { x: 660, y: up(-500), w: 420, h: 30, style: 'block' }, { x: 260, y: up(-640), w: 340, h: 20, style: 'slab' },
+    { x: 660, y: up(-790), w: 480, h: 24, style: 'block' }, { x: 1240, y: up(-300), w: 420, h: 24, style: 'block' }, { x: 1240, y: up(-700), w: 360, h: 20, style: 'slab' },
+  );
+  rungDemo.platforms.push({ x: 1720, y: up(-120), w: 460, h: 60, style: 'ground' }, { x: 2260, y: up(-420), w: 360, h: 44, style: 'stone' });
+  rungDemo.ladders.push(
+    { x: 960, topY: up(90), bottomY: up(260) }, { x: 300, topY: up(-350), bottomY: up(-60) }, { x: 1000, topY: up(-500), bottomY: up(-210) }, { x: 1040, topY: up(-790), bottomY: up(-500) },
+  );
+  rungDemo.ropes?.push({ x: 560, topY: up(-640), bottomY: up(-350), solidTop: true });
+  rungDemo.crumbling?.push({ id: 'c3', x: 1080, y: up(-500), w: 105 });
+  const shelf = (kind: DecorKind, x: number, y: number, scale = 1): void => void rungDemo.decor?.push({ kind, x, y: up(y), scale });
+  shelf('flowerBox', 860, 90);
+  shelf('clothesLine', 440, -60);
+  shelf('pottedTree', 820, -210);
+  shelf('crateStack', 1080, -210, 0.8);
+  shelf('roofGarden', 440, -350);
+  shelf('chimneyPot', 760, -500);
+  shelf('weatherVane', 880, -500);
+  shelf('signalFlag', 330, -640);
+  shelf('chimneyPot', 780, -790);
+  shelf('lanternString', 1450, -300);
+  shelf('waterTower', 1900, -120);
+  shelf('stiltHouse', 2060, -120);
+  rungDemo.coins.push(...[...row(700, 60, 5), ...row(260, -90, 5), ...row(1280, -330, 6), ...row(700, -820, 6), ...row(1760, -150, 6)].map(([x, y], i) => ({ id: `u${i}`, x, y: up(y) })));
+}
+
+export const spookyDemo = demoWorld({
+  theme: 'spooky',
+  name: 'Spooky demo',
+  start: [['twistyTree', 40], ['glowshrooms', 190], ['sign', 330], ['pumpkin', 400, 0.8], ['lantern', 850], ['pumpkinPatch', 980], ['lanternLit', 1170], ['bareTree', 1880], ['lampPost', 2300], ['owlPost', 2470]],
+  forest: [['twistyTree', 2690], ['lanternLit', 2830], ['lanternLit', 3240], ['bush', 3290], ['bareTree', 3530], ['pumpkin', 3620]],
+  parade: ['lantern', 'lanternLit', 'pumpkin', 'pumpkinPatch', 'jackLantern', 'crookedHouse', 'owlPost', 'patchScarecrow', 'cobwebBunting', 'twistyTree', 'bareTree', 'glowshrooms', 'wonkyFence', 'soupPot', 'marketStall', 'well', 'cottage', 'sign', 'lampPost', 'bush', 'tree', 'birch', 'pine', 'snowPile', 'tower'],
+});
+
+/** Rails at the outer ends of two ledges. */
+const RAILS = [{ x: 90, y: at(1) }, { x: 1420, y: at(2) }, { x: 90, y: at(4) }];
+
+export const rungRaceDemo: LevelData = { rails: RAILS, ...demoRace('rung', 'House stack demo', [
+  { kind: 'pottedTree', x: 30, y: STREET }, { kind: 'flowerBox', x: 330, y: STREET }, { kind: 'lampPost', x: 480, y: STREET },
+  { kind: 'crateStack', x: 900, y: STREET }, { kind: 'signalFlag', x: 1465, y: STREET },
+]) };
+
+export const spookyRaceDemo: LevelData = { rails: RAILS, ...demoRace('spooky', 'Crooked tower demo', [
+  { kind: 'twistyTree', x: 30, y: STREET }, { kind: 'pumpkin', x: 330, y: STREET }, { kind: 'lampPost', x: 480, y: STREET },
+  { kind: 'owlPost', x: 900, y: STREET }, { kind: 'bareTree', x: 1465, y: STREET },
+]) };

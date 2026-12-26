@@ -67,6 +67,24 @@ export const SKINS: Record<string, SecretSkin> = {
     mark: 0xf4f0e4,
     object: 'gift',
   },
+  // The Ladder world: painted timber with a teal edge.
+  rung: {
+    bells: [0xe0708c, 0x3fae84, 0x8f78d8, 0x4a94cc],
+    wood: 0xb47c60,
+    trim: 0x5cc0b4,
+    pad: 0x2f7f98,
+    mark: 0xf8ecd8,
+    object: 'gift',
+  },
+  // The Scary world: old plum timber with moss on it. The bells are pale, so they read in the dark.
+  spooky: {
+    bells: [0xf08ab8, 0x64d8b0, 0xb094f4, 0x70b4f4],
+    wood: 0x7a5c84,
+    trim: 0x9cdc94,
+    pad: 0x6a58c0,
+    mark: 0xd8d4ff,
+    object: 'gift',
+  },
 };
 
 export const skinOf = (name: string | undefined): SecretSkin => SKINS[name ?? 'plain'] ?? SKINS.plain;

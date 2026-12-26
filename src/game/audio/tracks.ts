@@ -162,6 +162,38 @@ const list = {
     ],
     drums: ['k . h . k h s .'],
   },
+  // World 7: a cosy night. A music box over tiptoe steps, with an owl's two notes at the turns.
+  scary: {
+    tempo: 90, loop: true, voice: 'bell',
+    lead: [
+      'D5 . A5 . F5 - E5 .', 'D5 . . . . . A4 .', 'C5 . G5 . E5 - D5 .', 'C#5 - . . A4 . . .',
+      'D5 . A5 . C6 - A5 .', 'A#5 . G5 . D5 - . .', 'F5 E5 . D5 . C#5 . E5', 'D5 - - . . . . .',
+      'F5 - - A5 - - G5 .', 'E5 - - C5 - - . .', 'D5 - - F5 - - E5 .', 'C#5 - - - E5 - . .',
+      'F5 . A5 . D6 - C6 .', 'A#5 . A5 . G5 - . .', 'F5 . D5 . E5 . C#5 .', 'D5 - . . G4 . F4 .',
+    ],
+    bass: [
+      'D3 . . A3 . . F3 .', 'D3 . . A3 . . . .', 'C3 . . G3 . . E3 .', 'A2 . . E3 . . . .',
+      'D3 . . A3 . . F3 .', 'G2 . . D3 . . A#2 .', 'A2 . . E3 . . C#3 .', 'D3 . . A2 . . D2 .',
+      'F2 . . C3 . . A2 .', 'C3 . . G3 . . E3 .', 'A#2 . . F3 . . D3 .', 'A2 . . E3 . . C#3 .',
+      'D3 . . A3 . . F3 .', 'G2 . . D3 . . A#2 .', 'A2 . . E3 . . A2 .', 'D3 . . A2 . . D2 .',
+    ],
+    drums: ['. . . h . . . .', '. . . h . . h .'],
+  },
+  // World 6: Rungtown. The tune keeps going up three notes at a time, like feet on rungs, and skips down.
+  ladder: {
+    tempo: 104, loop: true, voice: 'sine',
+    lead: [
+      'G4 B4 D5 . A4 C5 E5 .', 'B4 D5 G5 - . . D5 .', 'C5 E5 G5 . D5 F#5 A5 .', 'G5 - F#5 E5 D5 - . .',
+      'G4 B4 D5 . A4 C5 E5 .', 'B4 D5 G5 . A5 . B5 .', 'C6 . G5 E5 A5 . E5 C5', 'D5 F#5 A5 - C6 - . .',
+      'E5 . G5 . B5 - G5 .', 'C5 . E5 . A5 - E5 .', 'A4 C5 E5 G5 F#5 . A5 .', 'G5 - . D5 G4 - . .',
+    ],
+    bass: [
+      'G2 . D3 . A2 . E3 .', 'G2 . D3 . G2 . B2 .', 'C3 . G3 . D3 . A3 .', 'B2 . D3 . G2 . D3 .',
+      'G2 . D3 . A2 . E3 .', 'G2 . D3 . D3 . G3 .', 'C3 . G3 . A2 . E3 .', 'D3 . A3 . D3 . F#3 .',
+      'E3 . B3 . E3 . B3 .', 'A2 . E3 . A2 . E3 .', 'A2 . E3 . D3 . A3 .', 'G2 . D3 . G2 . . .',
+    ],
+    drums: ['k . h . k . h h'],
+  },
   // The race with the thief: faster.
   race: {
     tempo: 144, loop: true, voice: 'triangle',

@@ -9,6 +9,7 @@ import { DECOR_FALL } from '../art/decorSkyCube';
 import { DECOR_MILL } from '../art/decorWorlds';
 import { rug, RUGS } from '../art/desertScenery';
 import { addPlatformImages, decorTexture, spikesTexture } from '../art/levelArt';
+import { isOwn, paintThiefBack, paintThiefRoof, propTexture, THIEF_HOUSE } from '../art/sceneRungSpooky';
 import { paintKeel } from '../art/skyScenery';
 import { addSnowman } from './snowman';
 import { edge, lighten, PALETTES, shade, STYLE } from '../art/style';
@@ -28,6 +29,25 @@ export function buildPlatforms(ctx: LevelContext): void {
   for (const p of ctx.level.platforms) add(p, ctx.solids);
   for (const p of ctx.level.oneWay) add(p, ctx.oneWays);
   if (ctx.level.theme === 'sky' && !ctx.level.race) hangKeels(ctx);
+  if (ctx.level.theme === 'rung') propUp(ctx);
+}
+
+/** Ledges of the Ladder world stand on quiet timber posts, or on knee braces where the drop is long or there is a wall. */
+function propUp({ scene, level }: LevelContext): void {
+  const every = [...level.platforms, ...level.oneWay];
+  for (const p of every) {
+    const foot = p.y + p.h;
+    if (foot >= level.height - 20) continue;
+    for (const [side, x] of [[-1, p.x + 16], [1, p.x + p.w - 16]] as const) {
+      const below = every.filter((q) => q !== p && q.x < x && q.x + q.w > x && q.y >= foot - 1).map((q) => q.y);
+      const room = Math.min(Infinity, ...below) - foot;
+      if (room < 14) continue;
+      const post = !level.race && room <= CONFIG.newWorlds.rungPostMax;
+      const image = scene.add.image(x, foot - 2, propTexture(scene, post ? 'post' : 'knee')).setOrigin(0.5, 0).setDepth(-5.6);
+      if (post) image.setDisplaySize(9, room + 4);
+      else image.setOrigin(0.15, 0).setFlipX(side > 0).setX(side < 0 ? x : x - 28);
+    }
+  }
 }
 
 /** Islands of the Falling world: rock and roots hang under every ground or stone platform with open air below it. */
@@ -78,7 +98,8 @@ export function buildClimbables(ctx: LevelContext): void {
   const wood = PALETTES[ctx.level.theme].wood;
   climbables(ctx.level).forEach((l, i) => {
     const area = { x: l.x - 28, y: l.topY - 76, w: 56, h: l.bottomY - l.topY + 84 };
-    bake(ctx, `climb-${i}`, area, 5, (g) => {
+    // Keyed by place and size: two levels of one kind and theme must not share a ladder's picture.
+    bake(ctx, `climb-${i}-${l.x}-${l.topY}-${l.bottomY}`, area, 5, (g) => {
       if (l.rope) {
         drawRope(g, l.x, l.topY - 60, l.bottomY - 6, wood);
         // A wooden beam and post knob for the rope to hang from.
@@ -275,7 +296,7 @@ export function buildHouses(ctx: LevelContext): void {
   const sky = ctx.level.theme === 'sky';
   const cube = ctx.level.theme === 'cube';
   // Sandstone walls in the desert, pale plaster between oak boards in the countryside, violet stone in the sky.
-  const wallColour = desert ? 0xb0604e : sky ? 0xa890c0 : p.wood;
+  const wallColour = desert ? 0xb0604e : sky ? 0xa890c0 : isOwn(ctx.level.theme) ? THIEF_HOUSE[ctx.level.theme].wall : p.wood;
   (ctx.level.houses ?? []).forEach((house, index) => {
     const { x, y, w, h } = house;
     const top = y - h;
@@ -295,7 +316,7 @@ export function buildHouses(ctx: LevelContext): void {
 
     // The back wall: warm boards, a lit window and a shelf with jars.
     picture('back', x, top, w, h, -5, (c) => {
-      const inside = desert ? 0x7a3c50 : country ? 0x80503c : sky ? 0x6e4c7c : shade(p.wood, 0.34);
+      const inside = desert ? 0x7a3c50 : country ? 0x80503c : sky ? 0x6e4c7c : isOwn(ctx.level.theme) ? THIEF_HOUSE[ctx.level.theme].inside : shade(p.wood, 0.34);
       c.fillStyle = gradient(c, 0, 0, 0, h, [[0, shade(inside, 0.35)], [0.45, inside], [1, shade(inside, 0.12)]]);
       c.fillRect(0, 0, w, h);
       c.fillStyle = css(shade(inside, 0.4), 0.7);
@@ -340,6 +361,7 @@ export function buildHouses(ctx: LevelContext): void {
           c.stroke();
         }
       }
+      if (isOwn(ctx.level.theme)) paintThiefBack(c, ctx.level.theme, w);
       const wx = w * 0.22;
       glow(c, wx + 22, 49, 66, p.warm, 0.55);
       roundRect(c, wx, 30, 44, 38, 6);
@@ -398,6 +420,7 @@ export function buildHouses(ctx: LevelContext): void {
         c.fill();
         return;
       }
+      if (isOwn(ctx.level.theme)) return paintThiefRoof(c, ctx.level.theme, roof.w, roof.h);
       block(c, 2, 2, roof.w, roof.h, p.accent, 8);
       if (desert) {
         // Striped cloth with a scalloped edge.
@@ -440,8 +463,8 @@ export function buildHouses(ctx: LevelContext): void {
 export function buildScenery(ctx: LevelContext): void {
   const { level, scene } = ctx;
   const p = PALETTES[level.theme];
-  // Stone shelves in the Falling world float: see hangKeels.
-  for (const stone of level.theme === 'sky' ? [] : level.oneWay.filter((q) => q.style === 'stone')) {
+  // Stone shelves in the Falling world float: see hangKeels. The Ladder world has its own timber: see propUp.
+  for (const stone of level.theme === 'sky' || level.theme === 'rung' ? [] : level.oneWay.filter((q) => q.style === 'stone')) {
     const top = stone.y + stone.h - 2;
     const h = level.spawn.y - top;
     if (h <= 0) continue;
