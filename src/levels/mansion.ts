@@ -6,7 +6,8 @@
  *
  * On each floor the thief waits far from where the hero arrives, with a flat run to the second elevator,
  * and a flat stretch half way is kept clear for the thief's house and potted forest (on the third floor
- * visited). There are no helpers, ghosts or spikes: this is the finale, and it should feel grand, not hard.
+ * visited). There are no ghosts or spikes: this is the finale, and it should feel grand, not hard. The only
+ * helpers are three slow ones in the attic, where Maya waits, so that her ride has something to pop.
  */
 import { NAMES } from '../names';
 import type { CoinData, DecorData, LanternData, LevelData, LightData, ManorSetPieceData, Platform, SecretData } from './types';
@@ -161,6 +162,13 @@ const attic: LevelData = {
     { x: 2480, topY: 260, bottomY: G },
   ],
   easyLadders: true,
+  // Three slow helpers, for Maya to pop. Each is an easy hop for anyone not riding.
+  helpers: [
+    { x1: 1380, x2: 1540, y: G, speed: 0.6 },
+    { x1: 2250, x2: 2380, y: G, speed: 0.6 },
+    { x1: 2720, x2: 2860, y: G, speed: 0.6 },
+  ],
+  companion: { x: 2570, y: 260 }, // Maya: up the second ladder, on the loft past the small house
   crumbling: [board('attic1', 1000), board('attic2', 1105), board('attic3', 1210), board('attic4', 2640), board('attic5', 2745)],
   coins: coins([
     ...row(560, LOW, 3),
@@ -170,7 +178,7 @@ const attic: LevelData = {
     ...row(1110, LOW, 2, 80),
     ...row(1750, LOW, 2, 60),
     ...row(2190, LOW, 2, 60),
-    ...row(2540, 236, 2),
+    ...row(2456, 236, 2, 32), // at the top of the ladder, clear of where Maya hides
     ...row(2692, 236, 2, 105),
     ...row(2900, 236, 2),
   ]),
@@ -325,6 +333,7 @@ const kitchen: LevelData = {
     at('copperPots', 2420),
     at('cottage', 2960),
     at('fruitBowl', 3170),
+    at('cinnamonMug', 911), // something to look for, past the flour sacks
   ],
   mansion: {
     floor: 'kitchen',
@@ -386,6 +395,7 @@ const ballroom: LevelData = {
     at('gramophone', 2350),
     at('cottage', 2990),
     at('flowerUrn', 3190),
+    at('cinnamonMusicBox', 1310), // something to look for
   ],
   mansion: {
     floor: 'ballroom',

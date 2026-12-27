@@ -292,9 +292,10 @@ async function ladderChecks(browser) {
   const level = await t.info();
   const ladder = level.ladders[0];
   await t.teleport(ladder.x, level.spawn.y, 800);
-  const climbHint = 'Push up or down on the pad to climb';
-  const hinted = await t.until(async () => (await t.hook(() => window.__coinChase.messages().hint)) === climbHint, 3000);
-  check('the climb hint speaks of the pad', hinted, await t.hook(() => window.__coinChase.messages().hint));
+  // At the foot of a ladder its action bubble says it; the climbing hint waits until the hero is on it.
+  const said = () => t.hook(() => window.__coinChase.actionPrompt()?.text ?? '');
+  const hinted = await t.until(async () => (await said()) === 'Push up on the pad to climb', 3000);
+  check('the climb bubble speaks of the pad', hinted, await said());
   const at = await t.places();
   await t.down(1, at.up);
   await t.wait(350);

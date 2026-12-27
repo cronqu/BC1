@@ -431,12 +431,12 @@ async function forest(d, tag) {
   await d.calm();
   // Set off as that helper starts towards the hero, so they meet head on. Caught up from behind, or met at the
   // turn of its patrol, the bot's jump can come down on it, which says nothing about whether the way is open.
-  const helperX = async () => (await d.elements()).helpers.find((h) => h.x > 7700 && h.x < 7870).x;
+  const helperX = async () => (await d.elements()).helpers.find((h) => h.x > 7630 && h.x < 7790).x;
   let was = await helperX();
   for (const end = Date.now() + 15000; Date.now() < end; ) {
     await d.wait(16);
     const x = await helperX();
-    if (x > was && x < 7775) break;
+    if (x > was && x < 7705) break;
     was = x;
   }
   const back = await d.walk(7110);
@@ -814,10 +814,12 @@ function climber(page) {
       last = c;
       return coming && Math.abs(c - near) < 24;
     });
+    // Well on to the middle: a rider still over the ledge's edge steps back on to it as the swing dips,
+    // and would then walk off into the gap.
     await loop(`board ${id}`, async (v) => {
       const gap = centre(v) - v.s.x;
       await steer(Math.abs(gap) < 16 ? 0 : Math.sign(gap));
-      return v.s.riding === id && v.s.x > wait + 30 && Math.abs(gap) < 40;
+      return v.s.riding === id && v.s.x > wait + 60 && Math.abs(gap) < 16;
     });
     await steer(0);
     await loop(`swing across on ${id}`, async (v) => Math.abs(centre(v) - far) < 8);
@@ -863,7 +865,7 @@ async function climbRace(d) {
   console.log(`      climb part times (s): ${times.join(', ')}`);
   check('the race is won with real keys, climbing the whole clock tower', !failure && r?.order?.[0] === 'player' && lives === 8, failure || `${seconds.toFixed(1)} s, lives ${lives}`);
   // The thief's share of the way when the player arrives gives the thief's full time.
-  check('a clean climb beats the thief by a wide margin: the thief needs at least 35% longer', !failure && thief > 0 && thief <= 1 / 1.35,
+  check('a clean climb beats the thief by a wide margin: the thief needs at least 50% longer', !failure && thief > 0 && thief <= 1 / 1.5,
     `climb ${seconds.toFixed(1)} s, thief ${(thief * 100).toFixed(0)}% of the way, so about ${(seconds / thief).toFixed(0)} s (${((1 / thief - 1) * 100).toFixed(0)}% longer)`);
 }
 

@@ -4,6 +4,7 @@
  * Losing the thief race is not charged here (see race.ts).
  */
 import { CONFIG } from '../config';
+import { ridePhase } from './companion';
 import { loseLife } from './lives';
 import { hasPowerUp, spendPowerUp } from './powerUps';
 import type { GameState } from './types';
@@ -21,6 +22,8 @@ export interface Charge {
  * To let the hero off, return `cancelled: true` with the state that records it.
  */
 export function cancelNextCost(state: GameState, kind: CostKind): Charge {
+  // Maya mode: nothing costs during the ride, and a bubble shield is kept for later.
+  if (ridePhase(state) === 'riding') return { state: { ...state }, cancelled: true };
   // The bubble shield (a power-up from a secret) lets off one cost of either kind, then it is used up.
   // A bump with no coins to drop costs nothing anyway, so the bubble is kept for later.
   if (hasPowerUp(state, 'shield') && (kind === 'hazard' || state.score > 0)) return { state: spendPowerUp(state, 'shield'), cancelled: true };

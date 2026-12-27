@@ -20,6 +20,8 @@ import { scaryWorld } from './scary';
 import { scaryRace } from './scaryRace';
 import { testScary } from './testScary';
 import { testCube } from './testCube';
+import { testDogLevels } from './testDog';
+import { testDogArtLevels } from './testDogArt';
 import { testLadder } from './testLadder';
 import { testManorFloors, testManorLobby, testManorRace } from './testManor';
 import { testWorld } from './testWorld';
@@ -51,6 +53,8 @@ const LEVELS: Record<string, LevelData> = {
   'test:falling': testFalling, // development playtest: gliding and scrolling drops
   'test:scary': testScary, // development playtest: the dark, lanterns and ghosts
   'test:cube': testCube, // development playtest: turning rooms
+  ...testDogLevels, // development playtest: Maya mode (test:dog-*)
+  ...testDogArtLevels, // development fixtures: Maya's poses and the hidden names (test:dog-art, test:dog-art-<theme>)
   'test:ladder': testLadder, // development playtest: sliding and rolling ladders, a tall climb
   // Development playtest: a tiny Mansion (lobby, five floors, roof race).
   'test:manor-lobby': testManorLobby,

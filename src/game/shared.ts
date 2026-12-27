@@ -15,6 +15,8 @@ export const ui = {
   levelTitle: '',
   /** The player's box on screen, so messages can fade when they would cover it. */
   player: { x: 0, top: 0, bottom: 0 },
+  /** Maya mode's countdown, for the HUD. Null when there is no ride. */
+  ride: null as { msLeft: number; totalMs: number } | null,
   /** The race in progress, for the HUD. Null in other levels. */
   race: null as RaceHud | null,
 };
@@ -48,8 +50,9 @@ export const EVENTS = {
   outOfLives: 'coin:out-of-lives',
   levelStart: 'coin:level-start',
   powerUp: 'coin:power-up',
+  ride: 'coin:ride', // Maya mode has started
 } as const;
 
-export type HintId = 'ladderSlide' | 'ladderRoll' | 'dark' | 'lantern' | 'ghost' | 'move' | 'jump' | 'climb' | 'interact' | 'stash' | 'ice' | 'crumble' | 'portal' | 'quicksand' | 'storm' | 'glide' | 'turn' | 'elevator' | 'mopped';
+export type HintId = 'ladderSlide' | 'ladderRoll' | 'dark' | 'lantern' | 'ghost' | 'move' | 'jump' | 'climb' | 'ice' | 'crumble' | 'quicksand' | 'storm' | 'glide' | 'mopped';
 
 export const FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';

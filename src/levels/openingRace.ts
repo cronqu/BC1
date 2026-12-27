@@ -4,7 +4,7 @@
  * No helpers, spikes or traps, and nearly every fall lands on the storey below.
  */
 import { outerRails } from './rails';
-import type { CoinData, LevelData, PathPoint, Platform, RacerKey } from './types';
+import type { CoinData, LevelData, PathPoint, Platform, RacerKey, MoverData, SwingData } from './types';
 
 const GROUND = 1600;
 const STOREY = 170;
@@ -40,47 +40,54 @@ const coinPoints: Point[] = [
 ];
 const coins: CoinData[] = coinPoints.map(([x, y], i) => ({ id: `o${i}`, x, y }));
 
-/** The way up, as the rivals run it. */
+// The platforms that carry the climber over what is too wide to jump. The racers ride them too.
+const ledge: MoverData = { id: 'ledge1', x: 520, y: at(2), w: 110, toX: 750, toY: at(2), speed: 120, pauseMs: 1100 };
+const lift: MoverData = { id: 'lift', x: 120, y: at(5), w: 100, toX: 120, toY: at(6), speed: 115, pauseMs: 1100 };
+const swingOne: SwingData = { id: 'swing1', pivotX: 690, pivotY: at(3) - SWING_HANG, length: 160, w: 110, angle: 30, periodMs: 3800 };
+const swingTwo: SwingData = { id: 'swing2', pivotX: 690, pivotY: at(6) - SWING_HANG, length: 160, w: 110, angle: 30, periodMs: 3800, offsetMs: 1900 };
+
+/** The way up, as the rivals run it. dx is the rival's own lane; on ropes, platforms and tight hops they bunch up. */
 const route = (dx: number, startX: number): PathPoint[] => {
   const p = (x: number, n: number, jump = false, up = 0): PathPoint => ({ x: x + dx, y: at(n) - up, jump });
+  const near = (x: number, n: number, jump = false): PathPoint => ({ x: x + dx / 4, y: at(n), jump });
+  const on = (x: number, n: number, ride: MoverData | SwingData): PathPoint => ({ ...near(x, n), ride });
   return [
     p(startX - dx, 0),
-    p(480, 0),
-    p(610, 0, true),
-    p(800, 0),
-    p(1000, 0, true),
-    p(1340, 0),
-    p(1340, 1), // rope
+    near(462, 0),
+    near(612, 0, true), // over the first crate
+    p(770, 0),
+    p(895, 0, true, 56), // up on to the big one
+    p(1010, 0, true), // and off it
+    near(1340, 0),
+    near(1340, 1), // rope
     p(575, 1),
-    p(425, 1, true),
-    p(170, 1),
-    p(170, 2), // rope
-    p(505, 2),
-    p(875, 2, true),
-    p(1330, 2),
-    p(1330, 3), // rope
-    p(835, 3),
-    p(690, 3, true),
-    p(545, 3, true),
-    p(170, 3),
-    p(170, 4), // rope
-    p(385, 4),
+    p(405, 1, true),
+    near(170, 1),
+    near(170, 2), // rope
+    near(505, 2),
+    on(875, 2, ledge),
+    near(1330, 2),
+    near(1330, 3), // rope
+    near(835, 3),
+    on(545, 3, swingOne),
+    near(170, 3),
+    near(170, 4), // rope
+    p(370, 4),
     p(550, 4, true),
-    p(1065, 4),
-    p(1230, 4, true),
-    p(1340, 4),
-    p(1340, 5), // rope
+    p(1050, 4),
+    p(1222, 4, true),
+    near(1340, 4),
+    near(1340, 5), // rope
     p(845, 5),
-    p(685, 5, true),
-    p(170, 5),
-    p(170, 6), // lift
-    p(545, 6),
-    p(690, 6, true),
-    p(835, 6, true),
-    p(1340, 6),
-    p(1340, 7), // rope
-    p(890, 7),
-    p(740, 7, true),
+    p(668, 5, true),
+    near(248, 5),
+    on(248, 6, lift),
+    near(545, 6),
+    on(835, 6, swingTwo),
+    near(1340, 6),
+    near(1340, 7), // rope
+    near(890, 7),
+    near(740, 7, true), // over the chimney
     p(195, 7),
   ];
 };
@@ -128,14 +135,8 @@ export const openingRace: LevelData = {
   helpers: [],
   ladders: [],
   ropes: [rope(1340, 0), rope(170, 1), rope(1330, 2), rope(170, 3), rope(1340, 4), rope(1340, 6)],
-  movers: [
-    { id: 'ledge1', x: 520, y: at(2), w: 110, toX: 750, toY: at(2), speed: 120, pauseMs: 1100 },
-    { id: 'lift', x: 120, y: at(5), w: 100, toX: 120, toY: at(6), speed: 115, pauseMs: 1100 },
-  ],
-  swings: [
-    { id: 'swing1', pivotX: 690, pivotY: at(3) - SWING_HANG, length: 160, w: 110, angle: 30, periodMs: 3800 },
-    { id: 'swing2', pivotX: 690, pivotY: at(6) - SWING_HANG, length: 160, w: 110, angle: 30, periodMs: 3800, offsetMs: 1900 },
-  ],
+  movers: [ledge, lift],
+  swings: [swingOne, swingTwo],
   decor: [
     { kind: 'tree', x: 40, y: GROUND, scale: 1.2 },
     { kind: 'lampPost', x: 300, y: GROUND },

@@ -3,7 +3,7 @@
  * Ice ledges are slippery, the ice bridges break, and icicles drop from the ledge above after a warning.
  */
 import { outerRails } from './rails';
-import type { CoinData, LevelData, PathPoint, Platform, TrapData } from './types';
+import type { CoinData, LevelData, PathPoint, Platform, TrapData, MoverData, SwingData } from './types';
 
 const GROUND = 1730;
 const STOREY = 170;
@@ -38,8 +38,14 @@ const coinPoints: Point[] = [
 ];
 const coins: CoinData[] = coinPoints.map(([x, y], i) => ({ id: `i${i}`, x, y }));
 
+// The platforms that carry the climber over what is too wide to jump. The racers ride them too.
+const sled: MoverData = { id: 'sled1', x: 790, y: at(3), w: 110, toX: 620, toY: at(3), speed: 130, pauseMs: 900 };
+const lift: MoverData = { id: 'lift', x: 120, y: at(5), w: 100, toX: 120, toY: at(6), speed: 120, pauseMs: 1000 };
+const swing: SwingData = { id: 'swing1', pivotX: 690, pivotY: at(6) - 141, length: 160, w: 110, angle: 30, periodMs: 3600 };
+
 /** The thief's way up. */
 const p = (x: number, n: number, jump = false): PathPoint => ({ x, y: at(n), jump });
+const on = (x: number, n: number, ride: MoverData | SwingData): PathPoint => ({ x, y: at(n), ride });
 const thiefPath: PathPoint[] = [
   p(230, 0),
   p(1085, 0),
@@ -53,18 +59,17 @@ const thiefPath: PathPoint[] = [
   p(1340, 2),
   p(1340, 3), // rope
   p(915, 3),
-  p(605, 3, true),
+  on(600, 3, sled), // too wide to jump
   p(170, 3),
   p(170, 4), // rope
   p(885, 4),
   p(1045, 4, true),
   p(1340, 4),
   p(1340, 5), // rope
-  p(170, 5),
-  p(170, 6), // lift
+  p(248, 5),
+  on(248, 6, lift),
   p(545, 6),
-  p(690, 6, true),
-  p(835, 6, true),
+  on(835, 6, swing),
   p(1340, 6),
   p(1340, 7), // rope
   p(655, 7),
@@ -116,12 +121,9 @@ export const iceRace: LevelData = {
     crumble('c4a', 420, 4), crumble('c4b', 525, 4), crumble('c4c', 630, 4),
     crumble('c7a', 790, 7), crumble('c7b', 895, 7),
   ],
-  movers: [
-    { id: 'sled1', x: 790, y: at(3), w: 110, toX: 620, toY: at(3), speed: 130, pauseMs: 900 },
-    { id: 'lift', x: 120, y: at(5), w: 100, toX: 120, toY: at(6), speed: 120, pauseMs: 1000 },
-  ],
+  movers: [sled, lift],
   // The pivot puts the platform a touch above ledge height at each end of its swing.
-  swings: [{ id: 'swing1', pivotX: 690, pivotY: at(6) - 141, length: 160, w: 110, angle: 30, periodMs: 3600 }],
+  swings: [swing],
   traps: [
     icicle('ic1', 520, 2), icicle('ic2', 1040, 2, 1200),
     icicle('ic4', 1220, 4, 600),
@@ -148,6 +150,7 @@ export const iceRace: LevelData = {
   race: {
     building: { x: 70, y: at(8), w: 1360, h: GROUND - at(8) },
     finish: { x: 1260, y: at(8) - 110, w: 90, h: 110 },
+    thiefPace: 0.785,
     racers: [{ character: 'thief', path: thiefPath }],
   },
 };

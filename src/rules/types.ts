@@ -45,6 +45,8 @@ export interface WorldProgress {
   /** Power-ups gained from secrets in this world attempt, and those already used up. */
   powerUps: PowerUpId[];
   spentPowerUps: PowerUpId[];
+  /** Maya mode (rules/companion.ts): null while the dog waits, the ride time left while riding, 0 once over. */
+  companionMs: number | null;
 }
 
 export interface FloorVisit {

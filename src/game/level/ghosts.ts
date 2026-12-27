@@ -8,7 +8,7 @@ import { CONFIG } from '../../config';
 import type { GhostData, Rect } from '../../levels/types';
 import { GHOST_SIZE, ghostTexture, shimmerTexture, type GhostPose } from '../art/scaryFx';
 import { audio } from '../audio';
-import type { LevelContext } from './context';
+import { overlaps, type LevelContext } from './context';
 import { calm, DARK_DEPTH } from './dark';
 import type { Light } from './darkPlan';
 import { ghostBox, lanternHolds, pathPoint, startClock, stepClock, type GhostClock, type GhostPhase } from './ghostPlan';
@@ -26,7 +26,7 @@ interface Ghost {
 const TWINKLES = 4;
 
 export class Ghosts {
-  private readonly list: Ghost[];
+  private list: Ghost[];
   private readonly scene: Phaser.Scene;
   private clockMs = 0;
 
@@ -76,6 +76,20 @@ export class Ghosts {
       g.clock = stepClock(g.clock, dt * 1000, g.data, lanternHolds(at.x, at.y, lanterns));
       if (g.clock.phase === 'tell' && before !== 'tell' && this.inView(at.x)) audio.sfx('ghostTell');
     }
+  }
+
+  /** Maya mode: takes away every ghost touching `area`, faded ones too, for this visit. Returns where each was. */
+  pop(area: Rect): { x: number; y: number }[] {
+    const gone: { x: number; y: number }[] = [];
+    this.list = this.list.filter((g) => {
+      const at = this.at(g);
+      const box = ghostBox(at.x, at.y);
+      if (!overlaps(area, box)) return true;
+      gone.push({ x: at.x, y: box.y + box.h / 2 });
+      for (const part of [g.image, g.halo, ...g.twinkles]) part.destroy();
+      return false;
+    });
+    return gone;
   }
 
   /** Where a ghost can bump now: the solid ones only. */

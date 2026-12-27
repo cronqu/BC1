@@ -14,6 +14,7 @@ import {
   paintRungSpookyCottage, paintRungSpookyGrove, paintRungSpookyStall, paintRungSpookyTower, paintRungSpookyWell, RUNG_DECOR, RUNG_SPOOKY_GROVES, SPOOKY_DECOR,
 } from './decorRungSpooky';
 import { MANOR_DECOR, MANOR_GROVE, paintManorCottage, paintManorGrove, paintManorPottedTree, paintManorStall, paintManorTower, paintManorWell } from './decorManor';
+import { CINNAMON_DECOR } from './decorNames';
 import { isManor } from './manorKit';
 import { archDoor, awning, DEEP, lantern, WHITE } from './sceneryKit';
 import { edge, mix, PALETTES, type ThemeId } from './style';
@@ -50,6 +51,7 @@ export type WorldDecorKind =
   | 'palm' | 'cactus' | 'rock' | 'pot' | 'tent' | 'scrub' | 'rug'
   | 'appleTree' | 'oak' | 'hedge' | 'haystack' | 'fence' | 'scarecrow' | 'flowerBed' | 'windmill' | 'washingLine'
   | keyof typeof SKY_DECOR | keyof typeof CUBE_DECOR | keyof typeof RUNG_DECOR | keyof typeof SPOOKY_DECOR | keyof typeof MANOR_DECOR
+  | keyof typeof CINNAMON_DECOR
   | 'marketStall' | 'well' | 'cottage';
 
 /** Where the sails of the windmill decor turn, for the level to add them. */
@@ -61,6 +63,7 @@ export const WORLD_DECOR: Record<WorldDecorKind, { size: [number, number]; paint
   ...RUNG_DECOR,
   ...SPOOKY_DECOR,
   ...MANOR_DECOR,
+  ...CINNAMON_DECOR,
   // In the Mansion this is one tree of the forest indoors, in a pot taller than the hero.
   pottedTree: { ...RUNG_DECOR.pottedTree, paint: (c, theme) => (isManor(theme) ? paintManorPottedTree(c, theme) : RUNG_DECOR.pottedTree.paint(c)) },
   palm: { size: [150, 180], paint: (c) => {

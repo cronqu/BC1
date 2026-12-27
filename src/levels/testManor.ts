@@ -93,7 +93,13 @@ export const testManorRace: LevelData = {
         character: 'thief',
         path: [
           { x: 240, y: RACE_G },
-          ...steps.map((s) => ({ x: s.x + 90, y: s.y, jump: true })),
+          // Up the steps: along each one, then a short hop up to the next.
+          { x: 330, y: RACE_G },
+          { x: 400, y: steps[0].y, jump: true },
+          ...steps.slice(1).flatMap((step, i) => {
+            const [from, to] = i % 2 === 0 ? [510, 550] : [490, 450];
+            return [{ x: from, y: steps[i].y }, { x: to, y: step.y, jump: true }];
+          }),
         ],
       },
     ],

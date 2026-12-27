@@ -532,7 +532,11 @@ async function portals(d) {
   check('at the default order the portal is asleep and says so, at no cost', /asleep/i.test(toast) && (await d.state()).score === 70, toast);
   const list = [
     // [from x, from y, how to walk there from the nearest safe ground]
-    [420, at(0), async (p) => d.travel(p.x)],
+    [420, at(0), async (p) => {
+      // Run most of the way, then walk the last stretch: a run stops some way past its mark.
+      await d.travel(p.x + 100);
+      return d.walk(p.x, { tolerance: 16 });
+    }],
     [2450, at(1), async (p) => {
       // Off the edge into the dip, then along to the far corner.
       await d.travel(2560);
@@ -867,13 +871,13 @@ async function race(d) {
   await d.shot('23-race-bottom');
   const place = (await d.session()).worldIndex;
   const thief = await d.page.evaluate(async (index) => {
-    const { Runner } = await import('/src/game/level/race/runner.ts');
+    const { Runner, thiefSpeed } = await import('/src/game/level/race/runner.ts');
     const { ladderRace } = await import('/src/levels/ladderRace.ts');
     const { CONFIG } = await import('/src/config.ts');
     const R = CONFIG.race;
     const times = [];
     for (let i = 0; i < 200; i++) {
-      const r = new Runner(ladderRace.race.racers[0].path, R.thiefBaseSpeed * (1 + R.thiefStepPerPosition * index), R.thief);
+      const r = new Runner(ladderRace.race.racers[0].path, thiefSpeed(ladderRace.race, index), R.thief);
       let ms = 0;
       while (!r.finished && ms < 300000) {
         r.update(1000 / 60);

@@ -42,6 +42,7 @@ async function start(browser, size) {
   const session = () => hook(() => window.__coinChase.session());
   const raceState = () => hook(() => window.__coinChase.race.state());
   const elements = () => hook(() => window.__coinChase.elements());
+  const bubble = () => hook(() => window.__coinChase.actionPrompt());
   const shot = (name) => page.screenshot({ path: path.join(SHOTS, `full-${size}-${name}.png`) });
   const until = async (test, ms = 6000) => {
     const end = Date.now() + ms;
@@ -67,7 +68,7 @@ async function start(browser, size) {
     await t.scene('Slots');
     await t.press(`continue-${slot}`);
   };
-  return { ...t, hook, state, session, raceState, elements, shot, until, level, story, storyId, resume };
+  return { ...t, hook, state, session, raceState, elements, bubble, shot, until, level, story, storyId, resume };
 }
 
 /** While something plays, notes any two HUD messages that overlap, and any that hides the player. */
@@ -282,6 +283,7 @@ async function mainRun(browser) {
   const passed = [];
   let atForest = null;
   let beforeStash = null;
+  let keyBubble = null;
   for (let tries = 0; tries < 30; tries++) {
     if (await calledAway()) break;
     const s = await state();
@@ -294,6 +296,8 @@ async function mainRun(browser) {
     if (name === 'forest edge' && !atForest && now.x > 6560) atForest = now;
     if (name === 'house' && !(await calledAway()) && Math.abs(now.x - 7490) < 50) {
       beforeStash = now;
+      await until(async () => (await t.bubble())?.id === 'stash', 1500);
+      keyBubble = (await t.bubble())?.text ?? null;
       await shot('15-in-the-house');
       await d.tap('action');
       await until(async () => (await state())?.stashTaken || (await calledAway()), 1500);
@@ -315,6 +319,7 @@ async function mainRun(browser) {
     !!beforeStash && !!at.stashTaken,
     beforeStash ? `score ${beforeStash.score} before the stash` : `the house was not reached: ${passed.join(', ')}`,
   );
+  check('a bubble at the stash says what to do with keys', keyBubble === 'Press E to open the stash', keyBubble ?? 'no bubble');
   check('100 points can be reached with real keys and the alert fires', alerted && at.score >= 100, `score ${at.score}, x ${at.x.toFixed(0)}`);
   note(`Ice world: ${worldTime} (with the reload and pause checks) to ${at.score} points at x ${at.x.toFixed(0)} of 10900; lives ${at.lives}`);
   await stop();
@@ -462,6 +467,50 @@ async function laterWorlds(browser) {
   await mansion(t, atFlag);
 }
 
+/**
+ * Maya hides up on the attic loft. The hero is put at the foot of the ladder beside it; the rest is real
+ * keys: up the ladder, into her cover, and back and forth until the ride is over.
+ */
+async function meetMaya(t) {
+  const { page, hook, shot, until } = t;
+  const d = await driver(page, t.context, false);
+  const dog = () => hook(() => window.__coinChase.companion());
+  await hook(() => window.__coinChase.teleport(2480, 420));
+  await page.waitForTimeout(600);
+  const barked = await until(async () => (await dog()).woofs > 0, 6000);
+  await d.press('up');
+  await d.until((s) => !s.onLadder && s.onGround && s.y < 300, 6000);
+  await d.release('up');
+  const told = (await until(async () => (await t.bubble())?.id === 'maya', 2000)) ? (await t.bubble()).text : 'no bubble';
+  await shot('19-maya-hiding');
+  check('she barks from her hiding place, and a bubble says to look', barked && told === 'Woof! Who is hiding here? Walk in to find Maya!', told);
+  await d.press('right');
+  const found = await until(async () => (await dog()).riding, 3000);
+  await d.releaseAll();
+  check('walking into her cover with real keys finds Maya and starts the ride', found);
+  const from = Date.now();
+  await page.waitForTimeout(1500);
+  await shot('19-maya-riding');
+  // Down off the loft, then to and fro along the attic floor until she says goodbye.
+  let key = 'right';
+  await d.press(key);
+  while ((await dog()).riding && Date.now() - from < 45000) {
+    const { x } = await t.state();
+    const turn = x > 3000 ? 'left' : x < 2000 ? 'right' : key;
+    if (turn !== key) {
+      await d.release(key);
+      key = turn;
+      await d.press(key);
+    }
+    await page.waitForTimeout(100);
+  }
+  await d.releaseAll();
+  const done = await dog();
+  check('the ride lasts its 20 seconds and ends kindly', done.phase === 'done' && Date.now() - from > 19000, `${((Date.now() - from) / 1000).toFixed(1)} s`);
+  await page.waitForTimeout(1500);
+  check('the hero is left standing, with no life lost to it', (await t.state()).onGround);
+}
+
 /** The Mansion, after its start story has begun: five floors, the stash, the race and the ending. */
 async function mansion(t, atFlag) {
   const { page, scene, press, shot, session, state, until, level, story, hook } = t;
@@ -509,6 +558,7 @@ async function mansion(t, atFlag) {
       open && there && now.floor === style && now.floorPill === `Floor ${numbers[i]}` && now.thief?.phase === 'waiting' && now.setPiece === (i === 2),
       `${now.floor}, ${now.floorPill}, house ${now.setPiece}`,
     );
+    if (style === 'attic') await meetMaya(t);
     await teleport(floors[style].thief.x - 150);
     const left = await until(async () => (await manor()).thief?.phase === 'gone', 14000);
     now = await manor();
@@ -892,6 +942,17 @@ async function phone(browser) {
   await shot('08-ice-second-section');
   check('phone: the first two sections of the Ice world by touch', one && two && after.lives === 8, `x ${after.x.toFixed(0)}, score ${after.score}`);
   await stop();
+
+  // The stash's bubble, by touch: to the house by a shortcut, then the hand (Use) button. From no score, so
+  // that the stash's 50 cannot call the thief in the middle of the pause menu checks below.
+  await hook(() => window.__coinChase.setScore(0));
+  await hook(() => window.__coinChase.teleport(7480, 420));
+  await until(async () => (await t.bubble())?.id === 'stash', 3000);
+  const told = (await t.bubble())?.text ?? 'no bubble';
+  await shot('08-ice-stash-bubble');
+  check('phone: a bubble at the stash says what to do by touch', told === 'Tap the hand button to open the stash', told);
+  await d.tap('action');
+  check('phone: and tapping the hand button opens it', await until(async () => (await state()).stashTaken, 2000));
 
   // Pause menu by touch.
   const tapButton = async (name) => {

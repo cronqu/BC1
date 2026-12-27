@@ -271,10 +271,43 @@ class Session {
     this.save('event');
   }
 
+  // ----- Maya mode (rules/companion.ts) -----
+
+  get ridePhase(): R.RidePhase {
+    return R.ridePhase(this.current);
+  }
+
+  get rideMsLeft(): number {
+    return R.rideMsLeft(this.current);
+  }
+
+  startRide(ms?: number): void {
+    if (this.ridePhase !== 'waiting') return;
+    this.set(R.startRide(this.current, ms));
+    this.save('auto');
+  }
+
+  /** Quiet update, like play time: it changes every step. */
+  advanceRide(ms: number): void {
+    this.current = R.advanceRide(this.current, ms);
+    if (this.ridePhase === 'done') this.save('auto');
+  }
+
+  /** An enemy popped: its coins, at once, so nothing is lost if the level ends while they fly. */
+  popEnemy(): void {
+    this.set(R.popEnemy(this.current));
+    this.save('auto');
+  }
+
+  /** Development hooks only. */
+  setRideTime(ms: number): void {
+    this.current = R.setRideTime(this.current, ms);
+  }
+
   // ----- Thief race -----
 
   startRace(): void {
-    this.set(R.startRace(this.current));
+    this.set(R.endRide(R.startRace(this.current))); // a ride ends when the race starts
     this.save('auto');
   }
 

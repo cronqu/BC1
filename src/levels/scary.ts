@@ -194,6 +194,8 @@ export const scaryWorld: LevelData = {
     { x: T - 80, y: LOOKOUT.top, w: LOOKOUT.wall + 80, h: 20, style: 'block' },
     // 11. A quiet ledge for the owl bells
     { x: 6340, y: 340, w: 170, h: 20, style: 'slab' },
+    // Maya's nook past the house, one jump up, in the grove's light
+    { x: 7430, y: 328, w: 130, h: 20, style: 'slab' },
     // 16. Up to a high, quiet ledge
     { x: 10475, y: 340, w: 90, h: 18, style: 'slab' },
     { x: 10580, y: 262, w: 120, h: 18, style: 'slab' },
@@ -278,7 +280,11 @@ export const scaryWorld: LevelData = {
     { kind: 'sign', x: 10790, y: GROUND, text: 'Reach 100 points and the thief will come out to race' },
     { kind: 'tower', x: 10990, y: GROUND },
     { kind: 'twistyTree', x: 11090, y: GROUND, flip: true },
+    // Two things to look for, each by a light. They come last, so nothing else stands in front of their word.
+    { kind: 'cinnamonBatHouse', x: 1981, y: GROUND }, // by the first lantern
+    { kind: 'cinnamonTreatBag', x: 5745, y: LOOKOUT.top }, // up the lookout, in its lantern's light and clear of the ladder
   ],
+  companion: { x: 7495, y: 328 }, // Maya, past the thief's house
   // Two hidden mini games, both short side trips before the house.
   secrets: [
     {

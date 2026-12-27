@@ -4,6 +4,7 @@ import { CONFIG } from '../../../config';
 import type { RaceData, RacerKey } from '../../../levels/types';
 import { NAMES } from '../../../names';
 import { CHARACTER_KEYS, ensureCharacterTextures } from '../../art/characters';
+import { addPlatformImages } from '../../art/levelArt';
 import { STYLE } from '../../art/style';
 import { audio } from '../../audio';
 import { go, story } from '../../flow';
@@ -11,7 +12,8 @@ import type { LevelScene } from '../../scenes/LevelScene';
 import { session } from '../../session';
 import { EVENTS, FONT, ui, type RaceBanner, type RaceHud } from '../../shared';
 import { overlaps } from '../context';
-import { heightProgress, Runner } from './runner';
+import { burst } from '../effects';
+import { heightProgress, Runner, thiefSpeed, type RunnerWorld } from './runner';
 
 /** Development only: set through the test hooks to make racers very slow or very fast. */
 export const raceTuning = { speedMultiplier: 1 };
@@ -38,6 +40,10 @@ interface Racer {
   stride: number;
 }
 
+/** The thief's own cloud (RaceData.ferries). */
+const FERRY_THICKNESS = 22;
+const FERRY_FADE_MS = 400;
+
 export class RaceController {
   phase: RacePhase = 'countdown';
   /** Who has reached the finish, first first. */
@@ -54,6 +60,7 @@ export class RaceController {
   private finishY: number;
   private left = false;
   private counted = false;
+  private ferries = new Map<string, Phaser.GameObjects.Container>();
 
   constructor(private scene: LevelScene) {
     const level = scene.level;
@@ -81,7 +88,7 @@ export class RaceController {
     const R = CONFIG.race;
     const s = session.state;
     const thief = key === 'thief';
-    let speed: number = thief ? R.thiefBaseSpeed * (1 + R.thiefStepPerPosition * s.worldIndex) : R.openingBaseSpeed;
+    let speed: number = thief ? thiefSpeed(this.race, s.worldIndex) : R.openingBaseSpeed;
     if (s.easyMode) speed *= R.easySpeedMultiplier;
     const profile = thief ? R.thief : R.rivals[Number(key.slice(-1))];
     const look = LOOKS[key];
@@ -118,8 +125,12 @@ export class RaceController {
           slipping: r.runner.slipMs > 0,
           x: pose.x,
           y: pose.y,
+          leaping: pose.leaping,
+          riding: pose.riding,
+          waiting: pose.waiting,
         };
       }),
+      ferries: this.ferryState(),
       player: this.playerProgress(),
       order: [...this.order],
       banner: this.hud.banner ? { ...this.hud.banner } : null,
@@ -168,6 +179,15 @@ export class RaceController {
     this.publish();
   }
 
+  /** What a racer needs to know about the level: the platforms' clock and any broken planks. */
+  private world(): RunnerWorld {
+    const pieces = this.scene.crumbling.states.filter((p) => p.state === 'broken');
+    return {
+      clockMs: this.scene.movers.clockMs,
+      broken: (x, y) => pieces.some((p) => Math.abs(p.y - y) < 2 && x > p.x && x < p.x + p.w),
+    };
+  }
+
   private run(ms: number): void {
     // The player is checked first, so a dead heat goes their way.
     if (!this.scene.climb.active && overlaps(this.scene.playerRect, this.race.finish)) {
@@ -175,9 +195,10 @@ export class RaceController {
       this.finishForPlayer();
       return;
     }
+    const world = this.world();
     for (const r of this.racers) {
       if (r.runner.finished) continue;
-      r.runner.update(ms, raceTuning.speedMultiplier);
+      r.runner.update(ms, raceTuning.speedMultiplier, world);
       if (!r.runner.finished) continue;
       this.order.push(r.key);
       if (this.kind === 'thiefRace') {
@@ -278,7 +299,7 @@ export class RaceController {
     for (const [i, r] of this.racers.entries()) {
       const pose = r.runner.pose();
       const moving = this.phase === 'running' && !r.runner.finished && r.runner.slipMs <= 0;
-      if (moving) r.stride += ((ms / 1000) * R.openingBaseSpeed * Math.PI) / R.hopStridePx;
+      if (moving) r.stride += ((ms / 1000) * R.hopPaceSpeed * Math.PI) / R.hopStridePx;
       let x = pose.x;
       let hop = 0;
       let angle = 0;
@@ -286,7 +307,7 @@ export class RaceController {
       else if (moving && pose.climbing) {
         angle = Math.sin(r.stride) * 9;
         x += Math.sin(r.stride) * 3;
-      } else if (moving && !pose.leaping) hop = Math.abs(Math.sin(r.stride)) * R.hopPx;
+      } else if (moving && !pose.leaping && !pose.riding && !pose.waiting) hop = Math.abs(Math.sin(r.stride)) * R.hopPx;
       r.image
         .setPosition(x, pose.y - hop)
         .setFlipX(pose.facing < 0)
@@ -295,6 +316,40 @@ export class RaceController {
       r.tag.setPosition(x, pose.y - 54 - (i % 3) * 13);
       r.oops.setVisible(r.runner.slipMs > 0).setPosition(x + 26, pose.y - 30);
     }
+    this.drawFerries(ms);
+  }
+
+  /** A racer's own cloud puffs in when they reach it, and fades once they have hopped off.
+   * TODO phase 7: reduced motion drops the puff and the fade. */
+  private drawFerries(ms: number): void {
+    const inUse = new Set<string>();
+    for (const r of this.racers) {
+      const ferry = r.runner.ferry;
+      if (!ferry) continue;
+      const { id, w } = ferry.data;
+      inUse.add(id);
+      let view = this.ferries.get(id);
+      if (!view) {
+        const images = addPlatformImages(this.scene, this.scene.level.theme, { style: 'stone', surface: 'normal' }, 0, 0, w, FERRY_THICKNESS);
+        view = this.scene.add.container(0, 0, images).setDepth(4);
+        this.ferries.set(id, view);
+        burst(this.scene, 'dust', ferry.x + w / 2, ferry.y + 8, 10, w / 2, 0.3);
+      }
+      view.setPosition(ferry.x, ferry.y).setAlpha(ferry.alpha).setVisible(true);
+    }
+    for (const [id, view] of this.ferries) {
+      if (inUse.has(id) || !view.visible) continue;
+      view.setAlpha(Math.max(0, view.alpha - ms / FERRY_FADE_MS));
+      if (view.alpha === 0) view.setVisible(false);
+    }
+  }
+
+  /** For the development test hooks: the racers' own clouds now in view. */
+  private ferryState(): { id: string; x: number; y: number; w: number }[] {
+    return this.racers.flatMap((r) => {
+      const f = r.runner.ferry;
+      return f ? [{ id: f.data.id, x: f.x, y: f.y, w: f.data.w }] : [];
+    });
   }
 
   private publish(): void {

@@ -138,6 +138,8 @@ export const desertWorld: LevelData = {
     // 7. Steps up to the house roof, and a lookout beyond it
     { x: 6940, y: 338, w: 100, h: 20, style: 'stone' },
     { x: 7430, y: 192, w: 130, h: 20, style: 'slab' },
+    // Maya's nook past the house, one jump up
+    { x: 7660, y: 328, w: 130, h: 20, style: 'slab' },
     // 8. A look back at the leap
     { x: 8905, y: 340, w: 140, h: 18, style: 'slab' },
     // 10.
@@ -148,7 +150,8 @@ export const desertWorld: LevelData = {
   helpers: [
     { x1: 5290, x2: 5430, y: GROUND, speed: 0.7 },
     { x1: 6700, x2: 6880, y: GROUND, speed: 0.7 }, // forest lookouts
-    { x1: 7560, x2: 7720, y: GROUND, speed: 0.8 },
+    { x1: 7560, x2: 7636, y: GROUND, speed: 0.8 }, // stops short of Maya's ledge
+    { x1: 8930, x2: 9060, y: GROUND, speed: 0.6 }, // for Maya to pop; the ledge above is the way over
     { x1: 10050, x2: 10170, y: GROUND, speed: 0.7 },
   ],
   ladders: [],
@@ -232,7 +235,11 @@ export const desertWorld: LevelData = {
     { kind: 'sign', x: 10290, y: GROUND, text: 'Reach 100 points and the thief will come out to race' },
     { kind: 'tower', x: 10450, y: GROUND },
     { kind: 'palm', x: 10610, y: GROUND, scale: 1.15, flip: true },
+    // Two things to look for. They come last, so nothing else stands in front of their word.
+    { kind: 'cinnamonJar', x: 1616, y: GROUND },
+    { kind: 'cinnamonCamel', x: 5605, y: GROUND },
   ],
+  companion: { x: 7725, y: 328 }, // Maya, past the thief's house
   // Two hidden mini games, both short side trips before the house.
   secrets: [
     {

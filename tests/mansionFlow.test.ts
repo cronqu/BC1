@@ -112,8 +112,8 @@ describe('the escape and the arrow', () => {
   it('runs to the nearest door', () => {
     const doors = [{ x: 0, y: 420 }, { x: 900, y: 420 }];
     expect(nearestDoor(doors, { x: 600, y: 420 })).toBe(doors[1]);
-    expect(escapePose({ x: 600, y: 420 }, doors[1], 500, 260)).toEqual({ x: 730, y: 420, done: false });
-    expect(escapePose({ x: 600, y: 420 }, doors[1], 5000, 260)).toEqual({ x: 900, y: 420, done: true });
+    expect(escapePose({ x: 600, y: 420 }, doors[1], 500, 260)).toMatchObject({ x: 730, y: 420, done: false });
+    expect(escapePose({ x: 600, y: 420 }, doors[1], 5000, 260)).toMatchObject({ x: 900, y: 420, done: true });
   });
 
   const view = { width: 1000, height: 540 };

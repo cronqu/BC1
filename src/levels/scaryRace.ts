@@ -4,7 +4,7 @@
  * way up can be climbed down again. A lantern burns on every storey.
  */
 import { outerRails } from './rails';
-import type { CoinData, LanternData, LevelData, PathPoint, Platform } from './types';
+import type { CoinData, LanternData, LevelData, PathPoint, Platform, MoverData } from './types';
 
 const GROUND = 1730;
 const STOREY = 170;
@@ -32,8 +32,13 @@ const coinPoints: Point[] = [
 ];
 const coins: CoinData[] = coinPoints.map(([x, y], i) => ({ id: `c${i}`, x, y }));
 
+// The platforms that carry the climber over what is too wide to jump. The racers ride them too.
+const raft: MoverData = { id: 'raft', x: 460, y: at(4), w: 120, toX: 770, toY: at(4), speed: 150, pauseMs: 1000 };
+const lift: MoverData = { id: 'lift', x: 120, y: at(5), w: 100, toX: 120, toY: at(6), speed: 130, pauseMs: 1000 };
+
 /** The thief's way up. They like to show off: now and then they run back for another go. */
 const p = (x: number, n: number, jump = false): PathPoint => ({ x, y: at(n), jump });
+const on = (x: number, n: number, ride: MoverData): PathPoint => ({ x, y: at(n), ride });
 const thiefPath: PathPoint[] = [
   p(230, 0),
   p(1340, 0),
@@ -50,14 +55,14 @@ const thiefPath: PathPoint[] = [
   p(820, 3, true), // the gap
   p(170, 3),
   p(170, 4), // ladder
-  p(440, 4),
-  p(900, 4, true), // the floating raft
+  p(445, 4),
+  on(905, 4, raft), // the floating raft
   p(1340, 4),
   p(1340, 5), // ladder
   p(730, 5),
   p(1180, 5), // back for a second look
-  p(170, 5),
-  p(170, 6), // lift
+  p(180, 5),
+  on(248, 6, lift),
   p(1340, 6),
   p(1340, 7), // ladder
   p(940, 7),
@@ -110,10 +115,7 @@ export const scaryRace: LevelData = {
   helpers: [],
   ladders: [ladder(1340, 0), ladder(170, 1), ladder(1340, 2), ladder(170, 3), ladder(1340, 4), ladder(1340, 6), ladder(170, 7)],
   crumbling: [crumble('s5a', 520, 5), crumble('s5b', 625, 5)],
-  movers: [
-    { id: 'raft', x: 460, y: at(4), w: 120, toX: 770, toY: at(4), speed: 150, pauseMs: 1000 },
-    { id: 'lift', x: 120, y: at(5), w: 100, toX: 120, toY: at(6), speed: 130, pauseMs: 1000 },
-  ],
+  movers: [raft, lift],
   // Lighter than the walk below: a race is no place to peer into the dark.
   dark: {
     darkness: 0.6,

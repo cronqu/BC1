@@ -6,7 +6,7 @@
  */
 import { NAMES } from '../names';
 import { outerRails } from './rails';
-import type { CoinData, DecorData, LevelData, PathPoint, Platform } from './types';
+import type { CoinData, DecorData, LevelData, PathPoint, Platform, MoverData, SwingData } from './types';
 
 const GROUND = 1900;
 const STOREY = 170;
@@ -35,8 +35,14 @@ const coinPoints: Point[] = [
 ];
 const coins: CoinData[] = coinPoints.map(([x, y], i) => ({ id: `c${i}`, x, y }));
 
+// The platforms that carry the climber over what is too wide to jump. The racers ride them too.
+const cradle: MoverData = { id: 'cradle', x: 460, y: at(4), w: 120, toX: 770, toY: at(4), speed: 180, pauseMs: 900 };
+const lift: MoverData = { id: 'lift', x: 120, y: at(5), w: 100, toX: 120, toY: at(6), speed: 170, pauseMs: 900 };
+const windowBox: SwingData = { id: 'window-box', pivotX: 690, pivotY: at(8) - 156, length: 160, w: 200, angle: 11, periodMs: 3200 };
+
 /** The thief's way up. */
 const p = (x: number, n: number, jump = false): PathPoint => ({ x, y: at(n), jump });
+const riding = (x: number, n: number, ride: MoverData | SwingData): PathPoint => ({ x, y: at(n), ride });
 const thiefPath: PathPoint[] = [
   p(230, 0),
   p(1340, 0),
@@ -53,12 +59,12 @@ const thiefPath: PathPoint[] = [
   p(820, 3, true), // the gap
   p(170, 3),
   p(170, 4), // ladder
-  p(440, 4),
-  p(900, 4, true), // the cradle
+  p(445, 4),
+  riding(905, 4, cradle), // the cradle
   p(1340, 4),
   p(1340, 5), // ladder
-  p(170, 5),
-  p(170, 6), // the lift
+  p(180, 5),
+  riding(248, 6, lift), // the lift
   p(900, 6),
   p(500, 6), // a twirl on the quiet storey
   p(1340, 6),
@@ -69,8 +75,8 @@ const thiefPath: PathPoint[] = [
   p(500, 7, true), // and another
   p(170, 7),
   p(170, 8), // ladder
-  p(600, 8),
-  p(790, 8, true), // the window box
+  p(585, 8),
+  riding(800, 8, windowBox), // the window box
   p(1340, 8),
   p(1340, 9), // ladder
   p(170, 9),
@@ -119,13 +125,10 @@ export const mansionRace: LevelData = {
   helpers: [],
   ladders: [ladder(1340, 0), ladder(170, 1), ladder(1340, 2), ladder(170, 3), ladder(1340, 4), ladder(1340, 6), ladder(170, 7), ladder(1340, 8)],
   crumbling: [board('wall5a', 520, 5), board('wall5b', 625, 5)],
-  movers: [
-    { id: 'cradle', x: 460, y: at(4), w: 120, toX: 770, toY: at(4), speed: 180, pauseMs: 900 },
-    { id: 'lift', x: 120, y: at(5), w: 100, toX: 120, toY: at(6), speed: 170, pauseMs: 900 },
-  ],
+  movers: [cradle, lift],
   // Wide and gently swaying: it leaves less than the hero's width open at either side of the gap, and stays just
   // below the ledges, so walking across never drops a storey.
-  swings: [{ id: 'window-box', pivotX: 690, pivotY: at(8) - 156, length: 160, w: 200, angle: 11, periodMs: 3200 }],
+  swings: [windowBox],
   easyLadders: true,
   decor: [
     // The front door is near x 340: nothing tall in front of it.

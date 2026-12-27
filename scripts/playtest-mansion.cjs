@@ -244,6 +244,8 @@ const ROUTES = {
     const out = {};
     await d.walk(590, { tolerance: 15 });
     await d.hop(685, 340);
+    // Step up while the swing is away: close in, it catches the jump, and walking back off it drops to the floor.
+    await d.waitMover('chandelier1', (m) => m.x > 880);
     await d.hop(775, 330);
     out['ride the first high swing'] = await d.swingRide('chandelier1', 790, 812, 975, { x: 1190, y: 312 });
     await d.shot('floor-ballroom-swing');
@@ -255,6 +257,7 @@ const ROUTES = {
     await d.travel(1500);
     await d.travel(2350);
     await d.hop(2432, 340);
+    await d.waitMover('chandelier2', (m) => m.x > 2630); // as before
     await d.hop(2525, 330);
     out['ride the second high swing'] = await d.swingRide('chandelier2', 2535, 2552, 2712, { x: 2895, y: 312 });
     return out;
@@ -553,14 +556,14 @@ async function journey(browser) {
 
   // ----- Winning, at the thief's true speed -----
   const thief = await d.hook(async () => {
-    const { Runner } = await import('/src/game/level/race/runner.ts');
+    const { Runner, thiefSpeed } = await import('/src/game/level/race/runner.ts');
     const { mansionRace } = await import('/src/levels/mansionRace.ts');
     const { CONFIG } = await import('/src/config.ts');
     const R = CONFIG.race;
     const place = window.__coinChase.session().state.worldIndex;
     const times = [];
     for (let i = 0; i < 200; i++) {
-      const r = new Runner(mansionRace.race.racers[0].path, R.thiefBaseSpeed * (1 + R.thiefStepPerPosition * place), R.thief);
+      const r = new Runner(mansionRace.race.racers[0].path, thiefSpeed(mansionRace.race, place), R.thief);
       let ms = 0;
       while (!r.finished && ms < 400000) {
         r.update(1000 / 60);

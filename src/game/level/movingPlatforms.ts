@@ -8,6 +8,7 @@ import type { MoverData, SurfaceKind, SwingData } from '../../levels/types';
 import { addPlatformImages } from '../art/levelArt';
 import { edge, lighten, PALETTES, STYLE } from '../art/style';
 import type { LevelContext, PlayerRef } from './context';
+import { moverAt, swingAt } from './race/carriers';
 
 const THICKNESS = 22;
 /** A rider over a ledge this little above their feet steps onto it (a swing dips below its landings). */
@@ -32,6 +33,11 @@ export class MovingPlatforms {
   constructor(private ctx: LevelContext) {
     for (const m of ctx.level.movers ?? []) this.addMover(m);
     for (const s of ctx.level.swings ?? []) this.addSwing(s);
+  }
+
+  /** Time since the level began: a racer riding one of these reads it (race/carriers.ts). */
+  get clockMs(): number {
+    return this.timeMs;
   }
 
   get states(): { id: string; x: number; y: number; w: number }[] {
@@ -60,24 +66,13 @@ export class MovingPlatforms {
     for (let d = 0; d <= length; d += 16) {
       track.fillCircle(m.x + m.w / 2 + (dx * d) / length, m.y + THICKNESS / 2 + (dy * d) / length, 3);
     }
-    const travel = (length / m.speed) * 1000;
-    const pause = m.pauseMs ?? 0;
     const surface = m.surface ?? 'normal';
     this.push({
       id: m.id,
       w: m.w,
       surface,
       view: this.makeView(m.w, 'stone', surface),
-      at: (time) => {
-        const cycle = 2 * (travel + pause);
-        const t = time % cycle;
-        let k: number;
-        if (t < pause) k = 0;
-        else if (t < pause + travel) k = (t - pause) / travel;
-        else if (t < pause * 2 + travel) k = 1;
-        else k = 1 - (t - pause * 2 - travel) / travel;
-        return { x: m.x + dx * k, y: m.y + dy * k };
-      },
+      at: (time) => moverAt(m, time),
     });
   }
 
@@ -102,11 +97,7 @@ export class MovingPlatforms {
       surface,
       view,
       redraw,
-      at: (time) => {
-        const phase = (((time + (s.offsetMs ?? 0)) % s.periodMs) / s.periodMs) * Math.PI * 2;
-        const angle = ((s.angle * Math.PI) / 180) * Math.sin(phase);
-        return { x: s.pivotX + Math.sin(angle) * s.length - s.w / 2, y: s.pivotY + Math.cos(angle) * s.length };
-      },
+      at: (time) => swingAt(s, time),
     });
     redraw();
   }

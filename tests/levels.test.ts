@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config';
-import { Runner, type RacerProfile } from '../src/game/level/race/runner';
+import { Runner, thiefSpeed, type RacerProfile } from '../src/game/level/race/runner';
 import { getLevel, levelIds } from '../src/levels';
 import { allCoins } from '../src/levels/cubeRoom'; // loose coins and the ones in turning rooms
 import { secretPayout, validateLevel } from '../src/levels/validate';
@@ -143,29 +143,32 @@ describe('race levels', () => {
     return total / runs;
   }
 
-  it('gives the rivals finish times a new player can beat (about 84 to 109 seconds)', () => {
+  // The speed the game gives a course's thief with this many worlds behind the player.
+  const speedAt = (world: string, position: number): number => thiefSpeed(getLevel(`race:${world}`)!.race!, position);
+
+  it('gives the rivals finish times a new player can beat (about 117 to 138 seconds)', () => {
     const times = CONFIG.race.rivals.map((r, i) => typical('openingRace', i, CONFIG.race.openingBaseSpeed, r));
     console.log('opening race, typical rival seconds:', times.map((t) => t.toFixed(1)).join(', '));
-    expect(Math.min(...times)).toBeGreaterThan(78);
-    expect(Math.min(...times)).toBeLessThan(90);
-    expect(Math.max(...times)).toBeGreaterThan(100);
-    expect(Math.max(...times)).toBeLessThan(115);
+    // Even the quickest is half as long again as a clean climb of about 70 seconds.
+    expect(Math.min(...times)).toBeGreaterThan(108);
+    expect(Math.min(...times)).toBeLessThan(126);
+    expect(Math.max(...times)).toBeGreaterThan(128);
+    expect(Math.max(...times)).toBeLessThan(148);
   });
 
   it('gives the thief a time a competent run can beat', () => {
-    const time = typical('race:ice', 0, CONFIG.race.thiefBaseSpeed, CONFIG.race.thief);
+    const time = typical('race:ice', 0, speedAt('ice', 0), CONFIG.race.thief);
     console.log('ice race, typical thief seconds:', time.toFixed(1));
-    // The thief is about 10% slower than in the first build (kinder play): 114 to 103.
-    expect(time).toBeGreaterThan(108);
-    expect(time).toBeLessThan(128);
+    // As the first world's thief he is slowest: even at his quickest position he must lose to a clean climb by half.
+    expect(time).toBeGreaterThan(132);
+    expect(time).toBeLessThan(156);
   });
 
   it('keeps the clock tower thief fair when Meadowmere is the third world', () => {
-    const base = CONFIG.race.thiefBaseSpeed * (1 + 2 * CONFIG.race.thiefStepPerPosition);
-    const time = typical('race:normal', 0, base, CONFIG.race.thief);
+    const time = typical('race:normal', 0, speedAt('normal', 2), CONFIG.race.thief);
     console.log('normal race, typical thief seconds:', time.toFixed(1));
-    const ice = typical('race:ice', 0, CONFIG.race.thiefBaseSpeed, CONFIG.race.thief);
-    const desert = typical('race:desert', 0, CONFIG.race.thiefBaseSpeed * (1 + CONFIG.race.thiefStepPerPosition), CONFIG.race.thief);
+    const ice = typical('race:ice', 0, speedAt('ice', 0), CONFIG.race.thief);
+    const desert = typical('race:desert', 0, speedAt('desert', 1), CONFIG.race.thief);
     console.log('at default positions, ice and desert thief seconds:', ice.toFixed(1), desert.toFixed(1));
     // Short enough to lose by dawdling, long enough that a clean climb of about 55 seconds wins by far.
     expect(time).toBeGreaterThan(89);
@@ -178,8 +181,7 @@ describe('race levels', () => {
     ['mansion', 105, 135],
   ] as const)('gives the %s thief, at its default position, a time that leaves a child room for mistakes', (world, least, most) => {
     const position = CONFIG.worlds.defaultOrder.indexOf(world);
-    const speed = CONFIG.race.thiefBaseSpeed * (1 + position * CONFIG.race.thiefStepPerPosition);
-    const time = typical(`race:${world}`, 0, speed, CONFIG.race.thief);
+    const time = typical(`race:${world}`, 0, speedAt(world, position), CONFIG.race.thief);
     console.log(`${world} race, typical thief seconds at its default position:`, time.toFixed(1));
     expect(time).toBeGreaterThan(least);
     expect(time).toBeLessThan(most);
@@ -188,20 +190,21 @@ describe('race levels', () => {
 
 describe('the Desert world', () => {
   it('gives its thief a time a competent run can beat, close to the Ice race', () => {
+    // At position 0, where a portal can put the Desert.
     const level = getLevel('race:desert')!;
     let seed = 7;
     const rng = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
     let total = 0;
     for (let i = 0; i < 100; i++) {
-      const runner = new Runner(level.race!.racers[0].path, CONFIG.race.thiefBaseSpeed, CONFIG.race.thief, rng);
+      const runner = new Runner(level.race!.racers[0].path, thiefSpeed(level.race!, 0), CONFIG.race.thief, rng);
       while (!runner.finished) {
         runner.update(1000 / 60);
         total += 1 / 60;
       }
     }
     console.log('desert race, typical thief seconds:', (total / 100).toFixed(1));
-    expect(total / 100).toBeGreaterThan(108);
-    expect(total / 100).toBeLessThan(133);
+    expect(total / 100).toBeGreaterThan(128);
+    expect(total / 100).toBeLessThan(152);
   });
 });
 

@@ -138,6 +138,8 @@ export const iceWorld: LevelData = {
     // Steps up to the house roof, and a lookout beyond it
     { x: 7150, y: 338, w: 100, h: 20, style: 'stone' },
     { x: 7640, y: 192, w: 130, h: 20, style: 'slab' },
+    // Maya's nook past the house, one jump up (it is also a way over the helper below)
+    { x: 7780, y: 328, w: 130, h: 20, style: 'slab' },
     // Above the chain of bridges
     { x: 8370, y: 342, w: 80, h: 20, style: 'slab' },
     { x: 8500, y: 288, w: 190, h: 20, style: 'slab', surface: 'ice' },
@@ -150,7 +152,7 @@ export const iceWorld: LevelData = {
     { x1: 4580, x2: 4830, y: GROUND, speed: 0.7 }, // the first: slow, with lots of room
     { x1: 5060, x2: 5220, y: GROUND, speed: 0.8 },
     { x1: 6800, x2: 6990, y: GROUND, speed: 0.7 }, // forest lookouts
-    { x1: 7720, x2: 7920, y: GROUND, speed: 0.8 },
+    { x1: 7935, x2: 8120, y: GROUND, speed: 0.8 },
     { x1: 9850, x2: 9990, y: GROUND, speed: 0.8 },
   ],
   ladders: [],
@@ -248,7 +250,11 @@ export const iceWorld: LevelData = {
     { kind: 'tower', x: 10700, y: GROUND },
     { kind: 'snowPile', x: 10570, y: GROUND },
     { kind: 'pine', x: 10860, y: GROUND, scale: 1.2 },
+    // Two things to look for. They come last, so nothing else stands in front of their word.
+    { kind: 'cinnamonFlag', x: 1561, y: GROUND },
+    { kind: 'cinnamonSled', x: 5998, y: GROUND },
   ],
+  companion: { x: 7845, y: 328 }, // Maya, past the thief's house
   // Two hidden mini games, both short side trips before the house.
   secrets: [
     {

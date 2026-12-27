@@ -7,6 +7,7 @@ import { allFloorsChased, canStartFinalRace, enterFloor, isValidFloor } from '..
 import type { FloorStyle, GameState } from '../../rules/types';
 import type { DecorData, LevelData, MansionLevelData, Rect } from '../../levels/types';
 import { overlaps } from './context';
+import { arcAt, jumpArc, jumpProblem, longestReach } from './race/jumpArc';
 
 const M = CONFIG.manor;
 
@@ -157,12 +158,108 @@ export function nearestDoor<T extends Spot>(doors: readonly T[], from: Spot): T 
   return doors.reduce((best, door) => (far(door) < far(best) ? door : best));
 }
 
-/** Where the running thief is after this long. A door at another height is reached in one big leap. */
-export function escapePose(from: Spot, door: Spot, ms: number, speed: number): Spot & { done: boolean } {
-  const length = Math.hypot(door.x - from.x, door.y - from.y);
-  const k = length === 0 ? 1 : Math.min(1, (speed * ms) / 1000 / length);
-  const leap = Math.abs(door.y - from.y) > 2 ? Math.sin(k * Math.PI) * M.leapPx : 0;
-  return { x: from.x + (door.x - from.x) * k, y: from.y + (door.y - from.y) * k - leap, done: k >= 1 };
+/** What is on the floor between the thief and a door: solid things, and everything that can be stood on. */
+export interface EscapeGround {
+  solid: readonly Rect[];
+  ledges: readonly Rect[];
+}
+
+const NOTHING: EscapeGround = { solid: [], ledges: [] };
+/** A jump over something starts and lands this far clear of it. */
+const CLEAR_PX = 34;
+const BODY_H = 40;
+
+interface Step extends Spot {
+  jump?: boolean;
+}
+
+/** The stretches along a flat run, as distances from its start, that have to be jumped: blocks and holes. */
+function inTheWay(from: Spot, door: Spot, ground: EscapeGround): [number, number][] {
+  const length = Math.abs(door.x - from.x);
+  const way = Math.sign(door.x - from.x) || 1;
+  const span = (x1: number, x2: number): [number, number] => [
+    Math.min((x1 - from.x) * way, (x2 - from.x) * way),
+    Math.max((x1 - from.x) * way, (x2 - from.x) * way),
+  ];
+  const found = ground.solid
+    .filter((r) => r.y < from.y - 2 && r.y + r.h > from.y - BODY_H)
+    .map((r) => span(r.x, r.x + r.w));
+  // Holes in the floor.
+  const floor = ground.ledges.filter((r) => Math.abs(r.y - from.y) <= 2).map((r) => span(r.x, r.x + r.w)).sort((a, b) => a[0] - b[0]);
+  if (floor.length) {
+    let reached = 0;
+    for (const [a, b] of floor) {
+      if (a > reached + 2 && reached < length) found.push([reached, Math.min(a, length)]);
+      reached = Math.max(reached, b);
+    }
+    if (reached < length) found.push([reached, length]);
+  }
+  const merged: [number, number][] = [];
+  for (const [a, b] of found.filter(([a, b]) => b > 0 && a < length).sort((p, q) => p[0] - q[0])) {
+    const last = merged[merged.length - 1];
+    if (last && a <= last[1] + CLEAR_PX * 2) last[1] = Math.max(last[1], b);
+    else merged.push([a, b]);
+  }
+  return merged;
+}
+
+/** The thief's way to a door: run, hop whatever is in the way, and jump up or down to a door at another height. */
+export function escapeRoute(from: Spot, door: Spot, ground: EscapeGround = NOTHING): Step[] {
+  const length = Math.abs(door.x - from.x);
+  const way = Math.sign(door.x - from.x) || 1;
+  if (Math.abs(door.y - from.y) > 2) {
+    const across = Math.min(length, longestReach(from.y - door.y) * 0.8);
+    return [from, { x: door.x - way * across, y: from.y }, { x: door.x, y: door.y, jump: true }];
+  }
+  const steps: Step[] = [from];
+  for (const [a, b] of inTheWay(from, door, ground)) {
+    steps.push({ x: from.x + way * Math.max(0, a - CLEAR_PX), y: from.y });
+    steps.push({ x: from.x + way * Math.min(length, b + CLEAR_PX), y: from.y, jump: true });
+  }
+  return [...steps, { x: door.x, y: door.y }];
+}
+
+/** Why the thief could not get to that door as a hero would, or null. */
+export function escapeProblem(from: Spot, door: Spot, ground: EscapeGround = NOTHING): string | null {
+  const route = escapeRoute(from, door, ground);
+  for (let i = 1; i < route.length; i++) {
+    if (!route[i].jump) continue;
+    const why = jumpProblem(route[i].x - route[i - 1].x, route[i].y - route[i - 1].y);
+    if (why) return why;
+  }
+  return null;
+}
+
+/** Where the running thief is after this long. Jumps are the hero's (race/jumpArc.ts). */
+export function escapePose(
+  from: Spot,
+  door: Spot,
+  ms: number,
+  speed: number,
+  ground: EscapeGround = NOTHING,
+): Spot & { done: boolean; leaping: boolean } {
+  const route = escapeRoute(from, door, ground);
+  let left = ms;
+  for (let i = 1; i < route.length; i++) {
+    const [a, b] = [route[i - 1], route[i]];
+    if (b.jump) {
+      const arc = jumpArc(b.x - a.x, b.y - a.y);
+      if (left < arc.airMs) {
+        const q = arcAt(arc, left);
+        return { x: a.x + q.x, y: a.y - q.height, done: false, leaping: true };
+      }
+      left -= arc.airMs;
+    } else {
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      const takes = (length / speed) * 1000;
+      if (left < takes) {
+        const k = left / takes;
+        return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, done: false, leaping: false };
+      }
+      left -= takes;
+    }
+  }
+  return { x: door.x, y: door.y, done: true, leaping: false };
 }
 
 // ----- The arrow -----

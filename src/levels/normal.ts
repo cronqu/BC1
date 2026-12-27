@@ -148,6 +148,8 @@ export const normalWorld: LevelData = {
     { x: 4195, y: 320, w: 110, h: 20, style: 'slab' },
     // 5. The ledge with the star pad
     { x: 5310, y: 326, w: 90, h: 20, style: 'slab' },
+    // Maya's nook past the house, one jump up
+    { x: 7790, y: 328, w: 124, h: 20, style: 'slab' },
     // 9. Rooftops over the street, and a balcony above them
     { x: 8730, y: 270, w: 140, h: 20, style: 'slab' },
     { x: 8940, y: 270, w: 140, h: 20, style: 'slab' },
@@ -162,7 +164,8 @@ export const normalWorld: LevelData = {
     { x1: 3820, x2: 3940, y: GROUND, speed: 0.6 }, // the first: slow, with a ledge above
     { x1: 4190, x2: 4310, y: GROUND, speed: 0.7 },
     { x1: 6620, x2: 6790, y: GROUND, speed: 0.7 }, // lookouts in the wood
-    { x1: 7720, x2: 7850, y: GROUND, speed: 0.8 },
+    { x1: 7650, x2: 7765, y: GROUND, speed: 0.8 }, // just past the house, short of Maya's ledge
+    { x1: 8860, x2: 8980, y: GROUND, speed: 0.6 }, // something more for Maya to pop
     // Among the market stalls. Nothing patrols near the second swing: any way off it lands on clear grass.
     { x1: 10450, x2: 10560, y: GROUND, speed: 0.7 },
   ],
@@ -237,7 +240,7 @@ export const normalWorld: LevelData = {
     { kind: 'oak', x: 7690, y: GROUND, flip: true },
     { kind: 'bush', x: 7930, y: GROUND, scale: 1.2 },
     // 8. Into town
-    { kind: 'sign', x: 8000, y: GROUND, text: 'Jump on the swing' },
+    { kind: 'sign', x: 8022, y: GROUND, text: 'Jump on the swing' }, // clear of Maya's hedge
     { kind: 'lampPost', x: 8410, y: GROUND },
     // 9. Cottages under the rooftops. The second cottage hides a portal spot behind it, and the big oak
     // that grows past the balcony hides the third among its leaves.
@@ -255,7 +258,11 @@ export const normalWorld: LevelData = {
     { kind: 'lampPost', x: 10525, y: GROUND },
     { kind: 'tower', x: 10730, y: GROUND },
     { kind: 'flowerBed', x: 10865, y: GROUND },
+    // Two things to look for. They come last, so nothing else stands in front of their word.
+    { kind: 'cinnamonMailbox', x: 829, y: GROUND },
+    { kind: 'cinnamonBarrow', x: 7006, y: GROUND },
   ],
+  companion: { x: 7852, y: 328 }, // Maya, past the thief's house
   // Two hidden mini games, both short side trips before the house.
   secrets: [
     {

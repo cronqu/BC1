@@ -184,6 +184,8 @@ export const fallingWorld: LevelData = {
     // 5. A way over the grove lookout, and a step up to the house roof
     { x: 6870, y: Y[4] - 92, w: 130, h: 20, style: 'slab' },
     { x: 7360, y: Y[4] - 82, w: 100, h: 20, style: 'stone' },
+    // Maya's nook past the house, one jump up
+    { x: 8030, y: Y[4] - 92, w: 130, h: 20, style: 'slab' },
     // Drop 5
     cloud(8580, 3950, 170),
     // Drop 6: two clouds, and the lookout's shelf
@@ -201,7 +203,7 @@ export const fallingWorld: LevelData = {
     { x1: 2220, x2: 2340, y: Y[1], speed: 0.6 }, // the first: slow, with a ledge above
     { x1: 5370, x2: 5450, y: Y[3], speed: 0.6 },
     { x1: 6880, x2: 6990, y: Y[4], speed: 0.7 }, // grove lookouts
-    { x1: 8010, x2: 8150, y: Y[4], speed: 0.8 },
+    { x1: 8190, x2: 8300, y: Y[4], speed: 0.8 }, // past Maya's ledge and well clear of the house door
     { x1: 9870, x2: 10110, y: 4920, speed: 0.7 }, // on a shelf in the last drop
     { x1: 10720, x2: 10860, y: Y[6], speed: 0.7 },
   ],
@@ -287,7 +289,11 @@ export const fallingWorld: LevelData = {
     { kind: 'tower', x: 11220, y: Y[6] },
     { kind: 'skyRock', x: 11370, y: Y[6] },
     { kind: 'hangingVines', x: 10400, y: Y[6] + 215 },
+    // Two things to look for. They come last, so nothing else stands in front of their word.
+    { kind: 'cinnamonKite', x: 1928, y: Y[1] },
+    { kind: 'cinnamonAirship', x: 6065, y: Y[4] },
   ],
+  companion: { x: 8095, y: Y[4] - 92 }, // Maya, past the thief's house
   // Two hidden mini games, both short side trips before the house.
   secrets: [
     {

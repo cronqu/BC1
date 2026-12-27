@@ -5,7 +5,7 @@
  * solid, so it is quick to try again.
  */
 import { outerRails } from './rails';
-import type { CoinData, LevelData, PathPoint, Platform } from './types';
+import type { CoinData, FerryData, LevelData, PathPoint, Platform, MoverData, SwingData } from './types';
 
 const GROUND = 1730;
 const STOREY = 170;
@@ -36,8 +36,23 @@ const coinPoints: Point[] = [
 ];
 const coins: CoinData[] = coinPoints.map(([x, y], i) => ({ id: `s${i}`, x, y }));
 
+// The platforms that carry the climber over what is too wide to jump. The racers ride them too.
+const puff: MoverData = { id: 'puff', x: 700, y: at(2), w: 130, toX: 870, toY: at(2), speed: 140, pauseMs: 700 };
+const lift: MoverData = { id: 'lift', x: 120, y: at(5), w: 100, toX: 120, toY: at(6), speed: 140, pauseMs: 800 };
+const swing: SwingData = { id: 'swing1', pivotX: 690, pivotY: at(6) - 141, length: 160, w: 110, angle: 30, periodMs: 3000 };
+
 /** The thief's way up. */
 const p = (x: number, n: number, jump = false, dy = 0): PathPoint => ({ x, y: at(n) + dy, jump });
+/**
+ * The thief has no leaf: a little cloud of their own carries them over the two gliding gaps. It is not
+ * solid for the hero, so the hero's way across stays the glide.
+ */
+const ownCloud = (id: string, x: number, toX: number, n: number): FerryData => ({
+  id, own: true, x, y: at(n), w: 120, toX, toY: at(n) + LOW, speed: 150,
+});
+const cloudOne = ownCloud('thief-cloud-1', 450, 680, 4);
+const cloudTwo = ownCloud('thief-cloud-2', 1090, 860, 7);
+const on = (x: number, n: number, ride: MoverData | SwingData, dy = 0): PathPoint => ({ x, y: at(n) + dy, ride });
 const thiefPath: PathPoint[] = [
   p(230, 0),
   p(1340, 0),
@@ -47,9 +62,7 @@ const thiefPath: PathPoint[] = [
   p(170, 1),
   p(170, 2), // rope
   p(685, 2),
-  p(815, 2, true), // onto the little cloud
-  p(890, 2),
-  p(1020, 2, true),
+  on(1015, 2, puff), // a ride on the little cloud
   p(1340, 2),
   p(1340, 3), // rope
   p(780, 3),
@@ -61,18 +74,17 @@ const thiefPath: PathPoint[] = [
   p(170, 3),
   p(170, 4), // rope
   p(440, 4),
-  p(820, 4, true, LOW), // the first wide gap
+  on(820, 4, cloudOne, LOW), // the first wide gap, on the thief's own cloud
   p(1340, 4, false, LOW),
   p(1340, 5), // rope
-  p(170, 5),
-  p(170, 6), // lift
+  p(180, 5),
+  on(248, 6, lift),
   p(545, 6),
-  p(690, 6, true),
-  p(835, 6, true),
+  on(835, 6, swing),
   p(1340, 6),
   p(1340, 7), // rope
   p(1220, 7),
-  p(840, 7, true, LOW), // the second
+  on(840, 7, cloudTwo, LOW), // the second
   p(170, 7, false, LOW),
   p(170, 8), // rope
   p(585, 8),
@@ -122,12 +134,9 @@ export const fallingRace: LevelData = {
     rope(1340, 0), rope(170, 1), rope(1340, 2), rope(170, 3), rope(1340, 4, LOW), rope(1340, 6), rope(170, 7, LOW),
   ],
   crumbling: [crumble('s1a', 790, 1), crumble('s1b', 895, 1)],
-  movers: [
-    { id: 'puff', x: 700, y: at(2), w: 130, toX: 870, toY: at(2), speed: 140, pauseMs: 700 },
-    { id: 'lift', x: 120, y: at(5), w: 100, toX: 120, toY: at(6), speed: 140, pauseMs: 800 },
-  ],
+  movers: [puff, lift],
   // The pivot puts the platform a touch above ledge height at each end of its swing.
-  swings: [{ id: 'swing1', pivotX: 690, pivotY: at(6) - 141, length: 160, w: 110, angle: 30, periodMs: 3000 }],
+  swings: [swing],
   decor: [
     { kind: 'skyTree', x: 40, y: GROUND, scale: 1.1 },
     { kind: 'pinwheels', x: 330, y: GROUND },
@@ -147,6 +156,8 @@ export const fallingRace: LevelData = {
   race: {
     building: { x: 70, y: at(8), w: 1360, h: GROUND - at(8) },
     finish: { x: 1260, y: at(8) - 110, w: 90, h: 110 },
+    thiefPace: 0.945,
     racers: [{ character: 'thief', path: thiefPath }],
+    ferries: [cloudOne, cloudTwo],
   },
 };

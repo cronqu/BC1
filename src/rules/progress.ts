@@ -12,5 +12,6 @@ export function freshProgress(): WorldProgress {
     secretCoins: {},
     powerUps: [],
     spentPowerUps: [],
+    companionMs: null,
   };
 }

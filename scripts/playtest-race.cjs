@@ -215,10 +215,12 @@ function bot(page) {
       return coming && Math.abs(c - near) < 24;
     });
     const dir = Math.sign(near - wait);
+    // Well on to the middle: a rider still over the ledge's edge steps back on to it as the swing dips,
+    // and would then walk off into the gap.
     await loop(`board ${id}`, async (v) => {
       const gap = centre(v) - v.s.x;
       await steer(Math.abs(gap) < 16 ? 0 : Math.sign(gap));
-      return v.s.riding === id && (v.s.x - wait) * dir > 30 && Math.abs(gap) < 40;
+      return v.s.riding === id && (v.s.x - wait) * dir > 60 && Math.abs(gap) < 16;
     });
     await steer(0);
     await loop(`swing across on ${id}`, async (v) => Math.abs(centre(v) - far) < 8);

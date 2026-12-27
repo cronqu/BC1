@@ -1,7 +1,7 @@
 /** World 5: a child must never be stuck in a turning room, and the race up the block tower must be fair. */
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config';
-import { Runner } from '../src/game/level/race/runner';
+import { Runner, thiefSpeed } from '../src/game/level/race/runner';
 import { getLevel } from '../src/levels';
 import { cubeWorld, cubeWorldRooms } from '../src/levels/cube';
 import {
@@ -108,7 +108,7 @@ describe('the Cube world', () => {
     expect(level.cubeRooms).toBeUndefined();
     // Cube is the fifth world in the default order, so the thief has had four speed steps.
     const position = CONFIG.worlds.defaultOrder.indexOf('cube');
-    const speed = CONFIG.race.thiefBaseSpeed * (1 + position * CONFIG.race.thiefStepPerPosition);
+    const speed = thiefSpeed(level.race!, position);
     let seed = 7;
     const rng = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
     let total = 0;

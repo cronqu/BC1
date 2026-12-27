@@ -4,7 +4,7 @@
  * no gaps and the wind stops well short of its ends, so the storm can only slow a climber down.
  */
 import { outerRails } from './rails';
-import type { CoinData, LevelData, PathPoint, Platform } from './types';
+import type { CoinData, LevelData, PathPoint, Platform, MoverData, SwingData } from './types';
 
 const GROUND = 1730;
 const STOREY = 170;
@@ -32,8 +32,14 @@ const coinPoints: Point[] = [
 ];
 const coins: CoinData[] = coinPoints.map(([x, y], i) => ({ id: `d${i}`, x, y }));
 
+// The platforms that carry the climber over what is too wide to jump. The racers ride them too.
+const rug: MoverData = { id: 'rug', x: 790, y: at(3), w: 110, toX: 450, toY: at(3), speed: 130, pauseMs: 900 };
+const lift: MoverData = { id: 'lift', x: 120, y: at(5), w: 100, toX: 120, toY: at(6), speed: 120, pauseMs: 1000 };
+const swing: SwingData = { id: 'swing1', pivotX: 690, pivotY: at(6) - 141, length: 160, w: 110, angle: 30, periodMs: 3600 };
+
 /** The thief's way up. */
 const p = (x: number, n: number, jump = false): PathPoint => ({ x, y: at(n), jump });
+const on = (x: number, n: number, ride: MoverData | SwingData): PathPoint => ({ x, y: at(n), ride });
 const thiefPath: PathPoint[] = [
   p(230, 0),
   p(1340, 0),
@@ -47,7 +53,7 @@ const thiefPath: PathPoint[] = [
   p(1340, 2),
   p(1340, 3), // rope
   p(905, 3),
-  p(445, 3, true), // the rug ledge
+  on(430, 3, rug), // the rug ledge
   p(170, 3),
   p(170, 4), // rope
   p(440, 4),
@@ -56,11 +62,10 @@ const thiefPath: PathPoint[] = [
   p(980, 4, true),
   p(1340, 4),
   p(1340, 5), // rope
-  p(170, 5),
-  p(170, 6), // lift
+  p(180, 5),
+  on(248, 6, lift),
   p(545, 6),
-  p(690, 6, true),
-  p(835, 6, true),
+  on(835, 6, swing),
   p(1340, 6),
   p(1340, 7), // rope
   p(1010, 7),
@@ -117,12 +122,9 @@ export const desertRace: LevelData = {
     crumble('c1a', 790, 1), crumble('c1b', 895, 1),
     crumble('c5a', 520, 5), crumble('c5b', 625, 5), crumble('c5c', 730, 5),
   ],
-  movers: [
-    { id: 'rug', x: 790, y: at(3), w: 110, toX: 450, toY: at(3), speed: 130, pauseMs: 900 },
-    { id: 'lift', x: 120, y: at(5), w: 100, toX: 120, toY: at(6), speed: 120, pauseMs: 1000 },
-  ],
+  movers: [rug, lift],
   // The pivot puts the platform a touch above ledge height at each end of its swing.
-  swings: [{ id: 'swing1', pivotX: 690, pivotY: at(6) - 141, length: 160, w: 110, angle: 30, periodMs: 3600 }],
+  swings: [swing],
   storms: [
     { id: 'gust', x: 320, w: 800, y: at(4) - 150, h: 150, direction: -1, idleMs: 4500, warnMs: 2000, activeMs: 2600, strength: 0.8 },
   ],
@@ -144,6 +146,7 @@ export const desertRace: LevelData = {
   race: {
     building: { x: 70, y: at(8), w: 1360, h: GROUND - at(8) },
     finish: { x: 1260, y: at(8) - 110, w: 90, h: 110 },
+    thiefPace: 0.825,
     racers: [{ character: 'thief', path: thiefPath }],
   },
 };

@@ -639,14 +639,14 @@ async function race(d) {
   await d.shot('16-race-bottom');
   const place = (await d.session()).worldIndex;
   const thief = await d.page.evaluate(async (index) => {
-    const { Runner } = await import('/src/game/level/race/runner.ts');
+    const { Runner, thiefSpeed } = await import('/src/game/level/race/runner.ts');
     const { fallingRace } = await import('/src/levels/fallingRace.ts');
     const { CONFIG } = await import('/src/config.ts');
     const R = CONFIG.race;
     const times = [];
     let length = 0;
     for (let i = 0; i < 200; i++) {
-      const r = new Runner(fallingRace.race.racers[0].path, R.thiefBaseSpeed * (1 + R.thiefStepPerPosition * index), R.thief);
+      const r = new Runner(fallingRace.race.racers[0].path, thiefSpeed(fallingRace.race, index), R.thief);
       let ms = 0;
       while (!r.finished && ms < 300000) {
         r.update(1000 / 60);
@@ -669,7 +669,7 @@ async function race(d) {
   const lives = (await d.state()).lives;
   check('the thief race can be won with real keys at the thief\'s true speed', over.phase === 'over' && over.banner?.good !== false && lives === 8, `reached part ${storey}, ${slips} slips, lives ${lives}`);
   console.log(`      bot ${seconds.toFixed(1)} s; thief at world position ${place}: fastest ${thief.fastest.toFixed(1)} s, mean ${thief.mean.toFixed(1)} s, path ${thief.length.toFixed(0)} px`);
-  check('the thief needs at least 35% longer than the clean climb', place === 3 && slips === 0 && thief.fastest >= seconds * 1.35, `${((thief.fastest / seconds - 1) * 100).toFixed(0)}% longer at the thief's fastest`);
+  check('the thief needs at least 50% longer than the clean climb', place === 3 && slips === 0 && thief.fastest >= seconds * 1.5, `${((thief.fastest / seconds - 1) * 100).toFixed(0)}% longer at the thief's fastest`);
   await d.wait(900);
   await d.page.keyboard.press('Enter');
   const story = await d.poll(async () => (await d.menu())?.storyId === 'world:falling:end', 4000);

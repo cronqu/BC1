@@ -88,6 +88,15 @@ export class Portal {
     return isPortalAsleep(session.state) ? 'asleep' : 'awake';
   }
 
+  /**
+   * False with the thief on the way (a race, or the target reached in a world): then it does nothing at all,
+   * which lasts as long as the ride when Maya mode holds the thief's call. In the Mansion no thief arrives at
+   * the target, so the sleeping portal still answers past it.
+   */
+  get answers(): boolean {
+    return !session.state.progress.raceActive && (!session.reachedTarget() || !!this.ctx.level.mansion);
+  }
+
   within(x: number, feetY: number): boolean {
     const reach = CONFIG.player.interactReach;
     return !!this.at && Math.abs(x - this.at.x) <= reach && Math.abs(feetY - this.at.y) <= reach;
@@ -104,8 +113,7 @@ export class Portal {
   /** The action button at the portal. A sleeping or used portal only says why, and charges nothing. */
   use(): void {
     const { scene } = this.ctx;
-    // In the Mansion no thief arrives at the target, so the sleeping portal still answers past it.
-    if (!this.at || session.state.progress.raceActive || (session.reachedTarget() && !this.ctx.level.mansion)) return;
+    if (!this.at || !this.answers) return;
     const mood = this.mood;
     if (mood === 'used') scene.game.events.emit(EVENTS.toast, 'The portal is closed. It works once in each world.');
     else if (mood === 'asleep') scene.game.events.emit(EVENTS.toast, 'The portal is asleep. There is no other world to choose.');

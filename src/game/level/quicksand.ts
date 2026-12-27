@@ -17,6 +17,8 @@ export class Quicksand {
   private sink = 0;
   private standing = false;
   private ms = 0;
+  /** Maya mode: the dog runs over the top of the sand, with no sinking and no drag. */
+  floats = false;
   /** Game time spent in this level while running, for the test hooks. */
   get clockMs(): number {
     return this.ms;
@@ -43,7 +45,7 @@ export class Quicksand {
 
   /** The surface feel with the sand's drag added while the player is in it. */
   feel(surface: Surface): Surface {
-    if (!this.pit) return surface;
+    if (!this.pit || this.floats) return surface;
     const Q = CONFIG.desert.quicksand;
     return { ...surface, speedMultiplier: Q.speedMultiplier, jumpMultiplier: Q.jumpMultiplier };
   }
@@ -83,7 +85,7 @@ export class Quicksand {
     const left = x - body.width / 2 - pit.x;
     const right = pit.x + pit.w - (x + body.width / 2);
     // Partly on the rim, the firm ground beside the pit still holds the player up.
-    if (left < -0.5 || right < -0.5) this.sink = 0;
+    if (this.floats || left < -0.5 || right < -0.5) this.sink = 0;
     else {
       const climbing = (moveX < 0 && left <= Q.edgeReachPx) || (moveX > 0 && right <= Q.edgeReachPx);
       const shoes = session.hasPowerUp('sandShoes') ? CONFIG.powerUps.sandShoesSink : 1;

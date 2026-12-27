@@ -17,7 +17,9 @@ export type SfxId = 'ghostTell' | 'lantern' | 'coin' | 'jump' | 'land' | 'hurt' 
   // Kinder play: a bump from a helper, and the rescue bubble
   | 'bump' | 'rescue'
   // Ladder world: a rolling ladder's warning, and the rattle as it rolls
-  | 'ladderWarn' | 'ladderRoll';
+  | 'ladderWarn' | 'ladderRoll'
+  // Maya mode: the dog's bark, an enemy popping and the ride's jingle
+  | 'bark' | 'poof' | 'rideStart';
 
 export interface Settings {
   musicVolume: number;
@@ -278,15 +280,26 @@ export class AudioEngine {
 
   // ----- Effects -----
 
-  /** `strength` (0 to 1) makes a clue sound quieter; most effects ignore it. */
-  sfx(id: SfxId, strength = 1): void {
+  /** A way into the effects from one side (-1 left, 1 right). Without stereo panning, the middle. */
+  private panned(pan: number): AudioNode {
+    const ctx = this.ctx!;
+    if (!ctx.createStereoPanner) return this.effectsBus;
+    const side = ctx.createStereoPanner();
+    side.pan.value = Math.max(-1, Math.min(1, pan));
+    side.connect(this.effectsBus);
+    window.setTimeout(() => this.safely(() => side.disconnect()), 1500);
+    return side;
+  }
+
+  /** `strength` (0 to 1) makes a clue sound quieter and `pan` moves it to one side; most effects ignore both. */
+  sfx(id: SfxId, strength = 1, pan = 0): void {
     this.effects[id] = (this.effects[id] ?? 0) + 1;
     this.safely(() => {
       const ctx = this.ctx;
       // Skipped rather than queued while sound is not running.
       if (!ctx || ctx.state !== 'running') return;
       const t = ctx.currentTime + 0.01;
-      const out = this.effectsBus;
+      const out = pan ? this.panned(pan) : this.effectsBus;
       const play = (hz: number, delay: number, seconds: number, level: number, slide?: number, type: OscillatorType = 'sine'): void =>
         this.tone(out, t + delay, hz, seconds, level, type, slide);
       switch (id) {
@@ -404,6 +417,23 @@ export class AudioEngine {
         case 'portalOpen':
           play(330, 0, 0.3, 0.1, 660);
           play(495, 0.1, 0.35, 0.09, 990);
+          break;
+        case 'bark': { // two short, happy yaps; quieter from far off
+          const near = Math.max(0.01, strength);
+          play(392, 0, 0.08, 0.1 * near, 587, 'square');
+          play(294, 0.06, 0.07, 0.07 * near, 220, 'square');
+          play(440, 0.17, 0.09, 0.1 * near, 659, 'square');
+          play(330, 0.24, 0.09, 0.07 * near, 247, 'square');
+          this.hiss(out, t, 900, 0.05, 0.05 * near);
+          break;
+        }
+        case 'poof': // a soft puff and a little upward twinkle
+          this.hiss(out, t, 700, 0.22, 0.09);
+          play(523, 0.03, 0.14, 0.09, 1047);
+          play(1568, 0.14, 0.2, 0.05);
+          break;
+        case 'rideStart': // a skipping tune that climbs
+          [72, 76, 79, 76, 79, 84, 88].forEach((n, i) => play(hertz(n), i * 0.1, i === 6 ? 0.55 : 0.14, 0.12, undefined, 'triangle'));
           break;
         case 'portalUse':
           [523, 659, 784, 988, 1175].forEach((hz, i) => play(hz, i * 0.08, 0.35, 0.11, undefined, 'triangle'));

@@ -165,6 +165,9 @@ export type DecorKind =
   | 'grandPiano' | 'harp' | 'candelabra' | 'gramophone' | 'flowerUrn' | 'velvetCurtain'
   | 'ivyTrellis' | 'gargoyle' | 'gargoyleParty' | 'topiary' | 'drainpipe' | 'stoneUrn' | 'gardenLamp'
   | 'giantPotOak' | 'giantPotPalm' | 'giantPotRound' | 'dreamNook' | 'elevatorShut' | 'elevatorOpen'
+  // Things with a tiny "cinnamon" painted on them, two for each world (art/decorNames.ts). Never flip these: the word would read backwards.
+  | 'cinnamonSled' | 'cinnamonFlag' | 'cinnamonJar' | 'cinnamonCamel' | 'cinnamonMailbox' | 'cinnamonBarrow' | 'cinnamonKite' | 'cinnamonAirship'
+  | 'cinnamonBlocks' | 'cinnamonTrain' | 'cinnamonWateringCan' | 'cinnamonLunchBox' | 'cinnamonTreatBag' | 'cinnamonBatHouse' | 'cinnamonMusicBox' | 'cinnamonMug'
   // All later worlds, dressed to match the theme.
   | 'marketStall' | 'well' | 'cottage';
 
@@ -201,11 +204,20 @@ export interface HintZone {
   x: number; // shown once the player reaches this x
 }
 
-/** A point on a racer's path (feet). `jump` draws a leap on the way to this point. */
+/**
+ * A point on a racer's path (feet). `jump`: the hero's jump to this point. `ride`: they get there on this
+ * moving or swinging platform (one of the level's, or one of the race's own ferries), waiting for it first.
+ */
 export interface PathPoint {
   x: number;
   y: number;
   jump?: boolean;
+  ride?: MoverData | SwingData;
+}
+
+/** The thief's own cloud (a race ferry): it appears when they reach it, crosses once and goes. */
+export interface FerryData extends MoverData {
+  own: true;
 }
 
 export type RacerKey = 'thief' | 'rival0' | 'rival1' | 'rival2';
@@ -228,6 +240,8 @@ export interface RaceData {
   finish: Rect;
   building: Rect; // the facade behind the course; its top is the roof
   racers: RacerData[];
+  thiefPace?: number; // this course's share of the thief's usual speed, so a clean climb wins by far
+  ferries?: FerryData[]; // the thief's own little platforms: not solid, there only while the thief uses one
   win?: { title: string; subtitle: string }; // the winner's banner, when the usual words do not fit
 }
 
@@ -409,4 +423,6 @@ export interface LevelData {
   retractingLadders?: RetractingLadderData[];
   easyLadders?: boolean; // ladders forgive: sideways needs a short hold, climbing down and hopping reach further
   mansion?: MansionLevelData; // the Mansion's lobby and floors: elevators, the thief and the thief's house
+  // Maya mode (game/level/companion.ts): where the shiba waits, x its middle and y the ground. World levels only.
+  companion?: { x: number; y: number };
 }

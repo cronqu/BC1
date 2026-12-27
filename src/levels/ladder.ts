@@ -245,6 +245,7 @@ export const ladderWorld: LevelData = {
     balcony(4100, 4300, 4), // the rest ledge
     balcony(4520, 4800, 6), // the second secret
     awning(7370, 7460, 6, 82), // a step up to the house roof
+    awning(8110, 8240, 6, 92), // Maya's nook past the house, one jump up
     balcony(8260, 8420, 7), // a portal spot
     balcony(8840, 9000, 7),
     balcony(10060, 10300, 8),
@@ -307,10 +308,14 @@ export const ladderWorld: LevelData = {
   ],
   helpers: [
     { x1: 6820, x2: 6980, y: at(6), speed: 0.55 }, // on the terrace above the sliding ladder
-    { x1: 7960, x2: 8150, y: at(6), speed: 0.7 }, // the grove lookout
+    { x1: 7960, x2: 8090, y: at(6), speed: 0.7 }, // the grove lookout, short of Maya's ledge
+    { x1: 8440, x2: 8545, y: at(6), speed: 0.6 }, // two more for Maya to pop
+    { x1: 9975, x2: 10085, y: at(7), speed: 0.55 },
     { x1: 10680, x2: 10800, y: at(9), speed: 0.6 },
   ],
-  decor,
+  // The two things to look for come last, so nothing else stands in front of their word.
+  decor: [...decor, { kind: 'cinnamonWateringCan', x: 1370, y: at(1) }, { kind: 'cinnamonLunchBox', x: 4647, y: at(5) }],
+  companion: { x: 8175, y: at(6) - 92 }, // Maya, past the thief's house
   // Two hidden mini games, each up a ladder of its own, both left of the house.
   secrets: [
     {

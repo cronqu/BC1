@@ -1,8 +1,10 @@
 /** Test hooks for the development server only. main.ts guards the call so builds drop this file. */
 import type Phaser from 'phaser';
 import { CONFIG } from '../config';
+import { showMayaArt } from './art/companionDemo';
 import { getLevel } from '../levels';
 import type { FloorStyle, PowerUpId, WorldId } from '../rules';
+import { registerPrompt } from './level/actionPrompts';
 import { mansionLevelId } from './level/mansionPlan';
 import { audio } from './audio';
 import { devManorArrive, nextStop } from './flow';
@@ -48,6 +50,8 @@ export function installDevHooks(game: Phaser.Game): void {
       const { key } = scene.scene;
       if (key !== 'Boot' && (scene.scene.isActive() || scene.scene.isPaused())) game.scene.stop(key);
     }
+    // Pictures of Maya in every pose, and of what she hides behind (art/companionDemo.ts).
+    if (id.startsWith('test:dog-art')) level().events.once('create', () => showMayaArt(level(), id, level().level.theme));
     game.scene.start('Level', { levelId: id });
   }
 
@@ -108,6 +112,16 @@ export function installDevHooks(game: Phaser.Game): void {
     /** The Cube world's turning rooms: orientation, cells as they stand, switches and coins left. */
     cube: () => level().cubes.states,
     startLevel,
+    /** Maya mode: the ride, the waiting dog and the countdown. Null outside a level. */
+    companion() {
+      if (!game.scene.isActive('Level') && !game.scene.isPaused('Level')) return null;
+      return { ...level().companion.state, hud: game.scene.isActive('Hud') ? hud().rideView : null };
+    },
+    /** Puts the hero on Maya now, even if this visit's ride is over. */
+    startRide: (ms: number = CONFIG.companion.rideMs) =>
+      session.override({ progress: { ...session.state.progress, companionMs: ms } }),
+    /** The time left in the ride under way. */
+    setRideTime: (ms: number) => session.setRideTime(ms),
     /** The Mansion: its saved state, and in a mansion level the thief, the arrow, the race gate and the pad. */
     mansion() {
       const l = level();
@@ -217,6 +231,17 @@ export function installDevHooks(game: Phaser.Game): void {
       }),
     /** The hidden mini games, and the pause menu's count of them. */
     secrets: () => level().secrets.states,
+    /** Marks a secret done, to check what it says afterwards. */
+    finishSecret: (id: string) => session.finishSecret(id),
+    /** The bubble saying what to press: its item, words and place on screen, or null. */
+    actionPrompt: () => level().prompts?.state ?? null,
+    /** A stand-in thing to act on, to test `registerPrompt` and two things close together. */
+    addPrompt: (x: number, y: number, words: string) =>
+      void registerPrompt(level(), (hero) =>
+        Math.abs(hero.x - x) <= 60 && Math.abs(hero.feetY - y) <= 50
+          ? { id: `dev-${x}`, kind: 'dev', words: { keys: words, touch: words }, x, top: y - 40, floorY: y, halfWidth: 24 }
+          : null,
+      ),
     /** Loads a slot, as the slots screen does (used to check what a save keeps). */
     loadSlot: (slot: number) => session.loadSlot(slot).ok,
     secretsLine: () => (game.scene.isActive('Hud') ? hud().secretsLine : null),
@@ -283,7 +308,8 @@ export function installDevHooks(game: Phaser.Game): void {
       const race = game.scene.isActive('Level') ? level().race : null;
       const racers = (race as unknown as { racers: { key: string; runner: { baseSpeed: number } }[] } | null)?.racers;
       const thief = racers?.find((r) => r.key === 'thief');
-      const standard = CONFIG.race.thiefBaseSpeed * (s.easyMode ? CONFIG.race.easySpeedMultiplier : 1);
+      const pace = (game.scene.isActive('Level') ? level().level.race?.thiefPace : undefined) ?? 1;
+      const standard = CONFIG.race.thiefBaseSpeed * pace * (s.easyMode ? CONFIG.race.easySpeedMultiplier : 1);
       return {
         worldIndex: s.worldIndex,
         worldOrder: [...s.worldOrder],

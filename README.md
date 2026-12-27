@@ -5,14 +5,49 @@ BC1 game few shot
 
 A 2D side-scrolling platform game for the browser, built with Phaser 3.90.0, TypeScript and Vite. The full design is in `coin-chase-game-prompt.md`.
 
-**Status: phase 6 of 7 (World 8, the Mansion, and the victory scene), including a round of feedback changes.** The game plays from the title screen to the victory scene: title, save slots, your hero, the intro, the opening race, the waterslides, then the Ice world, the Desert (quicksand and sandstorms), the Normal world (a sunny town and countryside), the Falling world (gliding and scrolling drops), the Cube world (turning rooms), the Ladder world (a town built upward, with moving ladders), the Scary world (a cosy night walk with lanterns and shy ghosts) and the Mansion (five floors reached by elevator), each with a thief's house and a race against the thief. Worlds 1 to 7 each hide a time travel portal that can swap the order of the worlds for 59 points (the Mansion's portal is always asleep), and every world has two secret mini games, each of which gives a power-up for that world. Play is gentle for young players: a helper bump costs coins rather than a life, and long falls in the race towers and the tall parts of Worlds 6 and 7 are caught. The waterslides come in eight different shapes. There are short story scenes with music at the start and end of each level, a camera fly-over of a level before it starts, and sound settings. On a touch screen there is a four-way pad on the left and jump and use buttons on the right. Easy mode and reduced motion settings arrive in the next phase.
+**Status: phase 6 of 7 (World 8, the Mansion, and the victory scene), including a round of feedback changes and a round of additions (Maya mode, hidden "cinnamon" things, action bubbles and real racer jumps).** The game plays from the title screen to the victory scene: title, save slots, your hero, the intro, the opening race, the waterslides, then the Ice world, the Desert (quicksand and sandstorms), the Normal world (a sunny town and countryside), the Falling world (gliding and scrolling drops), the Cube world (turning rooms), the Ladder world (a town built upward, with moving ladders), the Scary world (a cosy night walk with lanterns and shy ghosts) and the Mansion (five floors reached by elevator), each with a thief's house and a race against the thief. Worlds 1 to 7 each hide a time travel portal that can swap the order of the worlds for 59 points (the Mansion's portal is always asleep), and every world has two secret mini games, each of which gives a power-up for that world. Play is gentle for young players: a helper bump costs coins rather than a life, and long falls in the race towers and the tall parts of Worlds 6 and 7 are caught. The waterslides come in eight different shapes. There are short story scenes with music at the start and end of each level, a camera fly-over of a level before it starts, and sound settings. On a touch screen there is a four-way pad on the left and jump and use buttons on the right. Easy mode and reduced motion settings arrive in the next phase.
 
-The flow: Title → Slots → Customize → Intro → opening race → end story → Slides → Ice world story and fly-over → Ice world (reach 100 points) → race story and fly-over → thief race → end story → the same steps in the Desert, Normal, Falling, Cube, Ladder and Scary worlds → Mansion story and fly-over → the Mansion (all five floors and 100 points) → roof race → ending story → victory scene → title. The game saves to the chosen slot by itself.
+The flow: Title → Slots → Customize → Intro → opening race → end story → Slides → Ice world story and fly-over → Ice world (reach 100 points) → race story and fly-over → thief race → end story → the same steps in the Desert, Normal, Falling, Cube, Ladder and Scary worlds → Mansion story and fly-over → the Mansion (all five floors and 100 points) → roof race → ending story → victory scene → title. The game saves to the chosen slot by itself (save format version 4; older saves are upgraded when loaded).
 
 ### Bumps and lives
 
 - Touching a helper, or a solid ghost, drops 10 coins (10 points) and costs no life. The score never goes below 0. The hero hops back, blinks and is safe for about 2 seconds.
 - Pits, hazards, traps and losing a thief race still cost a life.
+
+### Maya mode
+
+Maya, a shiba inu, is hiding somewhere in each of the first seven worlds, and on one floor of the Mansion.
+
+- **Find her by ear.** She is out of sight behind something, and she barks every few seconds. The bark is louder the nearer the hero is and comes from her side. Each bark also shakes her hiding place and floats a little "Woof!" above it, so the hunt works with the sound off. Nothing points to her from off screen.
+- **Walk into her hiding place** and she jumps out with the hero on her back.
+- **The ride lasts 20 seconds** of play. It holds in the pause menu, the number pad, a turning room, a rescue and the thief's house, and the last 5 seconds are marked.
+- **While riding, nothing hurts.** Helpers and ghosts that are touched pop into 10 coins each, traps cost nothing, sand and wind have no pull, and after a fall into a gap Maya carries the hero back.
+- **The thief waits.** Reaching 100 points during a ride does not call the race until the ride is over. In the Mansion, taking the elevator carries the ride to the next floor, and choosing the roof race ends it.
+- **Once in each visit.** A new world or a game over hides her again. A reload keeps the ride and the time left.
+
+### "cinnamon" things to spot
+
+Each of the first seven worlds hides two small things that read "cinnamon", with a tiny cinnamon bun. The Mansion has one in the ballroom and one in the kitchen. They are there to be noticed; nothing is scored.
+
+### Action bubbles
+
+Next to something that can be used, a bubble says what to do, in words for keys ("Press E to pull the lever") or for touch ("Tap the hand button to pull the lever").
+
+### Real jumps and race timing
+
+The thief and the opening race rivals jump on the hero's own jump arc and run no faster than the hero. In the Falling world, two glide gaps have a cloud that only the thief uses. Each course sets how fast its thief may go (`thiefPace`). Times in seconds, for a playtest bot that makes no mistakes and for the thief at full speed:
+
+| Race | Bot | Thief at its fastest |
+|---|---|---|
+| Opening | 70 | 107 |
+| Ice | 78 | 118 |
+| Desert | 74 | 113 |
+| Normal | 55 | 84 |
+| Falling | 67 | 102 |
+| Cube | 66 | 101 |
+| Ladder | 60 | 94 |
+| Scary | 71 | 110 |
+| Mansion | 72 | 122 |
 
 ### Safe climbs
 
@@ -149,7 +184,7 @@ Open the address Vite prints (usually http://localhost:5173). To try it on a pho
 npm test
 ```
 
-Runs the rules tests (points, lives, slides, portal, world order, mansion, saving, bumps, power-ups), the level data checks, the victory scene's steps and stats, and the pure parts of the level mechanics (turning rooms, scrolling drops, safe climbs, moving ladders, the dark and ghosts, the elevator and the arrow) with Vitest. These modules do not import Phaser.
+Runs the rules tests (points, lives, slides, portal, world order, mansion, saving, bumps, power-ups, Maya mode), the racers' jump arcs, the action bubbles, the hidden things and hiding places, the level data checks, the victory scene's steps and stats, and the pure parts of the level mechanics (turning rooms, scrolling drops, safe climbs, moving ladders, the dark and ghosts, the elevator and the arrow) with Vitest. These modules do not import Phaser.
 
 Browser playtests run with Playwright against a dev server that is already running on port 5173 (`npm run dev` in another terminal). Playwright is not a project dependency; install it yourself if it is not already on your machine.
 
@@ -157,7 +192,7 @@ Browser playtests run with Playwright against a dev server that is already runni
 npm run playtest:all
 ```
 
-Runs these twenty-six in order and stops at the first failure. Screenshots go to `playtest-shots/`.
+Runs these twenty-nine in order and stops at the first failure. Screenshots go to `playtest-shots/`.
 
 | Script (`scripts/`) | What it covers |
 |---|---|
@@ -170,12 +205,14 @@ Runs these twenty-six in order and stops at the first failure. Screenshots go to
 | `playtest-portal.cjs` | The time travel portal |
 | `playtest-secrets.cjs` | The secret mini games |
 | `playtest-powerups.cjs` | The power-ups from secrets |
+| `playtest-prompts.cjs` | The action bubbles, on keys and touch |
 | `playtest-desertfx.cjs` | Quicksand, sandstorms and moving on to the next world |
 | `playtest-fallingfx.cjs` | Gliding and the scrolling drops |
 | `playtest-cubefx.cjs` | The turning rooms |
 | `playtest-ladderfx.cjs` | Easy, sliding and rolling ladders, a tall climb and the quick gloves |
 | `playtest-scaryfx.cjs` | The dark, lanterns and ghosts |
 | `playtest-mansionfx.cjs` | The elevator, the number pad, the thief's escape, the arrow and the race gate, on small test floors |
+| `playtest-dogfx.cjs` | Maya mode on small test levels: hiding, barking, the ride, popping, falls, saving |
 | `playtest-ice.cjs` | The Ice world |
 | `playtest-desert.cjs` | The Desert world and its race |
 | `playtest-normal.cjs` | The Normal world and its race |
@@ -184,11 +221,12 @@ Runs these twenty-six in order and stops at the first failure. Screenshots go to
 | `playtest-ladder.cjs` | The Ladder world and its race |
 | `playtest-scary.cjs` | The Scary world and its race |
 | `playtest-mansion.cjs` | The Mansion: hall, five floors, secrets, race and ending |
+| `playtest-companion.cjs` | Maya and the "cinnamon" things in the real worlds: the hunt, the ride, the thief's call, turning rooms, sand, storm and gliding |
 | `playtest-story.cjs` | Story scenes, the fly-over, skipping, sound and its settings |
 | `playtest-victory.cjs` | The victory scene, the final stats and finished save slots |
 | `playtest-full.cjs` | The whole loop, from the title through the Mansion to the victory scene and back: real keys into the Desert, shortcuts after that; saving and resuming, losing, and a touch pass |
 
-Development shortcuts (dev server only, not in builds): `?level=practice`, `?level=openingRace`, `?level=world:ice&score=64&lives=3`, `?level=race:ice`, `?level=floor:attic&floor=42&chased=2` (a Mansion floor, with two others already chased), `?scene=Slides` (also `Intro`, `Customize`, `ComingSoon`, `VictoryScene`), `?scene=Story&story=world:ice:start`. Add `&peek=1` to a `?level=` shortcut to see its fly-over. Games started this way are not saved.
+Development shortcuts (dev server only, not in builds): `?level=practice`, `?level=openingRace`, `?level=world:ice&score=64&lives=3`, `?level=race:ice`, `?level=floor:attic&floor=42&chased=2` (a Mansion floor, with two others already chased), add `&ride=1` to a world to start on Maya with the whole ride (`&ride=8` for 8 seconds), `?scene=Slides` (also `Intro`, `Customize`, `ComingSoon`, `VictoryScene`), `?scene=Story&story=world:ice:start`. Add `&peek=1` to a `?level=` shortcut to see its fly-over. Games started this way are not saved.
 
 ### Build and host
 
@@ -214,6 +252,9 @@ Packs the build into one file, `dist/coin-chase.html`, that opens straight from 
 | Scenery amounts for Worlds 6 and 7 | the `newWorlds` block of `src/config.ts` |
 | Floor numbers, floor styles, which floor has the stash | the `mansion` block of `src/config.ts` |
 | Elevator, thief escape, number pad keys, arrow | the `manor` block of `src/config.ts` |
+| Maya mode: ride length, coins per pop, barking, holding the thief's call | the `companion` block of `src/config.ts` |
+| Where Maya hides | `companion` in each level of `src/levels/` |
+| Action bubbles: reach and words | the `actionPrompts` block of `src/config.ts`, `src/game/level/actionPromptPlan.ts` |
 | Victory scene timing | the `victory` block of `src/config.ts` |
 | Victory scene steps and words | `src/game/story/victory.ts` |
 | Names (title, town, thief, racers, helpers, worlds) | `src/names.ts` |
@@ -249,8 +290,10 @@ A floor's ids are `floor:<style>`; the hall is `world:mansion`. The thief runs s
 
 ### Known gaps
 
-- The Mansion and the victory scene have only been played by the playtest bots so far.
+- A child has played Worlds 1 to 7 as they were before the latest round of additions. The Mansion, the victory scene and everything in that round (Maya mode, the "cinnamon" things, the action bubbles, the new racer jumps and race timing) have only been played by the playtest bots.
+- The bark and the other new sounds have not been judged by ear.
+- The latest round has not been tried on a real phone or tablet.
 - In the usual world order, the time travel portals in Worlds 6 and 7 stay asleep: only the Mansion, which never moves, follows the next world.
-- Easy mode and reduced motion have no settings yet. They are the next phase.
+- Easy mode and reduced motion have no settings yet. They are the next phase. The new race timing has no Easy mode version yet.
 - "Time played" counts time in levels only (not menus, stories, the waterslides, pauses or the number pad), and each level left can drop up to a second.
 - The playtests emulate touch screens. They do not run on real phones or tablets.

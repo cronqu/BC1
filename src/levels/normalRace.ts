@@ -5,7 +5,7 @@
  * No traps: the only danger is the gap in the street.
  */
 import { outerRails } from './rails';
-import type { CoinData, LevelData, PathPoint, Platform } from './types';
+import type { CoinData, LevelData, PathPoint, Platform, MoverData, SwingData } from './types';
 
 const GROUND = 1390;
 const STOREY = 170;
@@ -31,8 +31,13 @@ const coinPoints: Point[] = [
 ];
 const coins: CoinData[] = coinPoints.map(([x, y], i) => ({ id: `n${i}`, x, y }));
 
+// The platforms that carry the climber over what is too wide to jump. The racers ride them too.
+const hoist: MoverData = { id: 'hoist', x: 120, y: at(3), w: 100, toX: 120, toY: at(4), speed: 130, pauseMs: 900 };
+const bellSwing: SwingData = { id: 'bellSwing', pivotX: 690, pivotY: at(4) - 141, length: 160, w: 110, angle: 30, periodMs: 3600 };
+
 /** The thief's way up. Now and then they run back for a dropped coin, which gives a child time. */
 const p = (x: number, n: number, jump = false): PathPoint => ({ x, y: at(n), jump });
+const on = (x: number, n: number, ride: MoverData | SwingData): PathPoint => ({ x, y: at(n), ride });
 const thiefPath: PathPoint[] = [
   p(230, 0),
   p(1085, 0),
@@ -53,11 +58,10 @@ const thiefPath: PathPoint[] = [
   p(1340, 3), // bell rope
   p(515, 3),
   p(385, 3, true),
-  p(170, 3),
-  p(170, 4), // hoist
+  p(248, 3),
+  on(248, 4, hoist),
   p(545, 4),
-  p(690, 4, true),
-  p(835, 4, true),
+  on(835, 4, bellSwing),
   p(1340, 4),
   p(1340, 5), // ladder
   p(1080, 5),
@@ -106,9 +110,9 @@ export const normalRace: LevelData = {
     plank('b1a', 790, 1), plank('b1b', 895, 1),
     plank('b5a', 790, 5), plank('b5b', 895, 5),
   ],
-  movers: [{ id: 'hoist', x: 120, y: at(3), w: 100, toX: 120, toY: at(4), speed: 130, pauseMs: 900 }],
+  movers: [hoist],
   // The pivot puts the platform a touch above ledge height at each end of its swing.
-  swings: [{ id: 'bellSwing', pivotX: 690, pivotY: at(4) - 141, length: 160, w: 110, angle: 30, periodMs: 3600 }],
+  swings: [bellSwing],
   decor: [
     { kind: 'appleTree', x: 40, y: GROUND },
     { kind: 'flowerBed', x: 320, y: GROUND },
@@ -127,6 +131,7 @@ export const normalRace: LevelData = {
   race: {
     building: { x: 70, y: at(6), w: 1360, h: GROUND - at(6) },
     finish: { x: 1260, y: at(6) - 110, w: 90, h: 110 },
+    thiefPace: 0.95,
     racers: [{ character: 'thief', path: thiefPath }],
   },
 };

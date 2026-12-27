@@ -127,6 +127,7 @@ export const ladderRace: LevelData = {
   race: {
     building: { x: 70, y: at(8), w: 1360, h: GROUND - at(8) },
     finish: { x: 1260, y: at(8) - 110, w: 90, h: 110 },
+    thiefPace: 0.955,
     racers: [{ character: 'thief', path: thiefPath }],
   },
 };

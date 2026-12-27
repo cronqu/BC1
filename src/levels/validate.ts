@@ -4,8 +4,11 @@ import { dropHolding, insideDrop } from '../game/level/fallingPlan';
 import { litFromStart } from '../game/level/darkPlan';
 import { ghostReaches, pathLength } from '../game/level/ghostPlan';
 import { isSafeSpot } from '../game/level/safeGround';
+import { escapeProblem, nearestDoor } from '../game/level/mansionPlan';
+import { Runner } from '../game/level/race/runner';
+import { arcAt, jumpArc, jumpProblem } from '../game/level/race/jumpArc';
 import { climbsMovingLadder, ledgeAtStop, riderSweep, slideStops, slideTimes, rollTimes, type LadderPose } from '../game/level/ladderPlan';
-import { allCoins, cubeRoomProblems } from './cubeRoom';
+import { allCoins, cubeRoomProblems, roomRect } from './cubeRoom';
 import type { LevelData, Rect, SecretData } from './types';
 import { POWER_UPS } from '../rules/powerUps';
 
@@ -61,10 +64,14 @@ export function validateLevel(level: LevelData): string[] {
   problems.push(...ladderProblems(level));
   problems.push(...darkProblems(level));
   problems.push(...ghostProblems(level));
+  problems.push(...companionProblems(level));
 
   problems.push(...cubeRoomProblems(level));
   problems.push(...mansionProblems(level));
-  if (level.kind === 'openingRace' || level.kind === 'thiefRace') problems.push(...raceProblems(level, inBounds));
+  if (level.kind === 'openingRace' || level.kind === 'thiefRace') {
+    const found = raceProblems(level, inBounds);
+    problems.push(...found, ...routeProblems(level, found.length === 0));
+  }
 
   // The Mansion's levels share their portal spot, stash and coins: see mansionProblems.
   if (level.kind === 'world' && !level.mansion) {
@@ -113,6 +120,8 @@ function mansionProblems(level: LevelData): string[] {
     if (Math.hypot(thief.x - level.spawn.x, thief.y - level.spawn.y) < M.thiefMinFromStartPx) {
       problems.push(`the thief must wait at least ${M.thiefMinFromStartPx} from where the hero arrives`);
     }
+    const why = escapeProblem(thief, nearestDoor(doors, thief), { solid: level.platforms, ledges });
+    if (why) problems.push(`the thief cannot jump to the nearest elevator: ${why}`);
   }
   if (!setPiece) return [...problems, 'a floor needs a set piece for the thief\'s house'];
   const { house, stash, forest } = setPiece;
@@ -195,6 +204,7 @@ function darkProblems(level: LevelData): string[] {
   if (level.stash) needs.push(['the stash', level.stash.x, level.stash.y]);
   for (const h of level.houses ?? []) needs.push(['the left house door', h.x, h.y], ['the right house door', h.x + h.w, h.y]);
   (level.portalSpots ?? []).forEach((s, i) => needs.push([`portal spot ${i + 1}`, s.x, s.y]));
+  if (level.companion) needs.push(['the waiting dog', level.companion.x, level.companion.y]);
   for (const [what, x, y] of needs) {
     if (!litFromStart(level, x, y)) problems.push(`${what} needs a light (a fixed light or a lit lantern)`);
   }
@@ -216,6 +226,41 @@ function ghostProblems(level: LevelData): string[] {
     if ((g.visibleMs ?? G.visibleMs) <= 0 || (g.hiddenMs ?? G.hiddenMs) <= 0 || (g.offsetMs ?? 0) < 0) bad('has a bad timing');
     if (returns.some((p) => ghostReaches(level, g, p.x, p.y))) bad('can be solid where the hero starts or comes back');
   }
+  return problems;
+}
+
+/**
+ * Maya mode's waiting dog: in a world level, on still, solid ground with room to sit, and clear of anything
+ * harmful. That the hero can walk there is for a playtest to show; see the plan's "after the thief's house".
+ */
+function companionProblems(level: LevelData): string[] {
+  const dog = level.companion;
+  if (!dog) return [];
+  const problems: string[] = [];
+  const bad = (what: string): void => void problems.push(`the waiting dog ${what}`);
+  const { standHalfWidth: half, standHeight } = CONFIG.companion;
+  const { x, y } = dog;
+  if (level.kind !== 'world') bad('belongs in a world level only');
+  if (level.mansion && !level.mansion.floor) bad('cannot wait in the lobby');
+  if (x - half < 0 || x + half > level.width || y - standHeight < 0 || y > level.height) bad('is outside the level');
+  const ground = [...level.platforms, ...level.oneWay];
+  if (!ground.some((p) => Math.abs(p.y - y) < 1 && x - half >= p.x && x + half <= p.x + p.w)) bad('needs solid ground under all of it');
+  const body: Rect = { x: x - half, y: y - standHeight, w: half * 2, h: standHeight };
+  const meets = (r: Rect): boolean => body.x < r.x + r.w && body.x + body.w > r.x && body.y < r.y + r.h && body.y + body.h > r.y;
+  if (level.platforms.some(meets)) bad('is inside something solid');
+  // Indoors the ride's clock holds, so she does not wait there (the Mansion's house comes and goes).
+  const houses = [...(level.houses ?? []), ...(level.mansion?.setPiece ? [level.mansion.setPiece.house] : [])];
+  if (houses.some((h) => meets({ x: h.x, y: h.y - h.h, w: h.w, h: h.h }))) bad("is inside the thief's house");
+  const traps = (level.traps ?? []).map((t) => ({
+    x: t.x - CONFIG.trap.burstWidth / 2,
+    y: (t.floorY ?? t.y) - CONFIG.trap.burstHeight,
+    w: CONFIG.trap.burstWidth,
+    h: CONFIG.trap.burstHeight,
+  }));
+  const sand = (level.quicksand ?? []).map((q) => ({ x: q.x, y: q.y - 1, w: q.w, h: q.depth }));
+  if ([...level.hazards, ...traps, ...sand].some(meets)) bad('is in harm\'s way');
+  if (dropHolding(level.drops ?? [], x, y) !== null) bad('is inside a drop');
+  if ((level.cubeRooms ?? []).some((room) => meets(roomRect(room)))) bad('is inside a turning room');
   return problems;
 }
 
@@ -420,4 +465,76 @@ function raceProblems(level: LevelData, inBounds: (x: number, y: number) => bool
     }
   }
   return problems;
+}
+
+/**
+ * Racers move as a hero could: ground under every walk, a ladder or rope for every climb, every jump within
+ * the hero's arc and reach and clear of solid things, and a platform that really comes for every ride.
+ */
+function routeProblems(level: LevelData, worthRunning: boolean): string[] {
+  const race = level.race;
+  if (!race) return [];
+  const problems: string[] = [];
+  const half = CONFIG.race.jump.feetHalfWidth;
+  const ledges = [...level.platforms, ...level.oneWay, ...(level.crumbling ?? []).map((c) => ({ x: c.x, y: c.y, w: c.w }))];
+  const climbables = [...level.ladders, ...(level.ropes ?? [])];
+  const stands = (x: number, y: number): boolean =>
+    ledges.some((p) => Math.abs(p.y - y) <= 2 && x + half >= p.x && x - half <= p.x + p.w) ||
+    climbables.some((l) => Math.abs(l.topY - y) <= 2 && Math.abs(l.x - x) <= CONFIG.player.ladderGrabDistance);
+  const carriers: unknown[] = [...(level.movers ?? []), ...(level.swings ?? []), ...(race.ferries ?? [])];
+  const at = (p: { x: number; y: number }): string => `${Math.round(p.x)},${Math.round(p.y)}`;
+
+  for (const { character, path } of race.racers) {
+    const before = problems.length;
+    for (let i = 1; i < path.length; i++) {
+      const [a, b] = [path[i - 1], path[i]];
+      const bad = (what: string): void => void problems.push(`${character} ${what} (${at(a)} to ${at(b)})`);
+      const [dx, dy] = [b.x - a.x, b.y - a.y];
+      if (b.ride) {
+        if (!carriers.includes(b.ride)) bad(`rides "${b.ride.id}", which is not in this level`);
+        if (!stands(a.x, a.y)) bad('waits on nothing');
+        if (!stands(b.x, b.y)) bad('hops off on to nothing');
+      } else if (b.jump) {
+        const why = jumpProblem(dx, dy);
+        if (why) bad(`cannot make a jump that is ${why}`);
+        if (!stands(a.x, a.y)) bad('jumps from nothing');
+        if (!stands(b.x, b.y)) bad('jumps on to nothing');
+        const arc = jumpArc(dx, dy);
+        for (let ms = 0; ms <= arc.airMs; ms += 16) {
+          const q = arcAt(arc, ms);
+          const [x, y] = [a.x + q.x, a.y - q.height - 4];
+          if (level.platforms.some((p) => inside(x - half, y, p) || inside(x + half, y, p))) {
+            bad('jumps through something solid');
+            break;
+          }
+        }
+      } else if (Math.abs(dy) > Math.abs(dx) * 2) {
+        const [top, bottom] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
+        if (!climbables.some((l) => Math.abs(l.x - a.x) <= half + 4 && l.topY <= top + 2 && l.bottomY >= bottom - 2)) {
+          bad('climbs with no ladder or rope');
+        }
+      } else {
+        const steps = Math.max(1, Math.ceil(Math.abs(dx) / 8));
+        for (let n = 0; n <= steps; n++) {
+          if (!stands(a.x + (dx * n) / steps, a.y + (dy * n) / steps)) {
+            bad('walks on nothing');
+            break;
+          }
+        }
+      }
+    }
+    // A ride that can never be boarded or left would strand them.
+    if (worthRunning && problems.length === before && path.some((p) => p.ride) && !reachesEnd(path)) {
+      problems.push(`${character} never gets past a platform they wait for`);
+    }
+  }
+  return problems;
+}
+
+/** Whether a steady racer with no slips gets to the end of the path in a few minutes. */
+function reachesEnd(path: NonNullable<LevelData['race']>['racers'][number]['path']): boolean {
+  const steady = { factor: 1, startFactor: 1, rampMs: 0, mistakeEveryMs: [1e9, 1e9], mistakeMs: [0, 0] };
+  const runner = new Runner(path, CONFIG.race.thiefBaseSpeed, steady, () => 0.5);
+  for (let ms = 0; ms < 300_000 && !runner.finished; ms += 50) runner.update(50);
+  return runner.finished;
 }

@@ -11,12 +11,14 @@ import { go, raceStartStop, SCENE } from '../flow';
 import { input } from '../input';
 import { CAT_WINDOWS } from '../../levels/ladder';
 import { showThiefAlert } from '../level/alert';
+import { ActionPrompts } from '../level/actionPrompts';
 import { Background } from '../level/background';
 import { dropCoins } from '../level/bump';
 import { hopSpeedAway } from '../level/bumpPlan';
 import { Climb } from '../level/climb';
 import { buildClimbables, buildDecor, buildHouses, buildPlatforms, buildScenery, buildSpikes, climbables, Levers } from '../level/build';
 import { Coins } from '../level/coins';
+import { Companion } from '../level/companion';
 import { overlaps, type LevelContext, type PlayerRef } from '../level/context';
 import { CubeRooms } from '../level/cubeRooms';
 import { Dark } from '../level/dark';
@@ -79,6 +81,8 @@ export class LevelScene extends Phaser.Scene {
   helpers!: Helpers;
   /** The hidden mini games of a world. */
   secrets!: Secrets;
+  /** The bubble that says what to press near anything that can be used. */
+  prompts!: ActionPrompts;
   /** Gliding and the scrolling drops of the Falling world. */
   falling!: Falling;
   /** The bubble shield and its pop (power-ups from secrets). */
@@ -96,6 +100,9 @@ export class LevelScene extends Phaser.Scene {
 
   /** The turning rooms of the Cube world. */
   cubes!: CubeRooms;
+
+  /** Maya mode: the shiba, the ride and its countdown. */
+  companion!: Companion;
 
   /** The Mansion's elevators, thief and arrow (null in every other level). */
   manor: Manor | null = null;
@@ -238,6 +245,7 @@ export class LevelScene extends Phaser.Scene {
     this.hero = new HeroView(this);
     this.powers = new PowerUpView(this);
     this.falling = new Falling(this, level);
+    this.companion = new Companion(this);
 
     this.physics.add.collider(zone, ctx.solids);
     // One-way platforms only catch a player who is falling onto them from above.
@@ -255,6 +263,7 @@ export class LevelScene extends Phaser.Scene {
     this.cubes.carry(this.coins);
     this.coins.checkSupply();
     this.secrets = new Secrets(this, level);
+    this.prompts = new ActionPrompts(this, ctx);
     if (level.race) this.race = new RaceController(this);
 
     const step = (dt: number): void => this.fixedUpdate(dt);
@@ -320,9 +329,11 @@ export class LevelScene extends Phaser.Scene {
     const c = this.controller;
     this.cubes.animate(dt, this.peek ? null : this.cubes.switchWithin(c.x, c.feetY, c.onGround));
     const turning = this.cubes.heroPose(); // carried round with a turning room
+    const seat = this.companion.seat; // riding Maya, the hero is drawn higher
     this.hero.update(dt, {
+      seated: seat > 0,
       x: turning?.x ?? c.x,
-      feetY: turning?.feetY ?? c.feetY,
+      feetY: (turning?.feetY ?? c.feetY) - seat,
       vx: this.playerBody.velocity.x,
       vy: this.playerBody.velocity.y,
       facing: c.facing,
@@ -331,18 +342,29 @@ export class LevelScene extends Phaser.Scene {
     });
     const blinkOff = this.invulnerableMs > 0 && Math.floor(this.invulnerableMs / CONFIG.player.blinkMs) % 2 === 0;
     this.hero.setAlpha((blinkOff ? 0.25 : 1) * this.cubes.alpha * this.climb.alpha);
-    this.powers.update(dt, turning?.x ?? c.x, turning?.feetY ?? c.feetY);
+    this.companion.animate(dt, {
+      x: turning?.x ?? c.x,
+      feetY: turning?.feetY ?? c.feetY,
+      vx: this.playerBody.velocity.x,
+      vy: this.playerBody.velocity.y,
+      facing: c.facing,
+      onGround: c.onGround || !this.controlEnabled || this.peek !== null,
+      onLadder: c.onLadder !== null,
+      alpha: this.cubes.alpha * this.climb.alpha,
+    });
+    this.powers.update(dt, turning?.x ?? c.x, (turning?.feetY ?? c.feetY) - seat);
     this.background.update(dt);
     this.quicksand.animate(dt / 1000);
     this.storms.animate(dt / 1000);
     this.portal.update(dt, this.peek ? null : c);
     const held = this.peek !== null || !this.controlEnabled || this.hurtMs > 0 || ui.outOfLives;
-    this.falling.animate(dt, held ? null : { x: c.x, feetY: c.feetY, vx: this.playerBody.velocity.x, gliding: c.gliding });
+    this.falling.animate(dt, held ? null : { x: c.x, feetY: c.feetY - seat, vx: this.playerBody.velocity.x, gliding: c.gliding });
     const cam = this.cameras.main;
-    ui.player = { x: c.x - cam.scrollX, top: this.playerBody.top - cam.scrollY, bottom: c.feetY - cam.scrollY };
+    ui.player = { x: c.x - cam.scrollX, top: this.playerBody.top - seat - cam.scrollY, bottom: c.feetY - cam.scrollY };
     this.ghosts.animate(dt, this.peek !== null);
     this.dark?.update(dt, !held);
     this.manor?.animate(dt, c, !this.peek && !ui.outOfLives);
+    this.prompts.update(dt); // last: it keeps off the arrow and the HUD where they are now
   }
 
   private get player(): PlayerRef {
@@ -356,8 +378,13 @@ export class LevelScene extends Phaser.Scene {
 
   /** The ground underfoot and the jump from it, with grip boots and spring shoes. */
   private underfoot(): Surface {
-    const grip = this.surface === 'ice' && session.hasPowerUp('grip');
-    const feel = this.quicksand.feel(grip ? NORMAL_SURFACE : surfaceFeel(this.surface));
+    // Maya does not slip.
+    const grip = this.surface === 'ice' && (session.hasPowerUp('grip') || this.companion.riding);
+    const feel = { ...this.quicksand.feel(grip ? NORMAL_SURFACE : surfaceFeel(this.surface)) };
+    // Maya runs a little faster on the ground. In the air the speed eases back, so no jump gets shorter.
+    if (this.companion.riding && this.controller.onGround) {
+      feel.speedMultiplier = CONFIG.companion.speedMultiplier * (feel.speedMultiplier ?? 1);
+    }
     if (!session.hasPowerUp('spring')) return feel;
     // Jump height goes with the square of the speed.
     return { ...feel, jumpMultiplier: (feel.jumpMultiplier ?? 1) * Math.sqrt(CONFIG.powerUps.springJumpHeight) };
@@ -433,13 +460,14 @@ export class LevelScene extends Phaser.Scene {
 
     const c = this.controller;
     this.storms.advance(dt);
+    this.quicksand.floats = this.companion.riding;
     this.quicksand.update(dt, this.player, input.moveX);
     const feel = this.underfoot();
     c.glideScale = session.hasPowerUp('bigLeaf') ? CONFIG.powerUps.bigLeafGlide : 1;
     const who = { x: c.x, feetY: c.feetY, onGround: c.onGround, onLadder: c.onLadder !== null };
     c.climbScale = session.hasPowerUp('quickClimb') ? CONFIG.powerUps.quickClimbSpeed : 1;
     // In quicksand the wind pushes less, so it can still be walked against.
-    const drift = this.storms.pushOn(who, this.invulnerableMs > 0 || session.hasPowerUp('goggles')) * (feel.speedMultiplier ?? 1);
+    const drift = this.storms.pushOn(who, this.invulnerableMs > 0 || this.companion.protects || session.hasPowerUp('goggles')) * (feel.speedMultiplier ?? 1);
     const result = c.step(dt, input, { ...feel, drift });
     if (result.jumped) audio.sfx('jump');
     if (result.landedSpeed >= CONFIG.player.landDustMinSpeed) {
@@ -453,6 +481,7 @@ export class LevelScene extends Phaser.Scene {
     this.coins.pull(dt, this.playerRect);
     this.coins.collectTouching(this.playerRect);
     this.secrets.update(dt, { rect: this.playerRect, onGround: c.onGround });
+    this.companion.update(dt); // Maya: hopping on, popping and the ride's clock
     this.handleInteraction();
     if (this.portal.panelOpen || this.manor?.panelOpen) return;
     if (this.cubes.turning) return;
@@ -461,11 +490,13 @@ export class LevelScene extends Phaser.Scene {
     if (this.cubes.justLanded(c.onGround)) this.sampleMs = CONFIG.player.safeGroundSampleMs; // remember it at once
     this.sampleSafeGround(ms);
 
+    // The one check for harm from things: a blink after a cost, or Maya.
+    const safe = this.invulnerableMs > 0 || this.companion.protects;
     if (c.feetY > this.level.height + CONFIG.player.fallOutMargin) this.hurt();
     else if (this.catchFall()) return;
-    else if (this.invulnerableMs <= 0 && (this.quicksand.swallowed || this.touchingDanger())) this.hurt();
-    else if (this.invulnerableMs <= 0 && this.touchingHelper()) this.bump(this.touchingHelper()!);
-    else if (this.invulnerableMs <= 0 && this.touchingGhost()) this.bump(this.touchingGhost()!); // coins, like a helper
+    else if (!safe && (this.quicksand.swallowed || this.touchingDanger())) this.hurt();
+    else if (!safe && this.touchingHelper()) this.bump(this.touchingHelper()!);
+    else if (!safe && this.touchingGhost()) this.bump(this.touchingGhost()!); // coins, like a helper
     else this.checkTarget();
   }
 
@@ -478,7 +509,7 @@ export class LevelScene extends Phaser.Scene {
   }
 
   private checkTarget(): void {
-    if (this.secrets.holdsAlert) return; // a mini game finishes its reward first
+    if (this.secrets.holdsAlert || this.companion.holdsAlert) return; // a mini game, or Maya mode, finishes first
     // In the Mansion the race starts from the elevator, not when the target is reached.
     if (this.level.kind !== 'world' || this.level.mansion || this.levelMs < CONFIG.world.alertGraceMs || !session.reachedTarget()) return;
     this.alertMs = CONFIG.world.alertMs;
@@ -510,25 +541,30 @@ export class LevelScene extends Phaser.Scene {
     const c = this.controller;
     const lever = this.levers.within(c.x, c.feetY);
     const chest = this.stash.within(c.x, c.feetY);
-    const gate = this.portal.within(c.x, c.feetY);
+    const gate = this.portal.answers && this.portal.within(c.x, c.feetY); // no lit button that does nothing
     const dial = this.cubes.switchWithin(c.x, c.feetY, c.onGround);
     const lift = this.manor?.within(c.x, c.feetY) ?? false;
     ui.canInteract = lever !== undefined || chest || gate || lift || dial !== null;
     const pressed = input.interactPressed();
     if (!pressed) return;
-    if (chest) {
+    // With two things in reach, do what the bubble says (the nearer one); otherwise this order.
+    const can = { stash: chest, lever: lever !== undefined, turn: dial !== null, portal: gate, elevator: lift };
+    const uses = Object.keys(can) as (keyof typeof can)[];
+    const use = uses.find((k) => can[k] && k === this.prompts.kind) ?? uses.find((k) => can[k]);
+    if (use === 'stash') {
       this.stash.open();
+      this.prompts.mute('stash'); // the coins fly first; "empty" waits for the next visit
       audio.sfx('coin');
       ui.canInteract = false;
-    } else if (lever && this.levers.pull(lever.id, lever.opens)) {
+    } else if (use === 'lever' && this.levers.pull(lever!.id, lever!.opens)) {
       ui.canInteract = false;
       this.game.events.emit(EVENTS.toast, 'A bridge slides out!');
-    } else if (dial) {
-      this.cubes.turn(dial, this.player);
+    } else if (use === 'turn') {
+      this.cubes.turn(dial!, this.player);
       ui.canInteract = false;
-    } else if (gate) {
+    } else if (use === 'portal') {
       this.portal.use();
-    } else if (lift) {
+    } else if (use === 'elevator') {
       this.manor!.openPad();
     }
   }
@@ -538,12 +574,9 @@ export class LevelScene extends Phaser.Scene {
     const hint = (id: string): boolean => this.game.events.emit(EVENTS.hint, id);
     for (const zone of this.level.hints) if (c.x >= zone.x) hint(zone.id);
     ui.nearLadder = c.onLadder !== null || c.nearestLadder(CONFIG.player.ladderNearDistance) !== null;
-    if (ui.nearLadder) hint('climb');
-    if (this.portal.within(c.x, c.feetY)) hint('portal');
-    else if (this.stash.within(c.x, c.feetY)) hint('stash');
-    else if (this.cubes.switchWithin(c.x, c.feetY, c.onGround)) hint('turn');
-    else if (this.manor?.within(c.x, c.feetY)) hint('elevator');
-    else if (ui.canInteract) hint('interact');
+    // Near something to use, its bubble says what to press (actionPrompts.ts), so no hint repeats it.
+    // The climbing hint waits until the hero is on the ladder.
+    if (c.onLadder !== null) hint('climb');
     if (c.onGround && this.surface === 'ice' && !session.hasPowerUp('grip')) hint(this.level.mansion ? 'mopped' : 'ice');
     if (this.crumbling.near(c.x, c.feetY)) hint('crumble');
     if (this.quicksand.inSand) hint('quicksand');
@@ -562,7 +595,7 @@ export class LevelScene extends Phaser.Scene {
     this.ladders.release();
     c.push(F.pushSpeed, F.pushThroughMs, F.pushNoGlideMs);
     this.falling.gust(c.x, c.feetY);
-    if (!fallTuning.topEdgeCostsLife || this.invulnerableMs > 0) return false;
+    if (!fallTuning.topEdgeCostsLife || this.invulnerableMs > 0 || this.companion.protects) return false;
     this.hurt();
     return true;
   }
@@ -680,6 +713,10 @@ export class LevelScene extends Phaser.Scene {
       this.hurtHandler();
       return;
     }
+    if (this.companion.protects) {
+      this.carryBack(); // Maya: a pit costs nothing
+      return;
+    }
     const shielded = session.hasPowerUp('shield'); // then the bubble pops instead (see PowerUpView)
     session.loseLife();
     if (!shielded) {
@@ -727,17 +764,30 @@ export class LevelScene extends Phaser.Scene {
     this.leaving = true;
   }
 
+  /** Maya mode: a fall puts hero and dog straight back on the last safe ground, at no cost. */
+  private carryBack(): void {
+    this.playerBody.setVelocity(0, 0);
+    this.backToSafeGround();
+    burst(this, 'spark', this.controller.x, this.controller.feetY - 24, 12, 48);
+    audio.sfx('rescue');
+    this.game.events.emit(EVENTS.toast, 'Maya carried you back!');
+  }
+
   private respawn(): void {
     this.hurtMs = 0;
     this.hero.setTint(null);
     this.playerBody.moves = true;
+    this.invulnerableMs = CONFIG.lives.respawnProtectionMs;
+    this.backToSafeGround();
+  }
+
+  private backToSafeGround(): void {
     this.movers.release();
     this.ladders.release();
     const spot = this.falling.respawnAt(this.safe);
     this.safe = { x: spot.x, y: spot.y };
     this.controller.place(this.safe.x, this.safe.y);
     this.quicksand.reset();
-    this.invulnerableMs = CONFIG.lives.respawnProtectionMs;
     input.clearEdges();
     if (spot.restarted) this.crumbling.reset(spot.restarted);
     // In a tall level the view jumps straight there, so nobody comes back above it.
@@ -791,14 +841,17 @@ export class LevelScene extends Phaser.Scene {
     const cam = this.cameras.main;
     if (this.cubes.holdCamera(cam, dt, this.controller.x, this.controller.feetY)) return; // a whole turning room
     const follow = 1 - Math.exp((-CONFIG.camera.followPerSecond * dt) / 1000);
+    // The camera keeps whole pixels, rounding down, so a step under a pixel is lost and the view would stop
+    // short of its place until a long frame nudged it on. Never step less than a pixel (or what is left).
+    const toward = (at: number, to: number) => at + Math.sign(to - at) * Math.min(Math.abs(to - at), Math.max(1, Math.abs(to - at) * follow));
     const scrolled = this.falling.scrollY;
     if (scrolled !== null) {
       // In a drop: the shaft is framed, and the drop says how far down the view is.
-      cam.scrollX += (this.falling.cameraX(this.controller.x) - cam.scrollX) * follow;
+      cam.scrollX = toward(cam.scrollX, this.falling.cameraX(this.controller.x));
       cam.scrollY = scrolled;
       return;
     }
-    cam.scrollX += (this.cameraTarget() - cam.scrollX) * follow;
-    cam.scrollY += (this.cameraTargetY() - cam.scrollY) * follow;
+    cam.scrollX = toward(cam.scrollX, this.cameraTarget());
+    cam.scrollY = toward(cam.scrollY, this.cameraTargetY());
   }
 }

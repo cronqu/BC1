@@ -3,6 +3,7 @@
  * and playing straight through always take the same path.
  */
 import type Phaser from 'phaser';
+import { CONFIG } from '../config';
 import { getLevel } from '../levels';
 import { currentWorld, isGameComplete, type FloorStyle, type FloorVisit, type GameState } from '../rules';
 import { mansionLevelId, mansionRaceId, type ManorSet } from './level/mansionPlan';
@@ -159,6 +160,12 @@ export function start(from: Phaser.Scene): void {
         if (kind === 'thiefRace') session.startRace();
       }
       if (params.has('portalSpot')) session.forcePortalSpot(Number(params.get('portalSpot')));
+      // ?ride=1 starts on Maya with the whole ride; ?ride=8 with 8 seconds left (world levels).
+      const ride = params.get('ride');
+      if (ride !== null) {
+        const companionMs = Number(ride) > 1 ? Number(ride) * 1000 : CONFIG.companion.rideMs;
+        session.override({ progress: { ...session.state.progress, companionMs } });
+      }
       const score = params.get('score');
       const lives = params.get('lives');
       if (score !== null) session.override({ score: Number(score) });

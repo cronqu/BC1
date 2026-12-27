@@ -749,13 +749,13 @@ async function race(d) {
   check('race: lighter than the walk, and the thief carries a lantern', q.on && q.darkness <= 0.62 && racers >= 1, `darkness ${q.darkness}, ${racers} racer lights`);
   const place = (await d.session()).worldIndex;
   const thief = await d.page.evaluate(async (index) => {
-    const { Runner } = await import('/src/game/level/race/runner.ts');
+    const { Runner, thiefSpeed } = await import('/src/game/level/race/runner.ts');
     const { scaryRace } = await import('/src/levels/scaryRace.ts');
     const { CONFIG } = await import('/src/config.ts');
     const R = CONFIG.race;
     const times = [];
     for (let i = 0; i < 200; i++) {
-      const r = new Runner(scaryRace.race.racers[0].path, R.thiefBaseSpeed * (1 + R.thiefStepPerPosition * index), R.thief);
+      const r = new Runner(scaryRace.race.racers[0].path, thiefSpeed(scaryRace.race, index), R.thief);
       let ms = 0;
       while (!r.finished && ms < 300000) {
         r.update(1000 / 60);

@@ -53,7 +53,7 @@ export class HeroView {
 
   update(
     deltaMs: number,
-    s: { x: number; feetY: number; vx: number; vy: number; facing: 1 | -1; onGround: boolean; onLadder: boolean },
+    s: { x: number; feetY: number; vx: number; vy: number; facing: 1 | -1; onGround: boolean; onLadder: boolean; seated?: boolean },
   ): void {
     const E = CONFIG.effects;
     this.clock += deltaMs;
@@ -63,7 +63,11 @@ export class HeroView {
     let front = 0;
     let lift = 0;
     let bob = 0;
-    if (s.onLadder) {
+    if (s.seated) {
+      this.stride = 0; // riding: the legs hang still
+      back = -2;
+      front = 2;
+    } else if (s.onLadder) {
       lift = Math.sin(this.stride) * E.legSwingPixels;
     } else if (!s.onGround) {
       back = -3;
@@ -81,7 +85,7 @@ export class HeroView {
 
     this.squashLeft = Math.max(0, this.squashLeft - deltaMs);
     let squash = (this.squashLeft / E.squashMs) * E.squashAmount;
-    if (!s.onGround && !s.onLadder) squash = -Math.min(1, Math.abs(s.vy) / CONFIG.player.jumpSpeed) * E.stretchAmount;
+    if (!s.onGround && !s.onLadder && !s.seated) squash = -Math.min(1, Math.abs(s.vy) / CONFIG.player.jumpSpeed) * E.stretchAmount;
     this.container.setScale(s.facing * (1 + squash), 1 - squash);
     this.container.setPosition(s.x, s.feetY);
   }

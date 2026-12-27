@@ -4,6 +4,7 @@
  */
 import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
+import type { Rect } from '../../levels/types';
 import { NAMES } from '../../names';
 import type { FloorStyle } from '../../rules';
 import { CHARACTER_KEYS, ensureCharacterTextures } from '../art/characters';
@@ -23,6 +24,7 @@ import { manorSetOf } from './manorLevels';
 import {
   arrowBox, chooseFloor, clearOfBoards, escapePose, isChased, mansionLevelId, nearestDoor, placeArrow, raceGate, showsSetPiece, toLobby,
   type ArrowPlace,
+  type EscapeGround,
 } from './mansionPlan';
 
 const M = CONFIG.manor;
@@ -201,10 +203,12 @@ export class Manor {
         t.image.setFlipX(t.door.x < t.x);
       }
     } else if (t.phase === 'running') {
-      const pose = escapePose(t.from, t.door, t.ms, M.thiefRunSpeed);
+      const pose = escapePose(t.from, t.door, t.ms, M.thiefRunSpeed, this.escapeGround());
       t.x = pose.x;
       t.y = pose.y;
-      t.image.setPosition(pose.x, pose.y - Math.abs(Math.sin(t.ms / 70)) * 4).setAngle(Math.sin(t.ms / 70) * 6);
+      // The running bob and waddle stay on the ground; a jump is the plain arc.
+      const bob = pose.leaping ? 0 : Math.abs(Math.sin(t.ms / 70)) * 4;
+      t.image.setPosition(pose.x, pose.y - bob).setAngle(pose.leaping ? 0 : Math.sin(t.ms / 70) * 6);
       if (pose.done) {
         t.phase = 'boarding';
         t.ms = 0;
@@ -217,6 +221,12 @@ export class Manor {
       this.chased();
       this.announce();
     }
+  }
+
+  /** What the fleeing thief has to run over or hop. */
+  private escapeGround(): EscapeGround {
+    const { platforms, oneWay } = this.ctx.level;
+    return { solid: platforms, ledges: [...platforms, ...oneWay] };
   }
 
   private startle(t: Thief): void {
@@ -252,6 +262,11 @@ export class Manor {
   }
 
   // ----- The arrow -----
+
+  /** The screen space the arrow takes now, which the action bubbles keep off. */
+  get arrowRect(): Rect | null {
+    return this.place ? arrowBox(this.place) : null;
+  }
 
   /** TODO phase 7: reduced motion holds the arrow still. */
   private bob(): number {

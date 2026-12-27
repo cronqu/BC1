@@ -213,6 +213,8 @@ export const cubeWorld: LevelData = {
     { x: 6110, y: 236, w: 160, h: 20, style: 'slab' },
     // 6. A step up to the house roof
     { x: 6680, y: 338, w: 100, h: 20, style: 'stone' },
+    // Maya's nook past the house, one jump up
+    { x: 7310, y: 328, w: 130, h: 20, style: 'slab' },
     // Little ledges near the far end
     { x: 8200, y: 316, w: 100, h: 18, style: 'slab' },
     { x: 9540, y: 316, w: 100, h: 18, style: 'slab' },
@@ -223,7 +225,7 @@ export const cubeWorld: LevelData = {
   helpers: [
     { x1: 4780, x2: 4920, y: GROUND, speed: 0.7 },
     { x1: 6470, x2: 6610, y: GROUND, speed: 0.7 }, // grove lookouts
-    { x1: 7220, x2: 7330, y: GROUND, speed: 0.7 },
+    { x1: 7220, x2: 7286, y: GROUND, speed: 0.7 }, // stops short of Maya's ledge
   ],
   ladders: [],
   crumbling: [
@@ -281,7 +283,11 @@ export const cubeWorld: LevelData = {
     { kind: 'sign', x: 10480, y: GROUND, text: 'Reach 100 points and the thief will come out to race' },
     { kind: 'tower', x: 10650, y: GROUND },
     { kind: 'blockTree', x: 10850, y: GROUND, scale: 1.1, flip: true },
+    // Two things to look for. They come last, so nothing else stands in front of their word.
+    { kind: 'cinnamonBlocks', x: 976, y: GROUND },
+    { kind: 'cinnamonTrain', x: 5979, y: GROUND },
   ],
+  companion: { x: 7372, y: 328 }, // Maya, past the thief's house
   // Two hidden mini games, both short side trips before the house.
   secrets: [
     {

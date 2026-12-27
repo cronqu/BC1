@@ -1,4 +1,5 @@
 /** Score, lives, pause, messages, touch buttons and the portrait notice. */
+import { mayaIconTexture } from '../art/companionArt';
 import Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import { STYLE } from '../art/style';
@@ -22,6 +23,9 @@ import type { PowerUpId } from '../../rules/powerUps';
 import type { LevelScene } from './LevelScene';
 
 const INK = 0x1d2433;
+/** The size of Maya mode's countdown. */
+const RIDE_W = 176;
+const RIDE_H = 54;
 
 const HINTS: Record<HintId, { keys: string; touch: string }> = {
   ladderSlide: { keys: 'This ladder slides. Hop on!', touch: 'This ladder slides. Hop on!' },
@@ -34,16 +38,12 @@ const HINTS: Record<HintId, { keys: string; touch: string }> = {
   move: { keys: 'Arrow keys or A and D to move', touch: 'Use the pad to move' },
   jump: { keys: 'Space to jump. Hold for a higher jump', touch: 'Tap the big button to jump. Hold for higher' },
   climb: { keys: 'Up and Down (or W and S) to climb', touch: 'Push up or down on the pad to climb' },
-  interact: { keys: 'Press E to use the lever', touch: 'Tap the hand button to use the lever' },
-  stash: { keys: 'Press E to open the stash', touch: 'Tap the hand button to open the stash' },
   ice: { keys: 'Ice is slippery. Let go early to stop', touch: 'Ice is slippery. Let go early to stop' },
-  portal: { keys: 'Press E to use the time portal', touch: 'Tap the hand button to use the time portal' },
   crumble: { keys: 'That floor cracks. Keep moving!', touch: 'That floor cracks. Keep moving!' },
   glide: { keys: 'Hold jump (Space) to glide', touch: 'Hold the jump button to glide' },
-  turn: { keys: 'Press E to turn the room', touch: 'Tap the hand button to turn the room' },
-  elevator: { keys: 'Press E to use the elevator', touch: 'Tap the hand button to use the elevator' },
   // The Mansion's kitchen: slippery like ice, but it is soap.
   mopped: { keys: 'Wet floor! Let go early to stop', touch: 'Wet floor! Let go early to stop' },
+  // Maya mode: the first time the waiting dog is near.
 };
 
 /** Saves can happen before the HUD is running (entering a world), so note them as they come. */
@@ -105,6 +105,9 @@ export class HudScene extends Phaser.Scene {
   /** The banner for a power-up just gained, and the badges of those working. */
   private power: Message | null = null;
   private badgeList: { id: PowerUpId; image: Phaser.GameObjects.Image }[] = [];
+
+  /** Maya mode's countdown: her face in a ring that empties, and the seconds left. */
+  private ridePill: { box: Phaser.GameObjects.Container; ring: Phaser.GameObjects.Graphics; count: Phaser.GameObjects.Text } | null = null;
 
   constructor() {
     super('Hud');
@@ -250,6 +253,7 @@ export class HudScene extends Phaser.Scene {
     this.portalPanel = null;
     this.elevatorPanel = null;
     this.floorPill = null;
+    this.ridePill = null;
     this.menuStatus = null;
     this.menuFaces = [];
     this.hintQueue = [];
@@ -285,6 +289,7 @@ export class HudScene extends Phaser.Scene {
     events.on(EVENTS.toast, this.showToast, this);
     events.on(EVENTS.outOfLives, this.showOutOfLives, this);
     events.on(EVENTS.powerUp, this.showPowerUp, this);
+    events.on(EVENTS.ride, this.showRide, this);
 
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (p: Phaser.Input.Pointer) => {
@@ -328,6 +333,7 @@ export class HudScene extends Phaser.Scene {
     events.off(EVENTS.toast, this.showToast, this);
     events.off(EVENTS.outOfLives, this.showOutOfLives, this);
     events.off(EVENTS.powerUp, this.showPowerUp, this);
+    events.off(EVENTS.ride, this.showRide, this);
   }
 
   update(_time: number, delta: number): void {
@@ -348,14 +354,15 @@ export class HudScene extends Phaser.Scene {
     if (input.pausePressed() && !this.portrait && !ui.outOfLives && (ui.paused || this.canPause())) this.setPaused(!ui.paused);
     if (this.seenLevel !== ui.levelSerial) this.onLevelStart();
     this.updateButtons();
+    this.updateRide();
     this.race.update();
     if (ui.paused || this.portrait) return;
 
     this.updateSaveNotes(delta);
     const shown = [this.hint, this.toast, this.note, this.banner, this.power];
     for (const message of shown) if (message) message.msLeft -= delta;
-    // The lever and stash hints go away as soon as there is nothing left to use.
-    if ((this.hint?.id === 'interact' || this.hint?.id === 'stash' || this.hint?.id === 'portal' || this.hint?.id === 'elevator') && !ui.canInteract) this.hint.msLeft = 0;
+    // A rolled-up ladder's action bubble says what its hint says, so the bubble has it to itself.
+    if (this.hint?.id === 'ladderRoll' && (this.scene.get(SCENE.level) as LevelScene).prompts?.kind === 'ladderAway') this.hint.msLeft = 0;
     for (const message of shown) if (message) this.fadeOverPlayer(message.box);
     // A race result panel takes the middle of the screen.
     for (const message of [this.hint, this.toast, this.power]) message?.box.setVisible(!ui.race?.banner);
@@ -452,6 +459,8 @@ export class HudScene extends Phaser.Scene {
   }
 
   private queueHint(id: HintId): void {
+    // Maya mode: nothing to dodge, so these wait for a time when they are true.
+    if (ui.ride && (id === 'quicksand' || id === 'storm' || id === 'ghost')) return;
     if (this.seenHints.has(id)) return;
     this.seenHints.add(id);
     // A hint about something within reach right now jumps the queue and replaces the old one.
@@ -498,6 +507,70 @@ export class HudScene extends Phaser.Scene {
     const icon = this.add.image(-box.getBounds().width / 2 - 8, 0, badgeTexture(this, id, CONFIG.powerUps.badgeSize));
     box.add(icon);
     this.power = { box, msLeft: CONFIG.powerUps.bannerMs };
+  }
+
+  // ----- Maya mode -----
+
+  /** The banner as the ride starts. It takes the world name's place, so hints wait for it. */
+  private showRide(): void {
+    // The banner's place is the hints' place: one already up gives way, and comes back after it.
+    if (this.hint?.id) this.hintQueue.unshift(this.hint.id);
+    this.hint?.box.destroy();
+    this.hint = null;
+    this.banner?.box.destroy();
+    const box = this.pill('Maya mode!', CONFIG.hud.bannerY, 0xd62f3a, '34px');
+    (box.list[box.list.length - 1] as Phaser.GameObjects.Text).setColor('#ffffff');
+    this.banner = { box, msLeft: CONFIG.hud.bannerMs };
+  }
+
+  /** TODO phase 7: reduced motion holds the countdown steady (it already turns yellow) instead of blinking. */
+  private rideBlink(msLeft: number): number {
+    const K = CONFIG.companion;
+    return msLeft <= K.warnMs && Math.floor(msLeft / K.blinkMs) % 2 === 0 ? 0.35 : 1;
+  }
+
+  private buildRidePill(): NonNullable<HudScene['ridePill']> {
+    const back = bevel(this, -RIDE_W / 2, -RIDE_H / 2, RIDE_W, RIDE_H, RIDE_H / 2, 0xfff1ee, { alpha: 0.96, line: INK });
+    const ring = this.add.graphics();
+    const words = { fontFamily: FONT, fontStyle: 'bold', color: '#1d2433' };
+    const face = this.add.image(-RIDE_W / 2 + 28, 0, mayaIconTexture(this, 38));
+    const label = this.add.text(-RIDE_W / 2 + 56, -11, 'Maya mode', { ...words, fontSize: '17px', color: '#b3202c' }).setOrigin(0, 0.5);
+    const count = this.add.text(-RIDE_W / 2 + 56, 11, '', { ...words, fontSize: '22px' }).setOrigin(0, 0.5);
+    return { box: this.add.container(0, 0, [back, face, ring, label, count]).setDepth(6), ring, count };
+  }
+
+  private updateRide(): void {
+    const ride = ui.ride;
+    if (!ride) {
+      this.ridePill?.box.destroy();
+      this.ridePill = null;
+      return;
+    }
+    const pill = (this.ridePill ??= this.buildRidePill());
+    const { ring, box, count } = pill;
+    const cx = -RIDE_W / 2 + 28;
+    const left = Math.max(0, Math.min(1, ride.msLeft / ride.totalMs));
+    const colour = ride.msLeft <= CONFIG.companion.warnMs ? 0xf2a900 : 0xd62f3a;
+    ring.clear();
+    ring.lineStyle(5, 0xd9cfe8).strokeCircle(cx, 0, 22);
+    ring.lineStyle(5, colour).beginPath();
+    ring.arc(cx, 0, 22, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2);
+    ring.strokePath();
+    count.setText(`${Math.ceil(ride.msLeft / 1000)} s`);
+    // Top right, left of the pause button; a row lower if the power-up badges reach that far.
+    const pause = this.controls.button('pause');
+    const x = pause.x - pause.r - 12 - RIDE_W / 2;
+    const badges = this.badgeList.length ? Math.max(...this.badges.map((b) => b.x + b.w)) : 300;
+    const y = x - RIDE_W / 2 < badges + 8 ? 58 + 10 + RIDE_H / 2 : 12 + RIDE_H / 2;
+    box.setPosition(x, y).setAlpha(this.rideBlink(ride.msLeft));
+  }
+
+  /** Where the countdown is and what it says, for the development test hooks. */
+  get rideView(): { text: string; x: number; y: number; w: number; h: number; alpha: number } | null {
+    const p = this.ridePill;
+    if (!p) return null;
+    const { x, y, alpha } = p.box;
+    return { text: `Maya mode ${p.count.text}`, x: x - RIDE_W / 2, y: y - RIDE_H / 2, w: RIDE_W, h: RIDE_H, alpha };
   }
 
   private pill(text: string, y: number, colour: number, fontSize = '21px'): Phaser.GameObjects.Container {

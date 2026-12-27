@@ -4,7 +4,7 @@
  * Values marked ASSUMPTION are defaults the game's owner has not confirmed.
  */
 export const CONFIG = {
-  saveVersion: 3, // 2 added the secrets, 3 the power-ups; older saves are upgraded on load (rules/save.ts)
+  saveVersion: 4, // 2 added the secrets, 3 the power-ups, 4 Maya mode; older saves are upgraded on load (rules/save.ts)
 
   points: {
     perCoin: 1,
@@ -97,7 +97,6 @@ export const CONFIG = {
     thiefMinFromStartPx: 500, // no floor may put the thief closer than this to where the hero arrives
     startleMs: 1000, // the shout, before running
     thiefRunSpeed: 260, // pixels per second
-    leapPx: 60, // how high the thief leaps to a door at another height
     boardMs: 600, // stepping into the elevator
     shoutMs: 1800, // the speech bubble stays this long
     padDigits: 4,
@@ -110,6 +109,49 @@ export const CONFIG = {
     // clearPx and markerPx are half the room the arrow takes (at the edge, and over a target in view); it moves
     // above (or below) a sign board rather than cover it.
     arrow: { side: 46, top: 112, bottom: 232, lift: 22, bobPx: 6, bobMs: 900, clearPx: 56, markerPx: 22, signGapPx: 6 },
+  },
+
+  // ----- Maya mode: a ride on Maya the shiba (rules/companion.ts, game/level/companion.ts). ms and game pixels. -----
+  companion: {
+    rideMs: 20_000, // the ride
+    holdThiefAlert: true, // the 100 point alert waits for the ride to end, so it keeps its full time
+    paintEveryFrames: 2, // one of her pictures is painted every this many frames, until all are ready
+    coinsPerEnemy: 10, // coins released by each enemy popped
+    speedMultiplier: 1.15, // ASSUMPTION: ground speed only; a running jump carries a few pixels further, never shorter
+    graceMs: 2000, // after the ride, nothing costs for this long (pit falls too)
+    warnMs: 5000, // the countdown blinks for this long at the end
+    blinkMs: 250,
+    touchHalfWidth: 74, // this close (sideways) to her spot, so touching her cover, finds her
+    touchReach: 36, // and this far above or below
+    standHalfWidth: 62, // the ground her cover needs each side
+    standHeight: 120, // and the room above it (her cover's height)
+    hidden: true, // she waits behind a cover and is found by following her barking; false: in plain sight
+    // Her barking while she waits. It is louder the nearer the hero is and comes from her side (stereo).
+    bark: {
+      firstMs: 700, // after arriving
+      everyMs: 3000,
+      jitterMs: 700, // each gap is this much longer or shorter, at random
+      listenMs: 400, // out of earshot: how soon to see whether the hero has come into range
+      rangePx: 1800, // silent beyond this
+      nearPx: 140, // as loud as it gets from here in
+      panPx: 420, // this far to one side, the bark is all in that ear
+      minVolume: 0.2, // at the edge of earshot (a share of the effects volume)
+      maxVolume: 1,
+    },
+    emergeMs: 380, // found: she leaps out from the cover to under the hero,
+    emergeHopPx: 46, // this high
+    hintPx: 170, // in plain sight only: the dog wags
+    promptPx: 100, // the bubble at her cover shows this close (sideways),
+    promptBelowPx: 100, // and from this far below, so a nook one jump up says so from the ground
+    popFrontPx: 40, // she is longer than the hero: how far past the hero she pops, ahead
+    popBackPx: 22, // and behind
+    hopMs: 280, // after the ride: a hop out from under the hero,
+    hopPx: 22, // this high,
+    hopAsidePx: 72, // to land beside the hero, where her name shows
+    wagMs: 500, // a wag,
+    arfMs: 900, // "Arf!",
+    trotMs: 1600, // then the dog trots away and fades
+    trotSpeed: 150,
   },
 
   save: {
@@ -151,8 +193,12 @@ export const CONFIG = {
   race: {
     countdownStepMs: 1000, // each of "3", "2", "1"
     goShowMs: 800,
-    openingBaseSpeed: 126, // rivals finish in about 84, 88 and 109 seconds; a clean climb takes about 70
-    thiefBaseSpeed: 103, // the thief takes about 119 seconds on the Ice course; a clean climb takes about 80
+    openingBaseSpeed: 89, // rivals finish in about 117, 118 and 138 seconds (never under 105); a clean climb takes about 70
+    // Each course may slow the thief further (RaceData.thiefPace): at their fastest they need half as long
+    // again as a clean climb.
+    // TODO phase 7: Easy mode (easySpeedMultiplier) has not been timed again since racers began to jump as
+    // the hero does; measure each course with it on, and check the thief is still beatable and not idle.
+    thiefBaseSpeed: 103,
     thiefStepPerPosition: 0.03, // thief speed up per world position
     easySpeedMultiplier: 0.85, // thief and rivals in Easy mode
     variation: 0.08, // random speed change either way
@@ -176,7 +222,23 @@ export const CONFIG = {
     racerScale: 0.95,
     hopPx: 5, // bob while running
     hopStridePx: 34,
-    jumpArcPx: 70, // height of a racer's leap across a gap
+    hopPaceSpeed: 126, // the bob's rhythm, whatever speed the racer runs at
+    // A racer's jump is the hero's: same gravity, apex between a tap and a full held jump, never faster
+    // across the ground than the hero runs (game/level/race/jumpArc.ts).
+    jump: {
+      paceX: 170, // how fast across a jump likes to go: shorter gaps get lower hops, longer ones a full leap
+      clearPx: 20, // the apex is at least this far above the higher end
+      slackPx: 4, // a landing may be this far above a full jump
+      feetHalfWidth: 8, // for checking a racer's path: ground this close either side counts as under them
+    },
+    // Riding a moving platform, a swing or the thief's own cloud.
+    ride: {
+      insetPx: 16, // a rider stays this far in from the platform's ends
+      reachPx: 72, // hop on or off when the landing is this close sideways
+      levelPx: 14, // and no further than this above or below
+      appearMs: 500, // the thief's own cloud puffs in
+      setOffMs: 250, // and waits this long once they are aboard
+    },
     startNearPx: 160, // a racer path must start this close to the player's start
   },
 
@@ -393,6 +455,25 @@ export const CONFIG = {
     keepHold: 1.6, // a finger may slide this far off a button, in radii, and still hold it
     useDimAlpha: 0.4, // the hand button with nothing to use
     usePulseMs: 900,
+  },
+
+  // The bubble that says what to press near anything that can be used (game/level/actionPrompts.ts).
+  actionPrompts: {
+    fontSize: 20,
+    padX: 13,
+    padY: 7,
+    tail: 9, // the little point towards the item
+    gap: 5, // between that point and the item
+    margin: 10, // never closer to the screen's edges than this
+    heroClearPx: 62, // over an item, the bubble stays this far above the ground so the hero shows
+    riderHalfPx: 76, // riding Maya, the pair is this wide to each side
+    depth: 40, // over the level and the dark, under the Mansion's arrow
+    fadeInMs: 140,
+    fadeOutMs: 110,
+    bellReachPx: 90, // how far to the side of a set of bells their bubble shows
+    walkInPx: 100, // how far to the side of a walk-in starter or a house door its bubble shows
+    walkInBelowPx: 100, // and from this far below a starter up on a ledge
+    doorPx: 96, // the top of a house's doorway, which its bubble stays above
   },
 
   hud: {

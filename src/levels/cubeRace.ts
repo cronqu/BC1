@@ -4,7 +4,7 @@
  */
 import { CONFIG } from '../config';
 import { outerRails } from './rails';
-import type { LevelData, PathPoint, Platform, CoinData } from './types';
+import type { LevelData, PathPoint, Platform, CoinData, MoverData } from './types';
 
 const GROUND = 1730;
 const STOREY = 170;
@@ -33,8 +33,13 @@ const coinPoints: Point[] = [
 ];
 const coins: CoinData[] = coinPoints.map(([x, y], i) => ({ id: `c${i}`, x, y }));
 
+// The platforms that carry the climber over what is too wide to jump. The racers ride them too.
+const ferry: MoverData = { id: 'ferry', x: 460, y: at(4), w: 120, toX: 770, toY: at(4), speed: 170, pauseMs: 900 };
+const lift: MoverData = { id: 'lift', x: 120, y: at(5), w: 100, toX: 120, toY: at(6), speed: 140, pauseMs: 900 };
+
 /** The thief's way up. */
 const p = (x: number, n: number, jump = false): PathPoint => ({ x, y: at(n), jump });
+const on = (x: number, n: number, ride: MoverData): PathPoint => ({ x, y: at(n), ride });
 const thiefPath: PathPoint[] = [
   p(230, 0),
   p(1340, 0),
@@ -53,12 +58,12 @@ const thiefPath: PathPoint[] = [
   p(505, 3, true), // the second
   p(170, 3),
   p(170, 4), // rope
-  p(440, 4),
-  p(900, 4, true), // the toy ferry
+  p(445, 4),
+  on(905, 4, ferry), // the toy ferry
   p(1340, 4),
   p(1340, 5), // rope
-  p(170, 5),
-  p(170, 6), // lift
+  p(180, 5),
+  on(248, 6, lift),
   p(545, 6),
   p(690, 6, true),
   p(835, 6, true),
@@ -118,10 +123,7 @@ export const cubeRace: LevelData = {
     crumble('c1a', 790, 1), crumble('c1b', 895, 1),
     crumble('c5a', 520, 5), crumble('c5b', 625, 5), crumble('c5c', 730, 5),
   ],
-  movers: [
-    { id: 'ferry', x: 460, y: at(4), w: 120, toX: 770, toY: at(4), speed: 170, pauseMs: 900 },
-    { id: 'lift', x: 120, y: at(5), w: 100, toX: 120, toY: at(6), speed: 140, pauseMs: 900 },
-  ],
+  movers: [ferry, lift],
   decor: [
     { kind: 'blockTree', x: 40, y: GROUND, scale: 1.1 },
     { kind: 'blockFlower', x: 330, y: GROUND },
@@ -140,6 +142,7 @@ export const cubeRace: LevelData = {
   race: {
     building: { x: 70, y: at(8), w: 1360, h: GROUND - at(8) },
     finish: { x: 1260, y: at(8) - 110, w: 90, h: 110 },
+    thiefPace: 0.915,
     racers: [{ character: 'thief', path: thiefPath }],
   },
 };

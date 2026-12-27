@@ -178,8 +178,8 @@ async function solve(browser) {
   check('the switch does nothing from the floor', (await t.tap('action'), await t.wait(500), (await t.room('A')).orientation === 0));
   check('up the step to the switch', await t.toPerch('A'));
   await t.wait(200);
-  const hint = await t.messages();
-  check('a hint says how to turn the room', /turn the room/i.test(hint.hint), hint.hint);
+  const said = await t.hook(() => window.__coinChase.actionPrompt()?.text ?? '');
+  check('a bubble says how to turn the room', /turn the room/i.test(said), said);
   await t.shot('roomA-before');
 
   // In the air, the switch does not work.
@@ -449,21 +449,11 @@ async function phone(browser) {
   check('[phone] the buttons are at least 48 CSS px', [buttons.action, buttons.jump, pad].every((b) => b.size * k >= 48), `hand ${(buttons.action.size * k).toFixed(0)} px`);
   check('[phone] the hand button is dim away from the switch', !buttons.action.enabled);
   await t.shot('phone-roomA-before');
-  // The hint shows once and fades after a while, so note it whenever it appears.
-  await t.hook(() => {
-    window.__hint = '';
-    const tick = () => {
-      const { hint } = window.__coinChase.messages();
-      if (/turn the room/i.test(hint)) window.__hint = hint;
-      requestAnimationFrame(tick);
-    };
-    tick();
-  });
   const up = await t.toPerch('A');
   await t.wait(300);
   const lit = (await t.info()).buttons.find((b) => b.name === 'action');
-  const hint = await t.hook(() => window.__hint);
-  check('[phone] the hand button lights up by the switch, with a touch hint', up && lit.enabled && /hand button to turn/i.test(hint), `on the block ${up}, lit ${lit.enabled}, "${hint}"`);
+  const said = await t.hook(() => window.__coinChase.actionPrompt()?.text ?? '');
+  check('[phone] the hand button lights up by the switch, with a touch bubble', up && lit.enabled && /hand button to turn/i.test(said), `on the block ${up}, lit ${lit.enabled}, "${said}"`);
   const turned = await t.turn('A');
   check('[phone] tapping it turns the room', turned && (await t.room('A')).orientation === 1);
   await t.shot('phone-roomA-after');
