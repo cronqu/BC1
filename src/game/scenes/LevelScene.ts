@@ -14,6 +14,7 @@ import { CAT_WINDOWS } from '../../levels/ladder';
 import { showThiefAlert } from '../level/alert';
 import { ActionPrompts } from '../level/actionPrompts';
 import { Background } from '../level/background';
+import { ballBackdrop, ballJump, ballSky } from '../level/ball';
 import { dropCoins } from '../level/bump';
 import { hopSpeedAway } from '../level/bumpPlan';
 import { Climb } from '../level/climb';
@@ -369,6 +370,7 @@ export class LevelScene extends Phaser.Scene {
       alpha: this.cubes.alpha * this.climb.alpha,
     });
     this.powers.update(dt, turning?.x ?? c.x, (turning?.feetY ?? c.feetY) - seat);
+    ballBackdrop(this);
     this.background.update(dt);
     this.quicksand.animate(dt / 1000);
     this.storms.animate(dt / 1000);
@@ -478,7 +480,7 @@ export class LevelScene extends Phaser.Scene {
     this.storms.advance(dt);
     this.quicksand.floats = this.companion.riding;
     this.quicksand.update(dt, this.player, input.moveX);
-    const feel = this.underfoot();
+    const feel = ballJump(this, this.underfoot()); // the tennis ball: a ride's jump three times as high
     c.glideScale = session.hasPowerUp('bigLeaf') ? CONFIG.powerUps.bigLeafGlide : 1;
     const who = { x: c.x, feetY: c.feetY, onGround: c.onGround, onLadder: c.onLadder !== null };
     c.climbScale = session.hasPowerUp('quickClimb') ? CONFIG.powerUps.quickClimbSpeed : 1;
@@ -850,7 +852,7 @@ export class LevelScene extends Phaser.Scene {
     const cam = this.cameras.main;
     return Phaser.Math.Clamp(
       this.controller.feetY - cam.height * CONFIG.camera.feetAt,
-      0,
+      ballSky(this), // 0, but for Maya's high jump with the tennis ball
       Math.max(0, this.level.height - cam.height),
     );
   }

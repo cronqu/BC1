@@ -15,6 +15,7 @@ const { chromium } = require('playwright');
 const menus = require('./playtest-menus.cjs');
 const race = require('./playtest-race.cjs');
 const { driver, mainParts } = require('./playtest-ice.cjs');
+const { passBreak } = require('./playtest-break.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 const ONLY = (process.argv[3] || 'main,rules,phone').split(',');
@@ -37,6 +38,8 @@ async function start(browser, size) {
   const { page } = t;
   // No live reload, so an edit elsewhere cannot restart the page in the middle of a run.
   await page.routeWebSocket(/.*/, () => {});
+  // The get-ready break is played for real, with its times shortened (dev server only: src/game/devBreak.ts).
+  await page.evaluate(() => window.sessionStorage.setItem('coin-chase-dev-break', '0.05'));
   const hook = (fn, arg) => page.evaluate(fn, arg);
   const state = () => hook(() => window.__coinChase.getState());
   const session = () => hook(() => window.__coinChase.session());
@@ -325,7 +328,8 @@ async function mainRun(browser) {
   note(`Ice world: ${worldTime} (with the reload and pause checks) to ${at.score} points at x ${at.x.toFixed(0)} of 10900; lives ${at.lives}`);
   await stop();
 
-  // Thief race, after its story and the fly-over.
+  // Thief race, after the get-ready break, its story and the fly-over.
+  check('the get-ready break comes first, and can be played through', !!(await passBreak(page, false, 'move')));
   check('the race story plays after the alert', await story('race:ice:start', 6000));
   check('the thief race starts', await level('race:ice', 20000));
   stop = watch(t, 'thief race');
@@ -589,6 +593,7 @@ async function mansion(t, atFlag) {
   check('at 100 coins the pad offers it', now.panel.buttons.some((b) => b.id === 'race'));
   await stop();
   await clickPad('race');
+  check('the get-ready break comes before the roof race', !!(await passBreak(page, false, 'water')));
   check('the race story plays', await story('race:mansion:start', 5000));
   await page.waitForTimeout(1200);
   await page.keyboard.press('Enter'); // skips the story and the fly-over
@@ -679,6 +684,7 @@ async function rules(browser) {
   await collect(3);
   await takeStash();
   await hook(() => window.__coinChase.setScore(100));
+  check('the get-ready break comes before the thief race', !!(await passBreak(page, false, 'air')));
   await t.story('race:ice:start', 6000);
   await page.waitForTimeout(300);
   await page.keyboard.press('Enter'); // skip the story and the fly-over

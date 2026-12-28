@@ -283,7 +283,7 @@ class Session {
 
   startRide(ms?: number): void {
     if (this.ridePhase !== 'waiting') return;
-    this.set(R.startRide(this.current, ms));
+    this.set(R.useBallForRide(R.startRide(this.current, ms))); // a held tennis ball goes on this ride
     this.save('auto');
   }
 
@@ -320,9 +320,23 @@ class Session {
 
   // ----- Thief race -----
 
-  startRace(): void {
-    this.set(R.endRide(R.startRace(this.current))); // a ride ends when the race starts
+  /** A race the thief has called owes the get-ready break. Only the development shortcuts pass false. */
+  startRace(owesBreak = true): void {
+    const next = R.endRide(R.startRace(this.current)); // a ride ends when the race starts
+    this.set(owesBreak ? R.oweBreak(next) : next);
     this.save('auto');
+  }
+
+  /** A break's moves have been led (kept even if the grown-up then says "Not yet"). */
+  rememberBreakMoves(history: R.BreakHistory): void {
+    this.set(R.rememberMoves(this.current, history));
+    this.save('auto');
+  }
+
+  /** The get-ready break is done: its moves are remembered and the tennis ball is Maya's. */
+  finishBreak(history: R.BreakHistory): void {
+    this.set(R.finishBreak(this.current, history));
+    this.save('event');
   }
 
   /** Losing the race costs a life and 10 points. The race stays active so it starts again right away. */

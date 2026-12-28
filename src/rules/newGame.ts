@@ -37,5 +37,7 @@ export function createNewGame(opts: { rng?: Rng; easyMode?: boolean } = {}): Gam
     progress: freshProgress(),
     mansion: createMansion(rng),
     stats: { playTimeMs: 0, coinsCollected: 0, livesLost: 0, foundSecretIds: [] },
+    ball: null,
+    breaks: { last: [], used: [] },
   };
 }

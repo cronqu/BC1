@@ -51,6 +51,18 @@ export interface WorldProgress {
   companionPassed: boolean;
   /** The hint that the call is waiting for her has been said. */
   companionHinted: boolean;
+  /** The get-ready break is still owed: the thief race has been called and the break is not done (rules/breaks.ts). */
+  breakOwed: boolean;
+  /** This visit's ride is using the tennis ball. */
+  ballRide: boolean;
+}
+
+/** Which moves the breaks have used, so that they differ each time (rules/breaks.ts). */
+export interface BreakHistory {
+  /** The moves of the last break. */
+  last: string[];
+  /** The moves used in each group's current turn through all its moves. */
+  used: string[];
 }
 
 export interface FloorVisit {
@@ -95,4 +107,7 @@ export interface GameState {
   progress: WorldProgress;
   mansion: MansionState;
   stats: Stats;
+  /** The tennis ball held for Maya: the world position it was earned in (usable in a later one), or null. */
+  ball: number | null;
+  breaks: BreakHistory;
 }

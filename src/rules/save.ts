@@ -139,6 +139,8 @@ const gameState = shape<GameState>({
     companionMs: nullable(amount), // Maya mode
     companionPassed: bool,
     companionHinted: bool,
+    breakOwed: bool,
+    ballRide: bool,
   }),
   mansion: shape({
     styleOrder: permutation(CONFIG.mansion.floorStyles),
@@ -147,6 +149,8 @@ const gameState = shape<GameState>({
     currentStyle: nullable(style),
   }),
   stats: shape({ playTimeMs: amount, coinsCollected: amount, livesLost: whole(0), foundSecretIds: list(text) }),
+  ball: nullable(whole(0, CONFIG.worlds.defaultOrder.length - 1)),
+  breaks: shape({ last: list(text), used: list(text) }),
 });
 
 type Loose = Record<string, unknown>;
@@ -205,6 +209,24 @@ function fromVersion4(data: Loose): Loose {
   };
 }
 
+/** Version 5 had no get-ready break: none owed, no tennis ball, no moves used yet. */
+function fromVersion5(data: Loose): Loose {
+  const state = data.state as Loose | null | undefined;
+  if (state?.version !== 5) return fail();
+  const progress = state.progress as Loose | null | undefined;
+  return {
+    ...data,
+    version: 6,
+    state: {
+      ball: null,
+      breaks: { last: [], used: [] },
+      ...state,
+      version: 6,
+      progress: progress && { breakOwed: false, ballRide: false, ...progress },
+    },
+  };
+}
+
 export function deserialize(saved: string | null | undefined): LoadResult {
   if (saved === null || saved === undefined || saved === '') return { ok: false, reason: 'missing' };
   try {
@@ -214,6 +236,7 @@ export function deserialize(saved: string | null | undefined): LoadResult {
     if (data.version === 2) data = fromVersion2(data);
     if (data.version === 3) data = fromVersion3(data);
     if (data.version === 4) data = fromVersion4(data);
+    if (data.version === 5) data = fromVersion5(data);
     if (data.version !== CONFIG.saveVersion) return { ok: false, reason: 'version' };
     const savedAt = amount(data.savedAt);
     const state = gameState(data.state);

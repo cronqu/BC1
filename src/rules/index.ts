@@ -16,3 +16,5 @@ export * from './powerUps';
 export * from './costs';
 export * from './companion';
 export * from './panels';
+export * from './breaks';
+export * from './handsOff';

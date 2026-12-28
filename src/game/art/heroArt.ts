@@ -215,25 +215,32 @@ function accessory(b: Brush, kind: string, hairStyle: string, outfit: number): v
   }
 }
 
-function drawUpper(b: Brush, look: HeroLook, blinking: boolean): void {
+/** `part` paints one piece of the hero alone, for poses that move them (the get-ready break). No eyes then. */
+export type HeroPart = 'back' | 'torso' | 'head';
+
+function drawUpper(b: Brush, look: HeroLook, blinking: boolean, part?: HeroPart): void {
   const skin = colourNumber(look.skinTone);
   const hair = colourNumber(look.hairColour);
   const outfit = colourNumber(look.outfitColour);
   const bald = look.hairStyle === 'none';
   const seam = inkOf(outfit);
   const trim = lighten(outfit, 0.55);
-  backHair(b, look.hairStyle, hair);
-  // Tunic: a soft collar, folds, a stitched hem and the shadow of the head.
-  b.box(HX - 12, 34, 24, 18, 8, outfit, {
-    detail: () => {
-      b.line('M31.6 41 Q33 44.4 31.6 48 M28 43.6 Q28.8 46 28 48 M22.6 44.6 Q22 46.6 22.4 48', seam, 1, 0.34);
-      b.line('M33 40.4 Q34.6 44 33.2 47.6 M29.2 43.4 Q30 46 29.2 48', trim, 0.8, 0.4);
-      b.line('M12 49 Q24 51 36 49', seam, 0.8, 0.6);
-      b.stitches('M13 50.3 Q24 52 35 50.3', trim, 0.75);
-      b.cast(24, 34, 14, 7, 0.75);
-    },
-  });
-  b.poly([[HX - 3, 35], [HX + 9, 35], [HX + 3.4, 40.6]], trim, { line: 1.4, rim: 0 });
+  if (!part || part === 'back') backHair(b, look.hairStyle, hair);
+  if (part === 'back') return;
+  if (part !== 'head') {
+    // Tunic: a soft collar, folds, a stitched hem and the shadow of the head.
+    b.box(HX - 12, 34, 24, 18, 8, outfit, {
+      detail: () => {
+        b.line('M31.6 41 Q33 44.4 31.6 48 M28 43.6 Q28.8 46 28 48 M22.6 44.6 Q22 46.6 22.4 48', seam, 1, 0.34);
+        b.line('M33 40.4 Q34.6 44 33.2 47.6 M29.2 43.4 Q30 46 29.2 48', trim, 0.8, 0.4);
+        b.line('M12 49 Q24 51 36 49', seam, 0.8, 0.6);
+        b.stitches('M13 50.3 Q24 52 35 50.3', trim, 0.75);
+        b.cast(24, 34, 14, 7, 0.75);
+      },
+    });
+    b.poly([[HX - 3, 35], [HX + 9, 35], [HX + 3.4, 40.6]], trim, { line: 1.4, rim: 0 });
+  }
+  if (part === 'torso') return;
   // Head, shaded under the hair or hat.
   b.oval(HX, HY, HR * 2, HR * 2, skin, {
     rim: 0.8,
@@ -254,8 +261,10 @@ function drawUpper(b: Brush, look: HeroLook, blinking: boolean): void {
       b.blush(HX + 11, HY + 6.6, 1.6, skin);
     },
   });
-  b.eye(HX + 1.5, HY + 1, 3.4, blinking);
-  b.eye(HX + 10, HY + 1, 3, blinking);
+  if (!part) {
+    b.eye(HX + 1.5, HY + 1, 3.4, blinking);
+    b.eye(HX + 10, HY + 1, 3, blinking);
+  }
   b.smile(HX + 6.5, HY + 5, 3.6, skin);
   frontHair(b, look.hairStyle, hair);
   // The near ear sits in front of cropped hair.
@@ -265,6 +274,7 @@ function drawUpper(b: Brush, look: HeroLook, blinking: boolean): void {
     });
   }
   accessory(b, look.accessory, look.hairStyle, outfit);
+  if (part === 'head') return;
   // The near arm throws a little shade on the tunic.
   b.c.save();
   b.c.clip(boxPath(HX - 11, 35, 22, 16, 7));
@@ -340,4 +350,14 @@ export function paintDefaultHeroTextures(scene: Phaser.Scene): void {
   paintCharacter(scene, 'hero-leg', HERO_LEG.w, HERO_LEG.h, 1, light, (b) => drawLeg(b, colourNumber(look.outfitColour)));
   paintHelper(scene);
   paintContactShadow(scene);
+}
+
+/** The hero in pieces, at `k` times the in-game size, each on the same canvas as the whole upper body. */
+export function ensureHeroParts(scene: Phaser.Scene, look: HeroLook, k: number): Record<HeroPart, string> {
+  const l = cleanLook(look);
+  const light = lightFor(theme);
+  const id = `${LOOK_FIELDS.map((f) => l[f]).join('|')}@${k}:${theme}`;
+  const paint = (part: HeroPart): string =>
+    paintCharacter(scene, `hero-part-${part}:${id}`, HERO_UPPER.w, HERO_UPPER.h, k, light, (b) => drawUpper(b, l, false, part));
+  return { back: paint('back'), torso: paint('torso'), head: paint('head') };
 }
