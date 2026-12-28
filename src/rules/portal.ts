@@ -28,8 +28,8 @@ export function usePortal(
   chosen: WorldId,
 ): { ok: boolean; state: GameState; reason?: PortalRefusal; shortBy?: number } {
   const refuse = (reason: PortalRefusal) => ({ ok: false, state: { ...state }, reason });
-  const { portal, raceActive } = state.progress;
-  if (raceActive) return refuse('raceActive');
+  const { portal, raceActive, breakOwed } = state.progress;
+  if (raceActive || breakOwed) return refuse('raceActive');
   // The config allows one use per world, so a single flag is enough.
   if (portal.used) return refuse('used');
   if (isPortalAsleep(state)) return refuse('asleep');

@@ -8,7 +8,7 @@ import {
   eased, setEasyMode, settingsOnLoad, type GameSettings, type GameState,
 } from '../src/rules';
 
-const chosen: GameSettings = { musicVolume: 0.2, effectsVolume: 1, muted: true, reducedMotion: true };
+const chosen: GameSettings = { musicVolume: 0.2, effectsVolume: 1, muted: true, reducedMotion: true, grownUpCheck: true };
 
 const loaded = (saved: string): GameState => {
   const result = deserialize(saved);
@@ -19,7 +19,7 @@ const loaded = (saved: string): GameState => {
 describe('stored settings', () => {
   it('starts with the configured volumes, sound on, motion following the device and Easy mode off', () => {
     expect(readPreferences(null)).toEqual({
-      musicVolume: CONFIG.audio.musicVolume, effectsVolume: CONFIG.audio.effectsVolume, muted: false, reducedMotion: null, easyMode: false,
+      musicVolume: CONFIG.audio.musicVolume, effectsVolume: CONFIG.audio.effectsVolume, muted: false, reducedMotion: null, grownUpCheck: true, easyMode: false,
     });
   });
 
@@ -31,7 +31,7 @@ describe('stored settings', () => {
 
   it('reads the sound settings stored before there was a settings panel', () => {
     const old = { musicVolume: 0.4, effectsVolume: 0.2, muted: true };
-    expect(readPreferences(old)).toEqual({ ...old, reducedMotion: null, easyMode: false });
+    expect(readPreferences(old)).toEqual({ ...old, reducedMotion: null, grownUpCheck: true, easyMode: false });
   });
 });
 

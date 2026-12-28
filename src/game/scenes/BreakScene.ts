@@ -2,7 +2,8 @@
  * The get-ready break, between a completed world and its thief race. The player picks Move, Water, Bathroom or
  * Fresh air; the hero leads; finishing gives a tennis ball for Maya. There is no way round it: no skip, no
  * close, no pause menu, and it stays owed in the save until done. A session's clock runs only while the device
- * is left alone, and a grown-up holds "Yes" at the end. Rules in rules/breaks.ts and rules/handsOff.ts, moves in
+ * is left alone, and a grown-up holds "Yes" at the end (a
+ * setting can switch that last step off). Rules in rules/breaks.ts and rules/handsOff.ts, moves in
  * data/breakMoves.ts, the hero's loops in art/breakPoses.ts.
  */
 import Phaser from 'phaser';
@@ -148,10 +149,10 @@ export class BreakScene extends MenuScene {
     this.screen('session');
   }
 
-  /** "Done" or "I'm back!": on to the grown-up, who has the last word. */
+  /** "Done" or "I'm back!": on to the grown-up, who has the last word, unless the check is switched off. */
   private finish(): void {
     if (this.phase !== 'done' || !breakTimeUp(this.timer, this.steps)) return;
-    if (CONFIG.breaks.grownUp.enabled) this.screen('grownup');
+    if (CONFIG.breaks.grownUp.enabled && session.settings.grownUpCheck) this.screen('grownup');
     else this.complete();
   }
 

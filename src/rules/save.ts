@@ -99,9 +99,12 @@ const shape =
 
 const present: Check<unknown> = (v) => (v === undefined ? fail() : v);
 
+/** A setting added after the others: a save without it gets its default. */
+const added: Check<unknown> = (v) => v;
+
 /**
- * The settings block must be there with its four entries, but a damaged value in one of them falls back
- * to its default: no setting is worth losing a game over.
+ * The settings block must be there with its first four entries, but a damaged value in one of them falls back
+ * to its default: no setting is worth losing a game over. The grown-up check is on unless the save says off.
  */
 const settingsBlock: Check<GameSettings> = (v) => {
   const entries = shape<Record<keyof GameSettings, unknown>>({
@@ -109,6 +112,7 @@ const settingsBlock: Check<GameSettings> = (v) => {
     effectsVolume: present,
     muted: present,
     reducedMotion: present,
+    grownUpCheck: added,
   })(v);
   return gameSettings(readPreferences(entries));
 };

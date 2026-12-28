@@ -10,6 +10,8 @@ export interface GameSettings {
   muted: boolean;
   /** Null until the player chooses: until then the device's own wish is followed. */
   reducedMotion: boolean | null;
+  /** The get-ready break ends with a grown-up's held "Yes" (game/scenes/BreakScene.ts). */
+  grownUpCheck: boolean;
 }
 
 /** What this device remembers between games. A save keeps Easy mode with the game itself. */
@@ -19,7 +21,7 @@ export interface Preferences extends GameSettings {
 
 export function defaultPreferences(): Preferences {
   const { musicVolume, effectsVolume } = CONFIG.audio;
-  return { musicVolume, effectsVolume, muted: false, reducedMotion: null, easyMode: false };
+  return { musicVolume, effectsVolume, muted: false, reducedMotion: null, grownUpCheck: true, easyMode: false };
 }
 
 export function readPreferences(raw: unknown): Preferences {
@@ -32,12 +34,13 @@ export function readPreferences(raw: unknown): Preferences {
   }
   if (typeof from.muted === 'boolean') out.muted = from.muted;
   if (typeof from.reducedMotion === 'boolean') out.reducedMotion = from.reducedMotion;
+  if (typeof from.grownUpCheck === 'boolean') out.grownUpCheck = from.grownUpCheck;
   if (typeof from.easyMode === 'boolean') out.easyMode = from.easyMode;
   return out;
 }
 
-export function gameSettings({ musicVolume, effectsVolume, muted, reducedMotion }: GameSettings): GameSettings {
-  return { musicVolume, effectsVolume, muted, reducedMotion };
+export function gameSettings({ musicVolume, effectsVolume, muted, reducedMotion, grownUpCheck }: GameSettings): GameSettings {
+  return { musicVolume, effectsVolume, muted, reducedMotion, grownUpCheck };
 }
 
 /** The player's own choice wins; before there is one, the device's wish does. */

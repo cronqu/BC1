@@ -9,7 +9,7 @@ import { spendPoints } from './points';
 import type { GameState, ShopItems } from './types';
 
 export type ShopRefusal =
-  | 'raceActive' // not while the thief race is on
+  | 'raceActive' // not while the thief race is on, or the get-ready break before it is owed
   | 'points' // not enough coins
   | 'full' // as many treats as can be held
   | 'held' // a cheese is ready already, or the ride has its wings
@@ -25,13 +25,15 @@ export interface Purchase {
 
 export const noItems = (): ShopItems => ({ treats: 0, cheese: false });
 
+/** The thief has called the race: the break before it, and the race, come first. */
+const raceCalled = ({ progress }: GameState): boolean => progress.raceActive || progress.breakOwed;
 const inMansion = (state: GameState): boolean => state.worldOrder[state.worldIndex] === 'mansion';
 const riding = (state: GameState): boolean => (state.progress.companionMs ?? 0) > 0;
 const rideOver = (state: GameState): boolean => state.progress.companionMs === 0;
 
 /** Why a treat cannot be bought, coins aside. Null when it can. */
 export function treatRefusal(state: GameState): ShopRefusal | null {
-  if (state.progress.raceActive) return 'raceActive';
+  if (raceCalled(state)) return 'raceActive';
   // During a ride a treat is eaten at once, so none is held and there is no limit.
   if (!riding(state) && state.shop.treats >= CONFIG.companion.maxTreats) return 'full';
   // Held treats go on to the next world. After the Mansion's ride there is none left to eat them on.
@@ -41,7 +43,7 @@ export function treatRefusal(state: GameState): ShopRefusal | null {
 
 /** Why a cheese cannot be bought, coins aside. Null when it can. */
 export function cheeseRefusal(state: GameState): ShopRefusal | null {
-  if (state.progress.raceActive) return 'raceActive';
+  if (raceCalled(state)) return 'raceActive';
   if (inMansion(state)) return 'mansion';
   if (state.shop.cheese || state.progress.companionWinged) return 'held';
   if (rideOver(state)) return 'used';

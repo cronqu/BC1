@@ -1,8 +1,10 @@
 /**
- * The settings: sound, Easy mode and reduced motion. One panel, opened from the title screen and from the
- * pause menu. Every change applies at once. Whoever opens it stops listening to keys until it closes.
+ * The settings: sound, Easy mode, reduced motion and the grown-up check of the get-ready break. One panel,
+ * opened from the title screen and from the pause menu. Every change applies at once. Whoever opens it stops
+ * listening to keys until it closes.
  */
 import Phaser from 'phaser';
+import { CONFIG } from '../../config';
 import type { Preferences } from '../../rules';
 import { STYLE } from '../art/style';
 import { audio } from '../audio';
@@ -15,6 +17,10 @@ const DEPTH = 40;
 /** 82 logical pixels stay at least 56 CSS pixels on an 844 by 390 phone. */
 const BUTTON_H = 82;
 const COLUMN = 170; // from the middle of the screen to the middle of each column
+/**
+ * The grown-up check is held to change, as long as the check itself, so a child's tap or press leaves it be.
+ */
+const HELD_ID = 'grownup-check';
 
 const ARROWS: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0], KeyA: [-1, 0],
@@ -51,7 +57,23 @@ export class SettingsPanel {
   private keysUsed = false;
   private dirty = false;
   private closed = false;
+  /** The press now held on the grown-up row: how long, and by which finger or key. */
+  private hold: { ms: number; pointer: Phaser.Input.Pointer | null; key: string | null } | null = null;
+  private holdBar: Phaser.GameObjects.Graphics | null = null;
   private onKey = (event: KeyboardEvent): void => this.key(event);
+  private onKeyUp = (event: KeyboardEvent): void => {
+    if (event.code === this.hold?.key) this.dropHold();
+  };
+  private onBlur = (): void => this.dropHold();
+  private onDown = (pointer: Phaser.Input.Pointer): void => {
+    const row = this.items.find((i) => i.id === HELD_ID);
+    if (this.closed || this.dirty || this.blocked() || !row || !this.over(row, pointer)) return;
+    this.dropHold();
+    this.hold = { ms: 0, pointer, key: null };
+  };
+  private onUp = (pointer: Phaser.Input.Pointer): void => {
+    if (pointer === this.hold?.pointer) this.dropHold();
+  };
 
   constructor(
     private scene: Phaser.Scene,
@@ -59,17 +81,28 @@ export class SettingsPanel {
     private blocked: () => boolean,
   ) {
     window.addEventListener('keydown', this.onKey);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onBlur);
+    scene.input.on(Phaser.Input.Events.POINTER_DOWN, this.onDown);
+    scene.input.on(Phaser.Input.Events.POINTER_UP, this.onUp);
+    scene.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onUp);
     this.build();
   }
 
   destroy(): void {
     this.closed = true;
     window.removeEventListener('keydown', this.onKey);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.onBlur);
+    this.scene.input.off(Phaser.Input.Events.POINTER_DOWN, this.onDown);
+    this.scene.input.off(Phaser.Input.Events.POINTER_UP, this.onUp);
+    this.scene.input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onUp);
     this.clear();
   }
 
   update(): void {
     if (this.dirty && !this.closed) this.build();
+    if (!this.closed) this.runHold();
   }
 
   /** Draws again on the next update: after a change, or when the screen changes size. */
@@ -91,6 +124,7 @@ export class SettingsPanel {
   // ----- Drawing -----
 
   private clear(): void {
+    this.dropHold();
     for (const object of this.objects) object.destroy();
     this.objects = [];
     this.ring?.destroy();
@@ -131,6 +165,10 @@ export class SettingsPanel {
       () => this.change({ easyMode: !now.easyMode }));
     toggle('motion', right, rows[1], `Reduced motion: ${calmer ? 'on' : 'off'}\nA calmer, stiller screen`, calmer,
       () => this.change({ reducedMotion: !calmer }));
+    if (CONFIG.breaks.grownUp.enabled) {
+      // Its press does nothing by itself: the change comes from holding it (runHold).
+      toggle(HELD_ID, right, rows[2], `Grown-up check: ${now.grownUpCheck ? 'on' : 'off'}\nHold to change`, now.grownUpCheck, () => {});
+    }
     this.button({ id: 'settings-done', label: 'Done', x: cx, y: cy + 192, w: 280, h: BUTTON_H, size: 32, colour: BUTTON.go, onPress: () => this.leave() });
 
     this.objects = scene.children.list.slice(before);
@@ -155,6 +193,42 @@ export class SettingsPanel {
         spec.onPress();
       },
     }));
+  }
+
+  // ----- The held press -----
+
+  private over(item: Focusable, pointer: Phaser.Input.Pointer): boolean {
+    const view = this.scene.cameras.main; // the panel sits in the picture, which may start right of the screen's edge
+    return Math.abs(pointer.x - view.x - item.x) <= item.w / 2 && Math.abs(pointer.y - view.y - item.y) <= item.h / 2;
+  }
+
+  private dropHold(): void {
+    this.hold = null;
+    this.holdBar?.destroy();
+    this.holdBar = null;
+  }
+
+  /** Fills a bar along the row while it is held; full, the check is switched over. */
+  private runHold(): void {
+    const hold = this.hold;
+    if (!hold) return;
+    const row = this.items.find((i) => i.id === HELD_ID);
+    const held = !!row && !this.blocked() &&
+      (hold.pointer ? hold.pointer.isDown && this.over(row, hold.pointer) : this.focusId === HELD_ID);
+    if (!held) return this.dropHold();
+    hold.ms += Math.min(this.scene.game.loop.delta, 100);
+    const share = Math.min(1, hold.ms / CONFIG.breaks.grownUp.holdMs);
+    if (share >= 1) {
+      this.dropHold();
+      this.focusId = HELD_ID;
+      audio.sfx('click');
+      this.change({ grownUpCheck: !session.settings.grownUpCheck });
+      return;
+    }
+    const [x, y, w] = [row.x - row.w / 2 + 14, row.y + row.h / 2 - 16, row.w - 28];
+    this.holdBar ??= this.scene.add.graphics().setDepth(DEPTH + 2);
+    this.holdBar.clear().fillStyle(0xffffff).fillRoundedRect(x, y, w, 10, 5);
+    this.holdBar.fillStyle(STYLE.ink).fillRoundedRect(x, y, Math.max(10, w * share), 10, 5);
   }
 
   // ----- Keyboard -----
@@ -192,7 +266,9 @@ export class SettingsPanel {
     }
     const at = this.items.findIndex((i) => i.id === this.focusId);
     if (press) {
-      if (!event.repeat) this.items[at]?.press();
+      if (event.repeat) return;
+      if (this.items[at]?.id === HELD_ID) this.hold = { ms: 0, pointer: null, key: code };
+      else this.items[at]?.press();
       return;
     }
     const step = event.shiftKey ? -1 : 1;
@@ -209,6 +285,7 @@ export class SettingsPanel {
     return {
       focus: this.focusId,
       words: this.words,
+      heldMs: this.hold?.ms ?? 0,
       buttons: this.items.map((i) => ({
         id: i.id, label: i.label, x: canvas.left + (this.scene.cameras.main.x + i.x) * k, y: canvas.top + i.y * k, w: i.w * k, h: i.h * k,
       })),

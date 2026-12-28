@@ -197,10 +197,12 @@ export const CONFIG = {
       resumeAfterMs: 1500, // ASSUMPTION: the quiet needed after the last touch, press or movement
       mouseMovePx: 12, // ASSUMPTION: the mouse may stir this far without counting
     },
-    // The grown-up check, the last step before the tennis ball. TODO: a settings switch (settings are not on this branch).
+    // The grown-up check, the last step before the tennis ball.
     grownUp: {
-      enabled: true, // ASSUMPTION; false ends the break at the plain Done step
-      holdMs: 2000, // ASSUMPTION: how long "Yes" must be held
+      // [ASSUMPTION] The master switch. True: the Settings panel has a row "Grown-up check: on / off", on by
+      // default and held to change. False: no row, and the break ends at the plain Done step.
+      enabled: true,
+      holdMs: 2000, // ASSUMPTION: how long "Yes", and that row, must be held
     },
   },
 

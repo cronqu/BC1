@@ -25,7 +25,7 @@ const move = (
 
 export const BREAK_MOVES: readonly BreakMove[] = [
   // Eyes
-  move('farLook', 'eyes', 'Far Look', 'farLook', ['Look far away, out a window', 'if you can. Count slowly to 20.'], 20_000),
+  move('farLook', 'eyes', 'Far Look', 'farLook', ['Look far away, across the room', 'or out a window. Count to 20.'], 20_000),
   move('squeezeBlinks', 'eyes', 'Squeeze Blinks', 'squeezeBlinks', ['Close your eyes. Squeeze gently. Open.', 'Go slowly.']),
   move('nearFar', 'eyes', 'Near and Far', 'nearFar', ['A little game: look at your thumb,', 'then far away. Slowly, a few times.']),
   // Neck and shoulders
@@ -35,7 +35,7 @@ export const BREAK_MOVES: readonly BreakMove[] = [
   move('turtle', 'neck', 'Turtle', 'turtle', ['Pull your chin straight back. Hold.', 'Keep your eyes level. Relax. Twice.']),
   // Hands and wrists
   move('wristCircles', 'hands', 'Wrist Circles', 'wristCircles', ['Make slow, gentle circles with your wrists.', 'Go one way, then the other.']),
-  move('starHands', 'hands', 'Star Hands', 'starHands', ['Make a soft fist, thumbs outside.', 'Then open your fingers wide.']),
+  move('starHands', 'hands', 'Star Hands', 'starHands', ['Make a soft fist, thumbs outside.', 'Then gently open your fingers wide.']),
   move('thumbTaps', 'hands', 'Thumb Taps', 'thumbTaps', ['Gently tap your thumb to each fingertip.', 'Use both hands.']),
   move('shakeOut', 'hands', 'Shake It Out', 'shakeOut', ['Shake your hands gently.']),
   // Whole body

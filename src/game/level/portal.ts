@@ -89,11 +89,12 @@ export class Portal {
   }
 
   /**
-   * False once the thief race is on: then it does nothing at all. Otherwise it always answers, since even a
-   * portal that cannot swap sells treats for Maya.
+   * False once the thief has called the race (the get-ready break owed, or the race on): then it does nothing
+   * at all. Otherwise it always answers, since even a portal that cannot swap sells treats for Maya.
    */
   get answers(): boolean {
-    return !session.state.progress.raceActive;
+    const { raceActive, breakOwed } = session.state.progress;
+    return !raceActive && !breakOwed;
   }
 
   within(x: number, feetY: number): boolean {

@@ -18,8 +18,8 @@ When a world is completed and its thief race is about to start, the hero asks th
 - **Water, Bathroom and Fresh air** start with one whole-body move, then pictures, then "See you soon!" for a set time before "I'm back!" appears.
 - Every session opens with "Go slowly. Stop if it hurts or you feel dizzy."
 - **Hands off.** The session's clock runs only while the game is left alone. A touch, click, mouse movement, wheel or key stops it, and it starts again after 1.5 seconds of quiet. The game cannot see what is done in another window or app, or on another device.
-- **The grown-up's question** ends the break: "Did the player take the break?" "Yes" is held for 2 seconds; "Not yet" goes back to the four choices with new moves. There is no switch for it in the game yet.
-- **The tennis ball.** Finishing gives one ball, shown in the HUD. It is used by the Maya ride in the next world, where Maya's jumps are three times as high. At most one is held. The ball given after the Mansion has no next world to be used in.
+- **The grown-up's question** ends the break: "Did the player take the break?" "Yes" is held for 2 seconds; "Not yet" goes back to the four choices with new moves. The Settings panel can switch the question off ("Grown-up check", on by default): it is held for 2 seconds to change, and with it off the ball comes straight after "Done" or "I'm back!".
+- **The tennis ball.** Finishing gives one ball, shown in the HUD. It is used by the next Maya ride in a later world, where Maya's jumps are three times as high for as long as the ride lasts, dog treats included. A ride with cheese wings takes it too: the high jumps come during the ride, before the flight. The flight itself uses none, and a world finished by flying has no break and gives no ball. At most one is held. The ball given after the Mansion has no next world to be used in.
 
 The moves and their words are in `src/data/breakMoves.ts`, their poses in `src/game/art/breakPoses.ts`, the times and switches in the `breaks` and `companion.ball` blocks of `src/config.ts`, and the rules in `src/rules/breaks.ts` and `src/rules/handsOff.ts`.
 
@@ -215,7 +215,7 @@ Music and effects are made with the Web Audio API and start after the first tap 
 
 ### Settings
 
-"Settings" on the title screen and in the pause menu opens one panel, worked by keys or touch. The game stays paused behind it. It holds music volume, effects volume, mute, reduced motion and Easy mode. Each change applies at once.
+"Settings" on the title screen and in the pause menu opens one panel, worked by keys or touch. The game stays paused behind it. It holds music volume, effects volume, mute, reduced motion, Easy mode and the grown-up check. Each change applies at once, except that the grown-up check is held for 2 seconds to change. The panel cannot be opened during a break.
 
 The settings are kept for the device (under `coin-chase-settings`) and also in each saved game. Opening a saved game brings its settings back, except for anything changed on the title screen just before.
 
