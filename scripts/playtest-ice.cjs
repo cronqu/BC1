@@ -118,6 +118,8 @@ async function driver(page, context, touch) {
       window.__coinChase.setScore(0);
       window.__coinChase.setLives(full);
     }, FULL);
+  /** Sets the score and nothing else: unlike calm, the thief's wait for Maya is kept. */
+  const startAt = (score) => page.evaluate((n) => window.__coinChase.setScore(n, { keepWait: true }), score);
 
   /** State and level elements in one round trip, to keep the reaction time short. */
   // "e" is null once the level has closed (the thief has been called and the scene has changed).
@@ -246,7 +248,7 @@ async function driver(page, context, touch) {
     return Math.abs(s.y - targetY) < 3;
   };
 
-  return { state, info, elements, wait, shot, press, release, releaseAll, tap, steer, until, teleport, fresh, calm, walk, hop };
+  return { state, info, elements, wait, shot, press, release, releaseAll, tap, steer, until, teleport, fresh, calm, startAt, walk, hop };
 }
 
 /** Where a life lost is allowed to bring the player back. */
@@ -617,6 +619,9 @@ async function neverStuck(d, level) {
 /** Real input from the start through sections 1 to 4, then 5 to 6, collecting on the way. */
 async function route(d) {
   await d.fresh();
+  // A new game starts with its slide's score, 5 to 40 by chance, which left the last check below to luck. The walk
+  // takes the smallest slide, the hardest case for "a good start" and the nearest there is to "from nothing".
+  await d.startAt(5);
   let spotted = null;
   const step = async (name, ok) => {
     const s = await d.state();

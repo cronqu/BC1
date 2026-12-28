@@ -251,13 +251,36 @@ function bot(page, io = keyboard(page)) {
   };
   /** Make for the ladder or rope and take hold as it is reached, as a child would, then climb. */
   const climb = async (x, top) => {
+    // The bot lets go this many seconds of travel before the ladder. On a busy machine its presses arrive late:
+    // it then stops out of reach, and with the same timing did so again and again, losing seconds. So each miss
+    // makes it step back and let go sooner.
+    let lead = 0.08;
+    let letGo = false;
+    let back = 0;
     await loop(`take hold at ${x}`, async ({ s }) => {
       if (s.onLadder) return true;
-      const dx = x - (s.x + s.vx * 0.08);
-      const near = Math.abs(x - s.x) < 14 || Math.abs(dx) < 14;
+      const off = x - s.x;
+      if (letGo && s.onGround && Math.abs(s.vx) < 5 && Math.abs(off) > 20) {
+        lead = Math.min(lead + 0.05, 0.25);
+        back = -Math.sign(off);
+        letGo = false;
+      }
+      if (back) {
+        await hold('up', false);
+        if ((s.x - x) * back < 40) {
+          await steer(back);
+          return false;
+        }
+        back = 0;
+      }
+      const dx = x - (s.x + s.vx * lead);
+      const near = Math.abs(off) < 14 || Math.abs(dx) < 14;
       if (!near) await hold('up', false);
       await steer(near ? 0 : Math.sign(dx));
-      if (near) await hold('up', true);
+      if (near) {
+        await hold('up', true);
+        letGo = true;
+      }
       return false;
     });
     await steer(0);
