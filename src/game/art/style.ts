@@ -30,6 +30,9 @@
  *     else in a world uses those colours. Backgrounds stay lower in contrast than play, and
  *     the foreground frame keeps to the edges of the screen.
  *  9. Bake. Everything still is drawn once into a picture; live shapes are slow to redraw.
+ * 10. Depth. Only the play layer is painted at full strength. The backdrop and what is only for show are faded
+ *     to the budget of their tier (tiers.ts and CONFIG.clarity). Ledges share one light lip, things to use a white
+ *     rim like the action bubble's, harmful things a warm ring, and everyone who moves a thin light one.
  * This file must not import Phaser.
  */
 export const STYLE = {
@@ -45,6 +48,7 @@ export const STYLE = {
   heart: 0xff4d6d,
   white: 0xfdfdfd,
   uiPanel: 0xf6f8fc,
+  warning: 0xff5a3c, // the warm ring round all that bumps or costs coins
   lamplight: 0xff9348, // pools of warm light around lamps, windows and doors
 } as const;
 

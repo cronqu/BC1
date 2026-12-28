@@ -9,6 +9,7 @@ import { paintRungSpookyForm, paintRungSpookyScatter } from './decorRungSpooky';
 import { groveSize, paintGrove, paintTower, WORLD_DECOR, type WorldDecorKind } from './decorWorlds';
 import { cactus, pot } from './desertScenery';
 import { edge, mix, PALETTES, type Palette, type ThemeId } from './style';
+import { faded } from './tiers';
 
 const WHITE = 0xffffff;
 const DEEP = 0x0e1038;
@@ -251,6 +252,15 @@ export function decorTexture(scene: Phaser.Scene, theme: ThemeId, kind: DecorKin
     paintDecor(c, theme, kind);
     grain(c, w, h, 0.09);
   });
+}
+
+/** Decor that tells the way, can be used or talks to the hero: it stays as clear as the play layer. */
+const CLEAR: ReadonlySet<string> = new Set(['sign', 'tower', 'elevatorOpen', 'elevatorShut', 'lantern', 'lanternLit', 'dreamNook', 'snowman']);
+
+/** Decor as it stands in a level: only for show, so it is faded to its own tier. Things to search for less so. */
+export function decorPicture(scene: Phaser.Scene, theme: ThemeId, kind: DecorKind): string {
+  const key = decorTexture(scene, theme, kind);
+  return CLEAR.has(kind) ? key : faded(scene, key, kind.startsWith('cinnamon') ? 'hidden' : 'soft', theme);
 }
 
 /** The snowman's hat, drawn on its own so he can tip it. */

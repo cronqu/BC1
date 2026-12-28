@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { driver } = require('./playtest-ice.cjs');
+const { climbTower } = require('./playtest-race.cjs'); // the shared floor-by-floor tower player
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 // Hearts at the start. 8, except when the settings playtest runs these checks with Easy mode on.
@@ -11,7 +12,6 @@ const FULL = Number(process.env.FULL_LIVES || 8);
 const SHOTS = path.join(__dirname, '..', 'playtest-shots', process.env.SHOTS_SUB || '');
 const Y = [420, 940, 1600, 2360, 3220, 4160, 5200]; // island heights
 const EDGE = [1100, 2650, 4150, 5650, 8500, 9750]; // the cliff each drop starts from
-const at = (storey) => 1730 - storey * 170; // race ledges
 const results = [];
 const errors = [];
 
@@ -557,79 +557,16 @@ async function stuck(d, level) {
   check('the far end can be reached and walked back from', (await d.travel(10650)) && (await d.state()).lives === FULL && (await d.state()).bumps === 0);
 }
 
-/** Climbs the wind tower with real keys. */
+/** Climbs the wind tower with real keys, with a picture taken in the middle of the glide. */
 async function climb(d) {
-  const rope = async (x, storey) => {
-    await d.walk(x, { tolerance: 16 });
-    await d.press('up');
-    const up = await d.until((s) => s.onGround && !s.onLadder && s.y === at(storey), 4000);
-    await d.releaseAll();
-    return up;
-  };
-  const mover = async (id) => (await d.elements()).movers.find((m) => m.id === id) ?? (await d.elements()).swings?.find((m) => m.id === id);
-  const wait = (id, test) => d.poll(async () => test((await mover(id)).x), 12000);
-  /** Runs to the edge and glides over a wide gap. */
-  const soar = async (edge, dir, landed) => {
-    await d.press(dir > 0 ? 'right' : 'left');
-    await d.until((s) => (s.x - edge) * dir >= 0, 9000);
-    await d.press('jump');
-    if (dir > 0) {
-      await d.wait(700);
-      await d.shot('17-race-glide');
-    }
-    const over = await d.until((s) => s.onGround && (s.x - landed) * dir >= 0, 6000);
-    await d.releaseAll();
-    return over;
-  };
-  const floors = [
-    async () => (await d.travel(1320)) && rope(1340, 1),
-    async () => (await d.travel(190, { jumps: [440] })) && rope(170, 2),
-    async () => {
-      await d.walk(665);
-      await wait('puff', (x) => x < 705);
-      await d.walk(768);
-      await wait('puff', (x) => x > 862);
-      return (await d.travel(1320)) && rope(1340, 3);
+  let picture = null;
+  const done = await climbTower(d.page, 'falling', {
+    onFloor: (n) => {
+      if (n === 1) picture = d.poll(async () => (await d.state()).gliding, 8000).then((seen) => seen && d.shot('17-race-glide'));
     },
-    async () => (await d.travel(190, { jumps: [790, 570] })) && rope(170, 4),
-    async () => (await soar(428, 1, 800)) && (await d.travel(1320)) && rope(1340, 5),
-    async () => {
-      await d.travel(190);
-      await d.walk(170, { tolerance: 20 });
-      return d.until((s) => s.y === at(6) && s.onGround, 12000);
-    },
-    async () => {
-      await d.walk(540);
-      await wait('swing1', (x) => x > 640);
-      await wait('swing1', (x) => x < 562);
-      await d.press('right');
-      await d.until((s) => s.x > 600, 2000);
-      await d.releaseAll();
-      await wait('swing1', (x) => x > 708);
-      await d.press('right');
-      await d.until((s) => s.x > 860 && s.onGround, 3000);
-      await d.releaseAll();
-      return (await d.travel(1320)) && rope(1340, 7);
-    },
-    async () => (await soar(1232, -1, 860)) && (await d.travel(190)) && rope(170, 8),
-    async () => d.travel(1215, { jumps: [590] }), // the flag stops the player here
-  ];
-  let slips = 0;
-  for (let storey = 0; storey < floors.length; storey++) {
-    for (let tries = 0; tries < 3; tries++) {
-      const phase = (await d.hook(() => window.__coinChase.race.state()))?.phase;
-      if (phase !== 'running') return { storey, slips };
-      const from = await d.hook(() => window.__coinChase.desert().clockMs);
-      const done = await floors[storey]();
-      if (process.env.DEBUG) console.log(`      storey ${storey}: ${(((await d.hook(() => window.__coinChase.desert().clockMs)) - from) / 1000).toFixed(1)} s`);
-      if (done) break;
-      slips++;
-      const now = (await d.state()).y;
-      console.log(`      storey ${storey} again: at y ${now.toFixed(0)}`);
-      storey = Math.max(0, Math.floor((1730 - now + 60) / 170));
-    }
-  }
-  return { storey: floors.length, slips };
+  });
+  await picture;
+  return done;
 }
 
 async function race(d) {
@@ -663,7 +600,7 @@ async function race(d) {
     return { fastest: Math.min(...times), mean: times.reduce((a, b) => a + b) / times.length, length };
   }, place);
   const began = await clock();
-  const { storey, slips } = await climb(d);
+  const { floor, failure } = await climb(d);
   await d.press('right'); // on to the flag
   await d.poll(async () => (await state())?.phase === 'over', 3000);
   const seconds = ((await clock()) - began) / 1000;
@@ -672,9 +609,9 @@ async function race(d) {
   await d.shot('18-race-top');
   const over = await state();
   const lives = (await d.state()).lives;
-  check('the thief race can be won with real keys at the thief\'s true speed', over.phase === 'over' && over.banner?.good !== false && lives === FULL, `reached part ${storey}, ${slips} slips, lives ${lives}`);
+  check('the thief race can be won with real keys at the thief\'s true speed', over.phase === 'over' && over.banner?.good !== false && lives === FULL, `reached floor ${floor} of 4${failure ? `, ${failure}` : ''}, lives ${lives}`);
   console.log(`      bot ${seconds.toFixed(1)} s; thief at world position ${place}: fastest ${thief.fastest.toFixed(1)} s, mean ${thief.mean.toFixed(1)} s, path ${thief.length.toFixed(0)} px`);
-  check('the thief needs at least 50% longer than the clean climb', place === 3 && slips === 0 && thief.fastest >= seconds * 1.5, `${((thief.fastest / seconds - 1) * 100).toFixed(0)}% longer at the thief's fastest`);
+  check('the thief needs at least 50% longer than the clean climb', place === 3 && !failure && thief.fastest >= seconds * 1.5, `${((thief.fastest / seconds - 1) * 100).toFixed(0)}% longer at the thief's fastest`);
   await d.wait(900);
   await d.page.keyboard.press('Enter');
   const story = await d.poll(async () => (await d.menu())?.storyId === 'world:falling:end', 4000);

@@ -8,15 +8,16 @@ import type { SurfaceKind } from '../../levels/types';
 import { ensureBackdropTextures } from './backdrop';
 import { canvasTexture, circle, css, ellipse, glow, gradient, path, roundRect, type C } from './canvas';
 import { DIM, TOY, toyBlock } from './cubeScenery';
-import { decorTexture, snowmanHatTexture } from './decorArt';
+import { decorPicture, decorTexture, snowmanHatTexture } from './decorArt';
 import { isManor } from './manorKit';
 import { edge, mix, PALETTES, STYLE, type ThemeId } from './style';
 import { PAD, paintTerrain, type PlatformLook } from './terrain';
 import { paintManorCrumble } from './terrainManor';
 import { paintRungSpookyCrumble } from './terrainRungSpooky';
+import { brokenLip, ledgeShadow, standHere, usableRim } from './tiers';
 
 export { floorColour } from './backdrop';
-export { decorTexture, snowmanHatTexture };
+export { decorPicture, decorTexture, snowmanHatTexture };
 
 /** Widest single platform texture, so phones with small texture limits cope. */
 const CHUNK = 512;
@@ -57,7 +58,16 @@ export function addPlatformImages(
     const first = left === 0;
     const last = left + width >= w;
     const key = `plat-${theme}-${look.style}-${look.surface}-${width}x${h}-${first ? 1 : 0}${last ? 1 : 0}`;
-    canvasTexture(scene, key, width, h + PAD.top + PAD.bottom, (c) => paintTerrain(c, theme, look, width, h, first, last));
+    canvasTexture(scene, key, width, h + PAD.top + PAD.bottom, (c) => {
+      paintTerrain(c, theme, look, width, h, first, last);
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      if (look.style !== 'ground') {
+        c.globalCompositeOperation = 'destination-over'; // on the air below, never on the ledge
+        ledgeShadow(c, PAD.top, width, h, first, last);
+        c.globalCompositeOperation = 'source-over';
+      }
+      standHere(c, theme, PAD.top, width, first, last, { h, slim: look.surface === 'ice' });
+    });
     images.push(scene.add.image(x + left, y - PAD.top, key).setOrigin(0));
   }
   return images;
@@ -69,47 +79,53 @@ export function crumbleTexture(scene: Phaser.Scene, theme: ThemeId, w: number, c
   const p = PALETTES[theme];
   const colour = theme === 'ice' ? p.block : theme === 'desert' ? 0xe0926a : p.wood;
   return canvasTexture(scene, `crumble-${theme}-${w}-${cracked ? 'cracked' : 'whole'}`, w, h + 10, (c) => {
-    if (theme === 'sky') return paintCrust(c, w, h, cracked);
-    if (theme === 'cube') return paintLooseBlocks(c, w, h, cracked);
-    if (theme === 'rung' || theme === 'spooky') return paintRungSpookyCrumble(c, theme, w, h, cracked);
-    if (isManor(theme)) return paintManorCrumble(c, theme, w, h, cracked);
-    // Little icicles or splinters underneath say "this is fragile".
-    for (let x = 10; x < w - 14; x += 18) {
-      path(c, [[x, h - 2], [x + 5, h + 8], [x + 10, h - 2]]);
-      c.fillStyle = css(mix(colour, DEEP, 0.08));
-      c.fill();
-      c.strokeStyle = css(edge(colour, 0.8));
-      c.lineWidth = 2;
-      c.stroke();
-    }
-    roundRect(c, 2, 2, w - 4, h - 3, 6);
-    c.fillStyle = gradient(c, 0, 2, 0, h, [[0, mix(colour, WHITE, 0.55)], [0.35, colour], [1, mix(colour, DEEP, 0.3)]]);
-    c.fill();
-    c.strokeStyle = css(edge(colour, 0.85));
-    c.lineWidth = 3;
-    c.stroke();
-    c.strokeStyle = css(WHITE, 0.9);
-    c.lineWidth = 2;
-    c.beginPath();
-    c.moveTo(14, h - 7);
-    c.lineTo(22, 6);
-    c.moveTo(w - 30, h - 7);
-    c.lineTo(w - 24, 7);
-    c.stroke();
-    if (!cracked) return;
-    c.strokeStyle = css(STYLE.ink);
-    c.lineWidth = 2.5;
-    for (let x = w * 0.18; x < w - 8; x += w * 0.3) {
-      c.beginPath();
-      c.moveTo(x, 2);
-      c.lineTo(x + 7, 7);
-      c.lineTo(x - 2, 11);
-      c.lineTo(x + 6, h - 1);
-      c.moveTo(x + 7, 7);
-      c.lineTo(x + 15, 5);
-      c.stroke();
-    }
+    paintCrumble(c, theme, w, h, colour, cracked);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    brokenLip(c, theme, 2, w);
   });
+}
+
+function paintCrumble(c: C, theme: ThemeId, w: number, h: number, colour: number, cracked: boolean): void {
+  if (theme === 'sky') return paintCrust(c, w, h, cracked);
+  if (theme === 'cube') return paintLooseBlocks(c, w, h, cracked);
+  if (theme === 'rung' || theme === 'spooky') return paintRungSpookyCrumble(c, theme, w, h, cracked);
+  if (isManor(theme)) return paintManorCrumble(c, theme, w, h, cracked);
+  // Little icicles or splinters underneath say "this is fragile".
+  for (let x = 10; x < w - 14; x += 18) {
+    path(c, [[x, h - 2], [x + 5, h + 8], [x + 10, h - 2]]);
+    c.fillStyle = css(mix(colour, DEEP, 0.08));
+    c.fill();
+    c.strokeStyle = css(edge(colour, 0.8));
+    c.lineWidth = 2;
+    c.stroke();
+  }
+  roundRect(c, 2, 2, w - 4, h - 3, 6);
+  c.fillStyle = gradient(c, 0, 2, 0, h, [[0, mix(colour, WHITE, 0.55)], [0.35, colour], [1, mix(colour, DEEP, 0.3)]]);
+  c.fill();
+  c.strokeStyle = css(edge(colour, 0.85));
+  c.lineWidth = 3;
+  c.stroke();
+  c.strokeStyle = css(WHITE, 0.9);
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(14, h - 7);
+  c.lineTo(22, 6);
+  c.moveTo(w - 30, h - 7);
+  c.lineTo(w - 24, 7);
+  c.stroke();
+  if (!cracked) return;
+  c.strokeStyle = css(STYLE.ink);
+  c.lineWidth = 2.5;
+  for (let x = w * 0.18; x < w - 8; x += w * 0.3) {
+    c.beginPath();
+    c.moveTo(x, 2);
+    c.lineTo(x + 7, 7);
+    c.lineTo(x - 2, 11);
+    c.lineTo(x + 6, h - 1);
+    c.moveTo(x + 7, 7);
+    c.lineTo(x + 15, 5);
+    c.stroke();
+  }
 }
 
 /** A row of dry cloud-rock crusts held together by a few roots, with crumbs already falling. */
@@ -216,11 +232,11 @@ function paintLooseBlocks(c: C, w: number, h: number, cracked: boolean): void {
   }
 }
 
-/** Fills the current path, then gives it a firm outline and a pale halo, so hazards stand out anywhere. */
+/** Fills the current path, then gives it a firm outline inside the warm ring that everything harmful has. */
 function hazardShape(c: C, fill: CanvasGradient, line: number): void {
   c.lineJoin = 'round';
-  c.strokeStyle = css(WHITE, 0.85);
-  c.lineWidth = 6;
+  c.strokeStyle = css(STYLE.warning);
+  c.lineWidth = 6.5;
   c.stroke();
   c.fillStyle = fill;
   c.fill();
@@ -302,7 +318,6 @@ export function chestTexture(scene: Phaser.Scene, theme: ThemeId, open: boolean)
       c.fillStyle = gradient(c, x, 0, x + w, 0, [[0, STYLE.coinLight], [0.5, STYLE.coinGold], [1, STYLE.coinShade]]);
       c.fillRect(x, y, w, h);
     };
-    ellipse(c, 28, 52, 27, 3, css(DEEP, 0.3));
     if (open) {
       wood(6, 2, 44, 18, 8, mix(p.wood, DEEP, 0.15));
       c.fillStyle = css(STYLE.ink);
@@ -320,5 +335,8 @@ export function chestTexture(scene: Phaser.Scene, theme: ThemeId, open: boolean)
       wood(22, 27, 12, 13, 3, STYLE.coinGold);
       circle(c, 28, 33, 2, css(STYLE.ink));
     }
+    usableRim(c);
+    c.globalCompositeOperation = 'destination-over';
+    ellipse(c, 28, 52, 27, 3, css(DEEP, 0.3));
   });
 }

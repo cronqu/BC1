@@ -2,6 +2,8 @@
 import type Phaser from 'phaser';
 import { canvasTexture } from '../art/canvas';
 import { MOVING } from '../art/decorManor';
+import type { ThemeId } from '../art/style';
+import { faded } from '../art/tiers';
 import { CONFIG } from '../../config';
 import { ambientTween } from './stillness';
 
@@ -10,7 +12,7 @@ import { ambientTween } from './stillness';
  * drawn again while the game runs.
  * With reduced motion on the parts hang still: straight down, upright and fully lit.
  */
-export function moveManorDecor(scene: Phaser.Scene, piece: Phaser.GameObjects.Image, kind: string): void {
+export function moveManorDecor(scene: Phaser.Scene, piece: Phaser.GameObjects.Image, kind: string, theme: ThemeId): void {
   const parts = MOVING[kind as keyof typeof MOVING] ?? [];
   const { pendulumDeg, flickerAlpha } = CONFIG.manorArt;
   parts.forEach((part, i) => {
@@ -18,7 +20,7 @@ export function moveManorDecor(scene: Phaser.Scene, piece: Phaser.GameObjects.Im
     const side = piece.flipX ? -1 : 1;
     const x = piece.x + side * (part.x - piece.width / 2) * piece.scale;
     const y = piece.y - (piece.height - part.y) * piece.scale;
-    const image = scene.add.image(x, y, key).setOrigin(part.ox, part.oy).setScale(piece.scale).setDepth(piece.depth + 0.01 * (i + 1));
+    const image = scene.add.image(x, y, faded(scene, key, 'soft', theme)).setOrigin(part.ox, part.oy).setScale(piece.scale).setDepth(piece.depth + 0.01 * (i + 1));
     const ms = Math.abs(part.ms);
     const rest = (): void => void image.setAngle(0).setAlpha(1);
     if (part.how === 'spin') ambientTween(scene, { targets: image, angle: part.ms < 0 ? -360 : 360, duration: ms, repeat: -1 }, rest);

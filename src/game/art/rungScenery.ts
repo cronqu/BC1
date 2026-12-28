@@ -208,11 +208,11 @@ export function stilts(c: C, xs: readonly number[], y0: number, y1: number, w = 
   for (const x of xs) beam(c, x, y0, x, y1, w);
 }
 
-/** A small ladder in the scenery: thin and pale, so it is never taken for one to climb. */
-export function farLadder(c: C, x: number, y0: number, y1: number, w = 8): void {
-  const tone = 0xb99a90;
-  for (let y = y1 - 4; y > y0; y -= w * 0.75) line(c, [[x - w / 2, y], [x + w / 2, y]], tone, 1.2, 0.8);
-  for (const s of [-1, 1]) line(c, [[x + (s * w) / 2, y0 - 4], [x + (s * w) / 2, y1]], mix(tone, NAVY, 0.2), 1.5, 0.9);
+/** A rain pipe down a wall of the scenery, with a collar here and there. Ladders are only for climbing, so there are none here. */
+export function rainPipe(c: C, x: number, y0: number, y1: number, w = 8): void {
+  const tone = mix(0xb99a90, NAVY, 0.25);
+  line(c, [[x, y0 - 4], [x, y1]], tone, w * 0.36, 0.9);
+  for (let y = y0 + 14; y < y1 - 8; y += 46) line(c, [[x - w * 0.3, y], [x + w * 0.3, y]], mix(tone, NAVY, 0.3), 3, 0.9);
 }
 
 /** A round water tank with hoops and a pointed lid. x is the middle, base the floor under the barrel. */
@@ -399,7 +399,7 @@ export function paintStorey(c: C, kind: StoreyKind, base: number, variant: numbe
   // The back of the storey: posts and their shade.
   if (kind !== 'cap') stilts(c, LEGS, top, floor, 7, kind === 'tank');
   if (kind === 'house') {
-    farLadder(c, 30 + (v % 2) * 222, top + 2, floor, 11);
+    rainPipe(c, 30 + (v % 2) * 222, top + 2, floor, 11);
     townHouse(c, 116 + v * 22, floor, 122, 92, { wall: PAINTS[v], roof: TILES[v], paint: v === 1 ? CLAY : TEAL, boxes: true, door: true }, 21 + v * 5);
     potTree(c, v === 0 ? 212 : 60, floor, 58, 4 + v, POT_LEAVES, v === 2 ? 0xe88a70 : undefined);
     deck(c, 6, 274, floor, 20, 9);
@@ -407,7 +407,7 @@ export function paintStorey(c: C, kind: StoreyKind, base: number, variant: numbe
     waterTank(c, 140, floor - 40, 124, 84, v % 2 ? 0x4f86b8 : TEAL);
     stilts(c, [92, 188], floor - 42, floor, 6);
     deck(c, 76, 204, floor - 42, 0, 6);
-    farLadder(c, 220, top + 20, floor, 10);
+    rainPipe(c, 220, top + 20, floor, 10);
     deck(c, 14, 266, floor, 18, 8);
   } else if (kind === 'garden') {
     potTree(c, 70, floor, 96, 8 + v, POT_LEAVES, 0xe88a70);
@@ -445,10 +445,10 @@ export function paintStorey(c: C, kind: StoreyKind, base: number, variant: numbe
     }
     awning(c, 34, floor - 96, 212, 20, v % 2 ? 0x4f86b8 : CLAY, 0xf6ead4);
     washing(c, 38, top + 8, 242, top + 14, 5, 18, v);
-    farLadder(c, 256, top, floor, 10);
+    rainPipe(c, 256, top, floor, 10);
     deck(c, 6, 274, floor, 0, 9);
   } else {
-    farLadder(c, 40, top + 90, floor, 10);
+    rainPipe(c, 40, top + 90, floor, 10);
     townHouse(c, 96, floor, 88, 62, { wall: PAINTS[(v + 3) % 5], roof: TILES[(v + 2) % 4], paint: TEAL, boxes: true }, 40 + v);
     townHouse(c, 196, floor, 74, 92, { wall: PAINTS[v], roof: TILES[v % 2 ? 1 : 0], paint: BREEZE[3], door: true }, 44 + v);
     weatherVane(c, 196, floor - 118, 26);
@@ -484,9 +484,9 @@ function treeDecks(c: C, w: number, h: number): void {
   deck(c, cx - 96, cx + 108, h - 120, 18);
   potTree(c, cx + 84, h - 120, 48, 9);
   for (const [x, y] of [[40, h - 207], [w - 40, h - 255]] as const) beam(c, x, y + 4, x + (x < cx ? 84 : -84), y + 52, 6);
-  farLadder(c, 150, h - 214, h - 120, 11);
-  farLadder(c, w - 156, h - 262, h - 120, 11);
-  farLadder(c, cx + 34, h - 120, h, 12);
+  rainPipe(c, 150, h - 214, h - 120, 11);
+  rainPipe(c, w - 156, h - 262, h - 120, 11);
+  rainPipe(c, cx + 34, h - 120, h, 12);
   bunting(c, 110, h - 262, w - 100, h - 306, 26, BREEZE, 10);
   foliage(c, [[cx - 70, h - 8, 14], [cx - 44, h - 5, 12], [cx + 60, h - 7, 14], [cx + 84, h - 4, 10]], POT_LEAVES, 12, 3);
 }
@@ -509,7 +509,7 @@ function scaffoldTower(c: C, w: number, h: number): void {
     const y = h - 74 * (i + 1);
     beam(c, xs[i % 3], y + 70, xs[(i % 3) + 1], y + 4, 2.6, 0xb89484);
     deck(c, 12, w - 12, y, 0, 5);
-    farLadder(c, i % 2 ? 48 : w - 48, y - 0, y + 72, 11);
+    rainPipe(c, i % 2 ? 48 : w - 48, y - 0, y + 72, 11);
   }
   for (const x of xs) beam(c, x, h - 344, x, h, 4.4, 0xb08a78);
   beam(c, 18, h - 330, w - 6, h - 330, 4, 0xb08a78);

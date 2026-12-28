@@ -6,6 +6,7 @@ import type Phaser from 'phaser';
 import { defaultHero } from '../../rules/newGame';
 import type { HeroLook } from '../../rules/types';
 import {
+  friendRim, type Light, type Rim,
   Brush, DEFAULT_THEME, boxPath, inkOf, lightFor, paintCharacter, paintContactShadow, tones, type Bounds,
 } from './characterPaint';
 import { paintHelper } from './characters';
@@ -314,6 +315,9 @@ export function setHeroLight(next: ThemeId): void {
   theme = next;
 }
 
+/** The light line round the body stops above the legs, which join on there. Close-ups have none. */
+const upperRim = (light: Light, k: number): Rim | undefined => (k < 1.5 ? { ...friendRim(light), upTo: HERO_UPPER.h - HERO_UPPER.lift - 5 } : undefined);
+
 /** Creates (once) the textures for a look at `k` times the in-game size. */
 export function ensureHeroTextures(scene: Phaser.Scene, look: HeroLook, k = 1): HeroTextures {
   const l = cleanLook(look);
@@ -321,11 +325,11 @@ export function ensureHeroTextures(scene: Phaser.Scene, look: HeroLook, k = 1): 
   const size = theme === DEFAULT_THEME ? `${k}` : `${k}:${theme}`;
   const id = `${LOOK_FIELDS.map((f) => l[f]).join('|')}@${size}`;
   const upper = (key: string, blinking: boolean): string =>
-    paintCharacter(scene, `${key}:${id}`, HERO_UPPER.w, HERO_UPPER.h, k, light, (b) => drawUpper(b, l, blinking));
+    paintCharacter(scene, `${key}:${id}`, HERO_UPPER.w, HERO_UPPER.h, k, light, (b) => drawUpper(b, l, blinking), false, upperRim(light, k));
   return {
     upper: upper('hero-upper', false),
     blink: upper('hero-blink', true),
-    leg: paintCharacter(scene, `hero-leg:${l.outfitColour}@${size}`, HERO_LEG.w, HERO_LEG.h, k, light, (b) => drawLeg(b, colourNumber(l.outfitColour))),
+    leg: paintCharacter(scene, `hero-leg:${l.outfitColour}@${size}`, HERO_LEG.w, HERO_LEG.h, k, light, (b) => drawLeg(b, colourNumber(l.outfitColour)), false, k < 1.5 ? friendRim(light) : undefined),
   };
 }
 
@@ -336,8 +340,8 @@ export function ensureHeroTextures(scene: Phaser.Scene, look: HeroLook, k = 1): 
 export function paintDefaultHeroTextures(scene: Phaser.Scene): void {
   const look = defaultHero();
   const light = lightFor(DEFAULT_THEME);
-  paintCharacter(scene, 'hero-upper', HERO_UPPER.w, HERO_UPPER.h, 1, light, (b) => drawUpper(b, look, false));
-  paintCharacter(scene, 'hero-leg', HERO_LEG.w, HERO_LEG.h, 1, light, (b) => drawLeg(b, colourNumber(look.outfitColour)));
+  paintCharacter(scene, 'hero-upper', HERO_UPPER.w, HERO_UPPER.h, 1, light, (b) => drawUpper(b, look, false), false, upperRim(light, 1));
+  paintCharacter(scene, 'hero-leg', HERO_LEG.w, HERO_LEG.h, 1, light, (b) => drawLeg(b, colourNumber(look.outfitColour)), false, friendRim(light));
   paintHelper(scene);
   paintContactShadow(scene);
 }

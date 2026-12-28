@@ -382,7 +382,7 @@ const cubeCastle: Draw = (c, p, w, h) => {
 
 const BLOOM = [0xcc7c9c, 0xdc94ac, 0xe8b0bc, 0xc06c94] as const;
 
-/** A giant felt tree in blossom, with rooms in its trunk and a ladder up to a platform. */
+/** A giant felt tree in blossom, with rooms in its trunk and a swing. */
 const cubeOak: Draw = (c, p, w, h) => {
   const s = 44;
   const base = h + 4;

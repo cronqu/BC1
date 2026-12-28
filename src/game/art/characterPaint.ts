@@ -8,6 +8,7 @@ import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import { css, grain, random, sheet, type C } from './canvas';
 import { PALETTES, STYLE, mix, type ThemeId } from './style';
+import { lightRim } from './tiers';
 
 export type Pt = [number, number];
 export type Bounds = [x: number, y: number, w: number, h: number];
@@ -457,12 +458,21 @@ function settle(c: C, w: number, h: number, light: Light): void {
   c.restore();
 }
 
+/** A thin line of light round a figure in the game. `upTo`: none below this line, where another part joins on. */
+export interface Rim {
+  colour: number;
+  upTo?: number;
+}
+
+/** Light with a breath of the sky, for the hero and everyone who does no harm. */
+export const friendRim = (light: Light): Rim => ({ colour: mix(light.rim, WHITE, 0.6) });
+
 /**
  * Bakes a character `k` times its design size. An existing texture is left alone,
- * unless `again` is set: then it is painted over in the new light.
+ * unless `again` is set: then it is painted over in the new light. `rim` is for figures as they stand in a level.
  */
 export function paintCharacter(
-  scene: Phaser.Scene, key: string, w: number, h: number, k: number, light: Light, draw: (b: Brush) => void, again = false,
+  scene: Phaser.Scene, key: string, w: number, h: number, k: number, light: Light, draw: (b: Brush) => void, again = false, rim?: Rim,
 ): string {
   const known = scene.textures.exists(key);
   if (known && !again) return key;
@@ -486,6 +496,7 @@ export function paintCharacter(
   out.imageSmoothingQuality = 'high';
   out.drawImage(big, 0, 0, texture.width, texture.height);
   out.restore();
+  if (rim) lightRim(out, rim.colour, k, rim.upTo);
   texture.refresh();
   return key;
 }

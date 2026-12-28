@@ -29,25 +29,48 @@ Maya, a shiba inu, is hiding somewhere in each of the first seven worlds, and on
 
 Each of the first seven worlds hides two small things that read "cinnamon", with a tiny cinnamon bun. The Mansion has one in the ballroom and one in the kitchen. They are there to be noticed; nothing is scored.
 
+### Seeing what is what
+
+Pictures have three depths. Only the play layer is at full strength; the backdrop is faded, with a thin veil in front of it, and so are plants and things that are only for show. Everything the hero can stand on has the same light lip and a shadow below; floors that crack have the lip in pieces. Things to use have a white rim, harmful things a warm red one. The amounts are in the `clarity` block of `src/config.ts`. `scripts/clarity-measure.cjs` measures how well each ledge shows (3 to 1 is the aim) and `scripts/clarity-shots.cjs` takes pictures of every level.
+
 ### Action bubbles
 
 Next to something that can be used, a bubble says what to do, in words for keys ("Press E to pull the lever") or for touch ("Tap the hand button to pull the lever").
 
+### The thief race towers: four floors each
+
+Each of the eight thief races goes from the street up four floors, the fourth landing on the roof, where the flag is. Each floor asks for a different kind of move, and each tower leans on what is special about its world:
+
+| Tower | Floor 1 | Floor 2 | Floor 3 | Floor 4 |
+|---|---|---|---|---|
+| Ice | Icy street and a pit | Icicles and snow steps | Ice sled ride | Breaking ice bridge |
+| Desert | Quicksand hop | Sandstorm and rocks | Flying rug | Old planks and stone steps |
+| Normal (clock tower) | Crate stairs | Bell swing | Window hoist | Old boards, then a jump |
+| Falling (wind tower) | Rising cloud lift | Glide | Breaking cloud pieces | Swinging cloud |
+| Cube (block tower) | A turning room | Cubes and block stairs | Toy ferry | Loose cubes |
+| Ladder | Ladder | Rolling ladder | Cracking planks | Sliding ladder |
+| Scary (crooked tower) | Mossy rocks | Floating raft | Rotten floorboards | A lantern and a sleepy ghost |
+| Mansion (manor wall) | House lift | Chimney pots | Window box swing | Window cleaner's cradle |
+
+No floor has a drop of more than one floor below it, and rails stand on the outer edges. The one turning room is the first and gentlest room of the Cube world, and the one ghost stays faded once its lantern is lit. The opening race is not a thief race and is unchanged.
+
 ### Real jumps and race timing
 
-The thief and the opening race rivals jump on the hero's own jump arc and run no faster than the hero. In the Falling world, two glide gaps have a cloud that only the thief uses. Each course sets how fast its thief may go (`thiefPace`). Times in seconds, for a playtest bot that makes no mistakes and for the fastest the opponent can be (the thief of the last place in the world order, where a time portal can put any world; in the opening race, the quickest rival). Jumps are the same in Easy mode; only the running speed is lower.
+The thief and the opening race rivals jump on the hero's own jump arc and run no faster than the hero. In the Falling race, the thief crosses the glide gap on a cloud of its own, and in the Cube race a lift of its own takes it past the turning room. Each course sets how fast its thief may go (`thiefPace`). Times in seconds, for a playtest bot that makes no mistakes and for the fastest the opponent can be (the thief of the last place in the world order, where a time portal can put any world; in the opening race, the quickest rival). Jumps are the same in Easy mode; only the running speed is lower.
 
-| Race | Bot | Bot, Easy mode | Opponent | Opponent, Easy mode |
-|---|---|---|---|---|
-| Opening | 69 | 62 | 113 | 128 |
-| Ice | 78 | 79 | 118 | 136 |
-| Desert | 74 | 74 | 116 | 132 |
-| Normal | 47 | 47 | 85 | 98 |
-| Falling | 67 | 67 | 102 | 115 |
-| Cube | 67 | 67 | 104 | 119 |
-| Ladder | 58 | 58 | 92 | 108 |
-| Scary | 71 | 71 | 112 | 127 |
-| Mansion | 72 | 72 | 123 | 143 |
+| Race | Bot | Opponent | Opponent, Easy mode |
+|---|---|---|---|
+| Opening | 70 | 107 | 128 |
+| Ice | 39 | 68 | 79 |
+| Desert | 40 | 67 | 78 |
+| Normal | 37 | 61 | 73 |
+| Falling | 34 | 61 | 74 |
+| Cube | 37 | 61 | 69 |
+| Ladder | 28 | 46 | 56 |
+| Scary | 33 to 40 | 64 | 78 |
+| Mansion | 34 to 39 | 61 | 68 |
+
+The bot has not been timed in Easy mode on the four-floor towers.
 
 ### Safe climbs
 
@@ -76,7 +99,7 @@ Glimmer Hollow is dim, never black, and the score bar is never dimmed.
 - Walking past an unlit lantern lights it.
 - Ghosts drift a short way, fade out, then shimmer and giggle before turning solid. Only a solid ghost can bump. A ghost in a lit lantern's light stays faded.
 - A bump costs coins. The pits and the puff trap can cost a life.
-- The crooked tower race is lighter than the walk and has no ghosts.
+- The crooked tower race is lighter than the walk and has one sleepy ghost, on the top floor, which the lantern there holds off.
 
 ### The Mansion (World 8)
 
@@ -225,7 +248,7 @@ Runs these thirty in order and stops at the first failure. Screenshots go to `pl
 | `playtest-menus.cjs` | Menus, hero, intro, slides, save slots |
 | `playtest-slides.cjs` | The eight waterslide shapes: picking, riding and the reveal |
 | `playtest-touch.cjs` | The touch pad and buttons at four screen sizes, and the side panels |
-| `playtest-race.cjs` | The opening race and the Ice thief race |
+| `playtest-race.cjs` | The opening race, and all eight thief race towers from street to flag, by keys and by touch |
 | `playtest-climb.cjs` | Safe climbs (rails and the rescue) and bumps that cost coins |
 | `playtest-portal.cjs` | The time travel portal |
 | `playtest-secrets.cjs` | The secret mini games |
@@ -313,6 +336,7 @@ Fields of a level (see `src/levels/types.ts`; `validate.ts` checks them):
 |---|---|
 | `mansion` | `elevators`, and on a floor its style (`floor`), the `thief` (`x`, `y`, optional `noticePx`) and the `setPiece` (house, stash, forest, decor) used when it is the third floor visited. The hall has elevators only. |
 | `race.win` | Optional `title` and `subtitle` for the winner's banner (used by the roof race) |
+| `race.cleanSeconds` | Thief races: what a clean run with real keys takes, as measured by `playtest-race.cjs`. A unit test keeps the thief at least 50% slower. |
 
 A floor's ids are `floor:<style>`; the hall is `world:mansion`. The thief runs straight to the nearest elevator, so keep that path clear.
 
@@ -324,5 +348,6 @@ A floor's ids are `floor:<style>`; the hall is `world:mansion`. The thief runs s
 - In the usual world order, the time travel portals in Worlds 6 and 7 stay asleep: only the Mansion, which never moves, follows the next world.
 - Easy mode and reduced motion have only been played by the playtest bots. The Easy mode numbers are first guesses that no child has tried.
 - With reduced motion on, the short red and white flashes on a lost life or a rescue, and the camera's glide in a fly-over, are as before. There is no screen shake in either setting.
+- The four-floor towers have only been climbed by the playtest bots. Whether each floor reads at a glance, and is easy enough for a young child, still needs a child to try it.
 - "Time played" counts time in levels only (not menus, stories, the waterslides, pauses or the number pad), and each level left can drop up to a second.
 - The playtests emulate touch screens. They do not run on real phones or tablets.

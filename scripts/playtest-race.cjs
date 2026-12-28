@@ -1,4 +1,4 @@
-/* Browser playtest of the two races. Usage: node scripts/playtest-race.cjs [base URL] [all|checks|runs] */
+/* Browser playtest of the two races. Usage: node scripts/playtest-race.cjs [base URL] [all|checks|runs|<tower id>] */
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -26,6 +26,7 @@ async function open(browser, tag, query) {
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`${tag}: ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`${tag}: ${e.message}`));
+  await page.routeWebSocket(/.*/, () => {}); // no reload in the middle of a run if a file is edited elsewhere
   await page.goto(`${BASE}/${query}`);
   await page.waitForFunction(() => window.__coinChase && window.__coinChase.race.state());
   const cdp = tag === 'phone' ? await context.newCDPSession(page) : null;
@@ -87,24 +88,80 @@ function helpers(page, tag, cdp) {
   return { hook, state, race, info, session, scene, shot, speed, skip, teleport, until, css, press, release, pressContinue };
 }
 
-// ----- A player that only uses the keyboard -----
+// ----- A player that only uses the keyboard, or only the touch buttons -----
 
-function bot(page) {
+const KEYS = { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', jump: 'Space', action: 'KeyE' };
+
+/** Real key presses. */
+const keyboard = (page) => ({
+  down: (name) => page.keyboard.down(KEYS[name]),
+  up: (name) => page.keyboard.up(KEYS[name]),
+});
+
+/** Real fingers on the on-screen buttons, several at once. */
+const fingers = (page, cdp) => {
+  const held = new Map();
+  const places = new Map();
+  let next = 1;
+  const place = async (name) => {
+    if (!places.has(name)) {
+      const data = await page.evaluate(() => window.__coinChase.levelInfo());
+      const box = await page.locator('canvas').boundingBox();
+      const k = box.width / data.view.width;
+      for (const b of data.buttons) places.set(b.name, { x: box.x + b.x * k, y: box.y + b.y * k });
+    }
+    return places.get(name);
+  };
+  return {
+    touch: true,
+    down: async (name) => {
+      held.set(name, { ...(await place(name)), id: next++ });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [...held.values()] });
+    },
+    up: async (name) => {
+      const point = held.get(name);
+      held.delete(name);
+      // A touchEnd lifts the fingers it lists and leaves the others down.
+      if (point) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [point] });
+    },
+  };
+};
+
+function bot(page, io = keyboard(page)) {
   const P = { run: 230, accel: 1800, decel: 2200 };
   const held = new Set();
-  const hold = async (key, on) => {
-    if (on === held.has(key)) return;
-    if (on) held.add(key);
-    else held.delete(key);
-    await page.keyboard[on ? 'down' : 'up'](key);
+  /** Everything seen on the way, so a check can ask what a floor really made the player do. */
+  const seen = [];
+  const hold = async (name, on) => {
+    if (on === held.has(name)) return;
+    if (on) held.add(name);
+    else held.delete(name);
+    await (on ? io.down(name) : io.up(name));
   };
-  const look = () => page.evaluate(() => ({ s: window.__coinChase.getState(), e: window.__coinChase.elements(), r: window.__coinChase.race.state() }));
+  const look = async () => {
+    const v = await page.evaluate(() => {
+      const game = window.__coinChase;
+      const e = game.elements();
+      return { s: game.getState(), e, r: game.race.state() };
+    });
+    const { s } = v;
+    if (s) {
+      seen.push({
+        x: s.x, y: s.y, onGround: s.onGround, riding: s.riding, gliding: s.gliding, ladder: s.ladder,
+        broken: v.e.crumbling.filter((c) => c.state !== 'solid').map((c) => c.id),
+      });
+    }
+    return v;
+  };
+  // Let go before pressing: the four ways are one pad on a touch screen, and it follows one finger.
   const steer = async (dir) => {
-    await hold('ArrowLeft', dir < 0);
-    await hold('ArrowRight', dir > 0);
+    if (dir >= 0) await hold('left', false);
+    if (dir <= 0) await hold('right', false);
+    if (dir < 0) await hold('left', true);
+    if (dir > 0) await hold('right', true);
   };
   const releaseAll = async () => {
-    for (const key of [...held]) await hold(key, false);
+    for (const name of [...held]) await hold(name, false);
   };
   /** Runs one step per few milliseconds until it returns true. */
   const loop = async (label, fn, ms = 15000) => {
@@ -120,6 +177,8 @@ function bot(page) {
   };
   /** Walk to x and stop there. Far away: run and brake. Close: one timed tap, so slow polling cannot overshoot. */
   const to = async (x, tol = 12) => {
+    // A finger is slower to lift than a key: near enough is wider, or it hunts to and fro.
+    if (io.touch) tol = Math.max(tol, 22);
     for (let tries = 0; tries < 40; tries++) {
       const v = await loop(`brake before ${x}`, async ({ s }) => {
         const dx = x - s.x;
@@ -136,10 +195,10 @@ function bot(page) {
       if (v.r === null || v.r.phase === 'over' || Math.abs(dx) <= tol) return v;
       // Distance covered by holding a key for t seconds from rest, then sliding to a stop.
       const k = v.s.surface === 'ice' ? 920 : 1600;
-      const key = dx > 0 ? 'ArrowRight' : 'ArrowLeft';
-      await page.keyboard.down(key);
+      const name = dx > 0 ? 'right' : 'left';
+      await hold(name, true);
       await page.waitForTimeout(Math.min(250, Math.sqrt(Math.min(Math.abs(dx), 80) / k) * 1000));
-      await page.keyboard.up(key);
+      await hold(name, false);
       await page.waitForTimeout(40);
     }
     throw new Error(`could not stop at ${x}`);
@@ -158,16 +217,51 @@ function bot(page) {
     const dir = Math.sign(landing - from);
     await run(from);
     await steer(dir);
-    await hold('Space', true);
+    await hold('jump', true);
     await loop('take off', async ({ s }) => !s.onGround, 1500);
     await loop('land', async ({ s }) => s.onGround);
-    await hold('Space', false);
+    await hold('jump', false);
   };
+  /** Standing: on the ground two looks running (one alone can be the moment of take off). */
+  const landed = (label) => {
+    let last = null;
+    return loop(label, async ({ s }) => {
+      const still = s.onGround && last !== null && Math.abs(s.y - last) < 0.5;
+      last = s.onGround ? s.y : null;
+      return still;
+    });
+  };
+  /** A jump from where the player is that comes down on x: up steps and on to ledges. */
+  const hop = async (x) => {
+    await landed('stand before the hop');
+    await steer(Math.sign(x - (await look()).s.x));
+    await hold('jump', true);
+    await loop('take off', async ({ s }) => !s.onGround, 1500);
+    await loop(`hop to ${x}`, async ({ s }) => {
+      // Let go early enough to stop over the spot.
+      const dx = x - (s.x + s.vx * 0.06);
+      await steer(Math.abs(dx) < 10 ? 0 : Math.sign(dx));
+      return s.onGround;
+    });
+    await landed('land the hop');
+    await steer(0);
+    await hold('jump', false);
+  };
+  /** Make for the ladder or rope and take hold as it is reached, as a child would, then climb. */
   const climb = async (x, top) => {
-    await to(x, 12);
-    await hold('ArrowUp', true);
+    await loop(`take hold at ${x}`, async ({ s }) => {
+      if (s.onLadder) return true;
+      const dx = x - (s.x + s.vx * 0.08);
+      const near = Math.abs(x - s.x) < 14 || Math.abs(dx) < 14;
+      if (!near) await hold('up', false);
+      await steer(near ? 0 : Math.sign(dx));
+      if (near) await hold('up', true);
+      return false;
+    });
+    await steer(0);
+    await hold('up', true);
     await loop(`climb to ${top}`, async ({ s }) => s.onGround && !s.onLadder && Math.abs(s.y - top) < 2);
-    await hold('ArrowUp', false);
+    await hold('up', false);
   };
   const platform = (v, id) => v.e.movers.find((m) => m.id === id);
   /** Waits for the platform to arrive at a place (not merely to be there already). */
@@ -233,7 +327,32 @@ function bot(page) {
     await to(stopAt, 10);
     await loop(`wait for ${id}`, async (v) => v.e.traps.find((t) => t.id === id).phase === 'idle');
   };
-  return { to, run, jump, climb, ferry, lift, swing, trap, releaseAll };
+  /** A turning room: walk to the switch, use it, and wait for the room to settle. */
+  const turn = async (id, x) => {
+    await to(x, 14);
+    const room = () => page.evaluate((key) => window.__coinChase.cube().find((q) => q.id === key), id);
+    const before = (await room()).orientation;
+    await hold('action', true);
+    await page.waitForTimeout(80);
+    await hold('action', false);
+    await loop(`turn ${id}`, async ({ s }) => {
+      const q = await room();
+      return q.orientation !== before && !q.turning && s.onGround;
+    }, 5000);
+    return (await room()).orientation !== before;
+  };
+  /** A ladder that rolls or slides: wait by it until it is there, with time to get on, and climb. */
+  const movingLadder = async (id, x, top) => {
+    await to(x, 8);
+    await loop(`wait for ${id}`, async () => {
+      const l = (await page.evaluate(() => window.__coinChase.ladders())).find((q) => q.id === id);
+      return !l.away && Math.abs(l.x - x) < 6 && l.msToNext > 1600;
+    });
+    await hold('up', true);
+    await loop(`climb ${id} to ${top}`, async ({ s }) => s.onGround && !s.onLadder && Math.abs(s.y - top) < 2);
+    await hold('up', false);
+  };
+  return { to, run, jump, hop, climb, ferry, lift, swing, trap, turn, movingLadder, releaseAll, seen };
 }
 
 const openingSteps = (b, y) => [
@@ -247,17 +366,217 @@ const openingSteps = (b, y) => [
   async () => { await b.jump(910, 750); await b.run(185); },
 ];
 
-const iceSteps = (b, y) => [
-  async () => { await b.jump(1105, 1270); await b.climb(1350, y(1)); },
-  async () => { await b.run(600); await b.jump(515, 330); await b.climb(170, y(2)); },
-  async () => { await b.trap(455, 'ic1'); await b.trap(970, 'ic2'); await b.climb(1340, y(3)); },
-  async () => { await b.ferry('sled1', 920, 790, 620, 560); await b.climb(170, y(4)); },
-  async () => { await b.jump(885, 1070); await b.trap(1140, 'ic4'); await b.climb(1340, y(5)); },
-  async () => { await b.trap(880, 'burst1'); await b.trap(560, 'ic5'); await b.lift('lift', 248, y(5), y(6), 290); },
-  async () => { await b.swing('swing1', 535, 610, 770, 850); await b.trap(985, 'ic6'); await b.climb(1340, y(7)); },
-  async () => { await b.jump(656, 470); await b.trap(410, 'ic7'); await b.climb(170, y(8)); },
-  async () => { await b.jump(585, 750); await b.run(1300); },
-];
+// ----- The eight thief race towers: four floors each, then the roof -----
+
+/** What a floor made the player do, read from everything the bot saw while on it. */
+const rode = (id) => (seen) => seen.some((v) => v.riding === id);
+const onLadder = (id) => (seen) => seen.some((v) => v.ladder === id);
+const stoodAt = (y) => (seen) => seen.some((v) => v.onGround && Math.abs(v.y - y) < 2);
+const overAir = (x1, x2) => (seen) => seen.some((v) => !v.onGround && v.x > x1 && v.x < x2);
+const broke = (prefix) => (seen) => seen.some((v) => v.broken.some((id) => id.startsWith(prefix)));
+const all = (...tests) => (seen) => tests.every((t) => t(seen));
+/** A floor: its device in words, how to play it, and how to tell that the device was met. */
+const floor = (device, play, met) => ({ device, play, met });
+
+/** Two stone steps and a hop on to the ledge above, going left. */
+const stairs = async (b) => {
+  await b.to(462, 14);
+  await b.hop(372);
+  await b.hop(292);
+  await b.hop(215);
+};
+/** The roof: a short gap, then the flag. */
+const roof = (b) => async () => {
+  await b.jump(585, 750);
+  await b.run(1300);
+};
+
+const TOWERS = {
+  ice: (b, y) => ({
+    floors: [
+      floor('icy street and a pit', async () => { await b.jump(1105, 1270); await b.climb(1350, y(1)); }, overAir(1120, 1230)),
+      floor('icicles and snow steps', async () => { await b.trap(1010, 'ic1'); await b.trap(630, 'ic2'); await stairs(b); }, stoodAt(y(1) - 100)),
+      floor('ice sled', async () => { await b.ferry('sled1', 525, 560, 790, 950); await b.climb(1340, y(3)); }, rode('sled1')),
+      floor('breaking ice bridge', async () => { await b.run(600); await b.climb(170, y(4)); }, broke('c3')),
+    ],
+    roof: roof(b),
+  }),
+  desert: (b, y) => ({
+    floors: [
+      floor('quicksand', async () => { await b.jump(625, 800); await b.climb(1340, y(1)); }, overAir(650, 760)),
+      floor('sandstorm and rocks', async () => { await b.jump(995, 830); await b.jump(595, 430); await b.climb(170, y(2)); }, all(overAir(900, 944), overAir(500, 544))),
+      floor('flying rug', async () => { await b.ferry('rug', 420, 450, 790, 950); await b.climb(1340, y(3)); }, rode('rug')),
+      floor('old planks and stone steps', async () => { await b.run(600); await stairs(b); }, all(broke('c3'), stoodAt(y(3) - 100))),
+    ],
+    roof: roof(b),
+  }),
+  normal: (b, y) => ({
+    floors: [
+      floor('crate stairs', async () => { await b.to(1135, 14); await b.hop(1215); await b.hop(1300); await b.hop(1385); }, stoodAt(y(0) - 100)),
+      floor('bell swing', async () => { await b.swing('bellSwing', 848, 770, 610, 500); await b.climb(170, y(2)); }, rode('bellSwing')),
+      floor('window hoist', async () => { await b.lift('hoist', 1195, y(2), y(3), 1150); }, rode('hoist')),
+      floor('old boards and a jump', async () => { await b.jump(598, 420); await b.climb(170, y(4)); }, all(broke('b3'), overAir(470, 580))),
+    ],
+    roof: roof(b),
+  }),
+  falling: (b, y) => ({
+    floors: [
+      floor('rising cloud', async () => { await b.lift('riser', 1195, y(0), y(1), 1150); }, rode('riser')),
+      floor('glide', async () => { await b.jump(712, 300); await b.climb(170, y(2)); }, (seen) => seen.some((v) => v.gliding && v.x > 350 && v.x < 700)),
+      floor('breaking cloud pieces', async () => { await b.run(980); await b.climb(1340, y(3)); }, broke('s2')),
+      floor('swinging cloud', async () => { await b.swing('swing1', 848, 770, 610, 500); await b.climb(170, y(4)); }, rode('swing1')),
+    ],
+    roof: roof(b),
+  }),
+  cube: (b, y) => ({
+    floors: [
+      floor('turning room', async () => { await b.turn('race-room', 748); await b.run(940); await b.climb(1340, y(1)); },
+        (seen) => seen.some((v) => v.x > 620 && v.x < 880 && v.onGround)),
+      floor('cubes and block stairs', async () => { await b.jump(1010, 850); await b.jump(760, 600); await stairs(b); }, stoodAt(y(1) - 100)),
+      floor('toy ferry', async () => { await b.ferry('ferry', 430, 460, 770, 930); await b.climb(1340, y(3)); }, rode('ferry')),
+      floor('loose cubes', async () => { await b.run(600); await b.climb(170, y(4)); }, broke('c3')),
+    ],
+    roof: roof(b),
+  }),
+  ladder: (b, y) => ({
+    floors: [
+      floor('ladder', async () => { await b.climb(1280, y(1)); }, onLadder('fixed')),
+      floor('rolling ladder', async () => { await b.movingLadder('tower-roll', 440, y(2)); }, onLadder('tower-roll')),
+      floor('cracking planks', async () => { await b.run(1180); await b.climb(1280, y(3)); }, broke('l2')),
+      floor('sliding ladder', async () => { await b.movingLadder('tower-slide', 560, y(4)); }, onLadder('tower-slide')),
+    ],
+    roof: async () => { await b.run(1300); },
+  }),
+  scary: (b, y) => ({
+    floors: [
+      floor('mossy rocks', async () => { await b.jump(570, 730); await b.jump(850, 1010); await b.climb(1340, y(1)); }, all(overAir(618, 662), overAir(898, 942))),
+      floor('floating raft', async () => { await b.ferry('raft', 925, 770, 460, 400); await b.climb(170, y(2)); }, rode('raft')),
+      floor('rotten floorboards', async () => { await b.run(980); await b.climb(1340, y(3)); }, broke('s2')),
+      floor('lantern and sleepy ghost', async () => { await b.run(600); await b.climb(170, y(4)); }, () => true),
+    ],
+    roof: async () => { await b.run(1300); },
+  }),
+  mansion: (b, y) => ({
+    floors: [
+      floor('house lift', async () => { await b.lift('lift', 1195, y(0), y(1), 1150); }, rode('lift')),
+      floor('chimney pots', async () => { await b.jump(995, 830); await b.jump(655, 490); await b.climb(170, y(2)); }, all(overAir(898, 942), overAir(558, 602))),
+      floor('window box', async () => { await b.run(900); await b.climb(1340, y(3)); }, rode('window-box')),
+      floor("window cleaner's cradle", async () => { await b.ferry('cradle', 925, 770, 460, 400); await b.climb(170, y(4)); }, rode('cradle')),
+    ],
+    roof: async () => { await b.run(1300); },
+  }),
+};
+
+/** Ledge heights of a tower: the street, then each floor up to the roof. */
+const heights = (data) => (n) => (n === 0 ? data.spawn.y : data.race.finish.y + data.race.finish.h + (4 - n) * 170);
+
+/** The ice tower's floors as steps, for playtest-full.cjs. `y` is unused: the tower's own heights are used. */
+const iceSteps = (b) => {
+  const at = (n) => 1050 - n * 170;
+  const ice = TOWERS.ice(b, at);
+  return [...ice.floors.map((f) => f.play), ice.roof];
+};
+
+/** The thief's time up a tower at its fastest: the latest place in the world order it can be run at. */
+const thiefTime = (page, id) =>
+  page.evaluate(async (key) => {
+    const { Runner, thiefSpeed } = await import('/src/game/level/race/runner.ts');
+    const { CONFIG } = await import('/src/config.ts');
+    const { getLevel } = await import('/src/levels/index.ts');
+    const race = getLevel(`race:${key}`).race;
+    const place = CONFIG.worlds.defaultOrder.length - (key === 'mansion' ? 1 : 2);
+    let fastest = Infinity;
+    for (let i = 0; i < 200; i++) {
+      const r = new Runner(race.racers[0].path, thiefSpeed(race, place), CONFIG.race.thief);
+      let ms = 0;
+      while (!r.finished && ms < 300000) {
+        r.update(1000 / 60);
+        ms += 1000 / 60;
+      }
+      fastest = Math.min(fastest, ms / 1000);
+    }
+    return { fastest };
+  }, id);
+
+/** One tower, street to flag, with real input, at the thief's true speed. */
+async function tower(browser, tag, id) {
+  const ok = (name, pass, detail) => check(`[${tag} ${id} tower] ${name}`, pass, detail);
+  const t = await open(browser, tag, `?level=race:${id}&score=100`);
+  const data = await t.info();
+  const cdp = tag === 'phone' ? await t.context.newCDPSession(t.page) : null;
+  const b = bot(t.page, cdp ? fingers(t.page, cdp) : keyboard(t.page));
+  const y = heights(data);
+  const plan = TOWERS[id](b, y);
+  const lives = (await t.state()).lives;
+  await t.until(async () => (await t.race()).phase === 'running', 6000);
+  const clock = () => t.hook(() => window.__coinChase.desert().clockMs);
+  const began = await clock();
+  let failure = '';
+  const times = [];
+  const unmet = [];
+  let ghostHeld = false;
+  try {
+    for (const [i, f] of plan.floors.entries()) {
+      const from = b.seen.length;
+      await f.play();
+      const mine = b.seen.slice(from);
+      const there = (await t.state()).y;
+      if (Math.abs(there - y(i + 1)) > 2) throw new Error(`floor ${i + 1} (${f.device}) ended at y ${there.toFixed(0)}, not ${y(i + 1)}`);
+      if (!f.met(mine)) unmet.push(`floor ${i + 1}: ${f.device}`);
+      if (id === 'scary' && i === 3) {
+        const [ghost, dark] = await t.hook(() => [window.__coinChase.ghosts(), window.__coinChase.dark()]);
+        ghostHeld = ghost[0].held && dark.lanterns.find((l) => l.id === 'storey-3').lit;
+      }
+      times.push(((await clock()) - began) / 1000);
+      if (tag === 'desktop' && i === 1) await t.shot(`${id}-tower-floor-3`);
+    }
+    await plan.roof();
+    await t.until(async () => (await t.race()).phase === 'over', 4000);
+  } catch (e) {
+    failure = e.message;
+    await t.shot(`${id}-tower-stuck`);
+  }
+  const seconds = ((await clock()) - began) / 1000;
+  await b.releaseAll();
+  const r = await t.race();
+  const thief = await thiefTime(t.page, id);
+  if (id === 'scary' && !ghostHeld) unmet.push('floor 4: lantern and sleepy ghost');
+  console.log(`      ${tag} ${id}: floor times ${times.map((v) => v.toFixed(1)).join(', ')}; finished at ${seconds.toFixed(1)} s; thief at its fastest ${thief.fastest.toFixed(1)} s, ratio ${(thief.fastest / seconds).toFixed(2)}`);
+  ok('climbed street to flag with real input, losing no life', !failure && r.order[0] === 'player' && (await t.state()).lives === lives, failure || `${seconds.toFixed(1)} s`);
+  ok('every floor asks for its own device', !failure && unmet.length === 0, unmet.join('; ') || plan.floors.map((f) => f.device).join(', '));
+  ok('the thief finishes later', !failure && !r.racers[0].finished, `thief ${(r.racers[0].path * 100).toFixed(0)}% of the way`);
+  ok('the thief at its fastest is at least 50% slower than this clean run', !failure && thief.fastest >= seconds * 1.5, `${thief.fastest.toFixed(1)} s against ${seconds.toFixed(1)} s`);
+  ok("the level's recorded clean time is honest", !failure && Math.abs(data.race.cleanSeconds - seconds) <= 8, `recorded ${data.race.cleanSeconds}, ran ${seconds.toFixed(1)}`);
+  await t.context.close();
+}
+
+/** A jump over the rail from the second floor is a long fall: the bubble brings the climber back at no cost. */
+async function rescue(browser, tag, id) {
+  const ok = (name, pass, detail) => check(`[${tag} ${id} tower] ${name}`, pass, detail);
+  const t = await open(browser, tag, `?level=race:${id}&score=100`);
+  const cdp = tag === 'phone' ? await t.context.newCDPSession(t.page) : null;
+  const io = cdp ? fingers(t.page, cdp) : keyboard(t.page);
+  const y = heights(await t.info());
+  await t.speed(0.02);
+  await t.skip();
+  await t.teleport(135, y(2), 900);
+  const before = await t.state();
+  await io.down('left');
+  await io.down('jump');
+  const caught = await t.until(async () => (await t.state()).climb.bubble, 5000);
+  await io.up('jump');
+  await io.up('left');
+  await t.page.waitForTimeout(150);
+  if (id === 'ice') await t.shot(`${id}-tower-bubble`);
+  await t.until(async () => {
+    const s = await t.state();
+    return s.onGround && !s.climb.rescuing;
+  }, 6000);
+  await t.page.waitForTimeout(300);
+  const s = await t.state();
+  ok('a long fall is rescued, at no cost', caught && s.lives === before.lives && s.score === before.score && Math.abs(s.y - y(2)) < 3, `back at ${s.x.toFixed(0)},${s.y.toFixed(0)}, lives ${s.lives}`);
+  await t.context.close();
+}
 
 async function fullRun(browser, label, query, steps, storeyOf, shots) {
   const { context, page, state, race, shot, session, until, info } = await open(browser, 'desktop', query);
@@ -513,7 +832,34 @@ async function pictures(browser, tag, query, name, storeys) {
   await t.context.close();
 }
 
-module.exports = { helpers, bot, openingSteps, iceSteps, fullRun, thief, results, errors };
+/**
+ * Plays a thief tower from the street to the flag with real input, for each world's own playtest. `onFloor(n)`
+ * is called as floor n (0 to 3) is about to start. Returns the floors climbed and what went wrong, if anything.
+ */
+async function climbTower(page, id, { io, onFloor } = {}) {
+  const data = await page.evaluate(() => window.__coinChase.levelInfo());
+  const b = bot(page, io ?? keyboard(page));
+  const y = heights(data);
+  const plan = TOWERS[id](b, y);
+  let floor = 0;
+  let failure = '';
+  try {
+    for (const f of plan.floors) {
+      await onFloor?.(floor);
+      await f.play();
+      const there = await page.evaluate(() => window.__coinChase.getState().y);
+      if (Math.abs(there - y(floor + 1)) > 2) throw new Error(`floor ${floor + 1} (${f.device}) ended at y ${there.toFixed(0)}, not ${y(floor + 1)}`);
+      floor++;
+    }
+    await plan.roof();
+  } catch (e) {
+    failure = e.message;
+  }
+  await b.releaseAll();
+  return { floor, failure };
+}
+
+module.exports = { helpers, bot, openingSteps, iceSteps, TOWERS, heights, climbTower, fullRun, thief, results, errors };
 
 if (require.main === module) {
   (async () => {
@@ -526,18 +872,25 @@ if (require.main === module) {
         check(`${label} ran to the end`, false, e.message);
       }
     };
-    if (ONLY !== 'runs') {
+    if (ONLY === 'all' || ONLY === 'checks') {
       for (const tag of Object.keys(SIZES)) {
         await step(`${tag} opening`, () => opening(browser, tag));
         await step(`${tag} ice`, () => thief(browser, tag));
         await step(`${tag} opening pictures`, () => pictures(browser, tag, '?level=openingRace', 'opening', [[0, 800], [1, 700], [2, 640], [3, 760], [4, 700], [5, 300], [6, 700], [7, 500]]));
-        await step(`${tag} ice pictures`, () => pictures(browser, tag, '?level=race:ice&score=100', 'ice', [[0, 1050], [1, 850], [2, 700], [3, 700], [4, 560], [5, 400], [6, 650], [7, 750], [8, 800]]));
+        await step(`${tag} ice pictures`, () => pictures(browser, tag, '?level=race:ice&score=100', 'ice', [[0, 1050], [1, 800], [2, 520], [3, 700], [4, 800]]));
       }
     }
     if (ONLY !== 'checks') {
-      await Promise.resolve();
-      if (ONLY !== 'ice') await step('opening run', () => fullRun(browser, 'opening', '?level=openingRace', openingSteps, 170, [0, 2, 5]));
-      await step('ice run', () => fullRun(browser, 'ice', '?level=race:ice&score=100', iceSteps, 170, [1, 5, 7]));
+      if (ONLY === 'all' || ONLY === 'runs') {
+        await step('opening run', () => fullRun(browser, 'opening', '?level=openingRace', openingSteps, 170, [0, 2, 5]));
+      }
+      for (const tag of Object.keys(SIZES)) {
+        for (const id of Object.keys(TOWERS)) {
+          if (ONLY !== 'all' && ONLY !== 'runs' && ONLY !== id) continue;
+          await step(`${tag} ${id} tower`, () => tower(browser, tag, id));
+          await step(`${tag} ${id} rescue`, () => rescue(browser, tag, id));
+        }
+      }
     }
     await browser.close();
     check('no console or page errors', errors.length === 0, errors.join(' | '));

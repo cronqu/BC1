@@ -21,6 +21,7 @@ import { BREEZE } from './rungScenery';
 import { SAILS } from './skyScenery';
 import { webBunting } from './spookyScenery';
 import { edge, lighten, mix, PALETTES, STYLE, type ThemeId } from './style';
+import { fadeColour, faded } from './tiers';
 
 interface Look {
   wall: number;
@@ -427,7 +428,11 @@ export function buildRaceScenery(scene: Phaser.Scene, level: LevelData): void {
   const race = level.race;
   if (!race) return;
   const theme = level.theme;
-  const look = LOOKS[theme];
+  // The building is only a wall to climb in front of: all of it is faded, so that the ledges stand out.
+  const wallTier = (key: string): string => faded(scene, key, 'wall', theme);
+  const look = Object.fromEntries(
+    Object.entries(LOOKS[theme]).map(([part, value]) => [part, typeof value === 'number' ? fadeColour(value, 'wall', theme) : value]),
+  ) as unknown as Look;
   const { x, y, w, h } = race.building;
   const left = x - MARGIN.side;
   const top = y - MARGIN.top;
@@ -441,7 +446,7 @@ export function buildRaceScenery(scene: Phaser.Scene, level: LevelData): void {
     g.destroy();
   };
 
-  const wall = wallTexture(scene, theme);
+  const wall = wallTier(wallTexture(scene, theme));
   const area = scene.make.tileSprite({ x: MARGIN.side, y: MARGIN.top, width: w, height: h, key: wall }, false).setOrigin(0);
   picture.draw(area);
   area.destroy();
@@ -457,7 +462,7 @@ export function buildRaceScenery(scene: Phaser.Scene, level: LevelData): void {
     for (let i = 0; i < columns; i++) {
       if (row === floors.length - 1 && i === 1) continue; // the front door goes here
       const lit = ((i * 7 + row * 3) % 10) / 10 < lightsOn;
-      const key = windowTexture(scene, theme, lit);
+      const key = wallTier(windowTexture(scene, theme, lit));
       const wx = first + i * WINDOW_SPACING - (WINDOW.w + 16) / 2 - WINDOW_GLOW;
       const wy = floorY - 84 - (WINDOW.h + 20) / 2 - WINDOW_GLOW;
       picture.drawFrame(key, undefined, wx - left, wy - top);
@@ -467,14 +472,11 @@ export function buildRaceScenery(scene: Phaser.Scene, level: LevelData): void {
       const at = first + (i + 0.5 + (row % 2)) * WINDOW_SPACING;
       if (at > x + w - 130 || row === 0) continue;
       const variant = (i + row) % 3;
-      const key = canvasTexture(scene, `dressing-${theme}-${variant}`, 220, 130, (c) => paintDressing(c, theme, 220, variant * 31 + 5));
+      const key = wallTier(canvasTexture(scene, `dressing-${theme}-${variant}`, 220, 130, (c) => paintDressing(c, theme, 220, variant * 31 + 5)));
       picture.drawFrame(key, undefined, at - 110 - left, floorY - 150 - top);
     }
-    // Each storey band catches light on top and throws a soft shadow down the wall.
-    for (let k = 0; k < 6; k++) trim.fillStyle(DEEP, 0.13).fillRect(x, floorY + 34, w, 6 + k * 7);
-    trim.fillStyle(look.trim).fillRect(x, floorY + 22, w, 9);
-    trim.fillStyle(lighten(look.trim, 0.35)).fillRect(x, floorY + 22, w, 2);
-    trim.fillStyle(look.trimShade).fillRect(x, floorY + 31, w, 4);
+    // Each storey ends in a flat, darker band. It has no light top edge: only ledges have that.
+    trim.fillStyle(look.trimShade, 0.55).fillRect(x, floorY + 24, w, 8);
     if (row === floors.length - 1) {
       const doorX = first + WINDOW_SPACING;
       trim.fillStyle(look.frame).fillRoundedRect(doorX - 42, floorY - 108, 84, 108, { tl: 40, tr: 40, bl: 0, br: 0 });
@@ -526,7 +528,7 @@ export function buildRaceScenery(scene: Phaser.Scene, level: LevelData): void {
         else bunting(c, a, 8, b, 8, 24, theme === 'countryside' ? CLOTHS : theme === 'sky' ? SAILS : theme === 'rung' ? BREEZE : isManor(theme) ? MANOR_FLAGS : [0x2fa39a, 0xd8557c, 0x8a5fc0, 0xe58a72], 13);
       }
     });
-    picture.drawFrame(key, undefined, MARGIN.side, floorY + 30 - top);
+    picture.drawFrame(wallTier(key), undefined, MARGIN.side, floorY + 30 - top);
   });
 
   if (theme === 'sky' || theme === 'cube' || theme === 'rung' || theme === 'spooky' || isManor(theme)) {
@@ -534,7 +536,7 @@ export function buildRaceScenery(scene: Phaser.Scene, level: LevelData): void {
     const key = canvasTexture(scene, `race-roof-${theme}-${w}`, wide, MARGIN.top + 34, (c) =>
       theme === 'sky' ? paintWindRoof(c, wide, MARGIN.top) : theme === 'cube' ? paintBlockRoof(c, wide, MARGIN.top) : isManor(theme) ? paintManorRoof(c, wide, MARGIN.top) : paintRungSpookyRoof(c, theme, wide, MARGIN.top),
     );
-    picture.drawFrame(key, undefined, MARGIN.side - 30, 0);
+    picture.drawFrame(wallTier(key), undefined, MARGIN.side - 30, 0);
   } else {
     const roof = shapes();
     drawRoof(roof, level, look);
@@ -549,14 +551,15 @@ export function buildRaceScenery(scene: Phaser.Scene, level: LevelData): void {
 /** A cornice, a parapet and a few chimneys along the top edge. */
 function drawRoof(g: G, level: LevelData, look: Look): void {
   const { x, y, w } = level.race!.building;
+  const dim = (colour: number): number => fadeColour(colour, 'wall', level.theme);
   if (level.theme === 'desert') return drawDomes(g, x, y, w, look);
   if (level.theme === 'countryside') drawBelfry(g, x + w * 0.5, y);
   // Chimneys and a water tank stand on the roof, behind the runners.
   for (const [at, height] of level.theme === 'countryside' ? ([[0.2, 78], [0.76, 92]] as const) : ([[0.27, 86], [0.55, 62], [0.72, 104]] as const)) {
     const cx = x + w * at;
     const own = level.theme === 'countryside';
-    const brick = own ? 0x8a4a4c : look.brick;
-    const face = own ? 0xb0645a : look.wall;
+    const brick = own ? dim(0x8a4a4c) : look.brick;
+    const face = own ? dim(0xb0645a) : look.wall;
     // Brick courses, shaded on the left and catching the light on the right.
     g.fillStyle(brick).fillRect(cx - 22, y - height, 44, height);
     for (let by = y - height + 2, row = 0; by < y; by += 12, row++) {
@@ -567,43 +570,44 @@ function drawRoof(g: G, level: LevelData, look: Look): void {
       }
     }
     g.fillStyle(DEEP, 0.34).fillRect(cx - 22, y - height, 12, height).fillRect(cx - 22, y - height, 44, 7);
-    g.fillStyle(PALETTES[level.theme].sunGlow, 0.34).fillRect(cx + 15, y - height, 7, height);
+    g.fillStyle(dim(PALETTES[level.theme].sunGlow), 0.34).fillRect(cx + 15, y - height, 7, height);
     g.fillStyle(look.trim).fillRect(cx - 28, y - height - 12, 56, 14);
     g.fillStyle(lighten(look.trim, 0.35)).fillRect(cx - 28, y - height - 12, 56, 3);
-    if (look.snow) g.fillStyle(0xdcebff).fillRoundedRect(cx - 30, y - height - 20, 60, 12, 6);
+    if (look.snow) g.fillStyle(dim(0xdcebff)).fillRoundedRect(cx - 30, y - height - 20, 60, 12, 6);
   }
   g.fillStyle(look.roof).fillRect(x - 24, y - 6, w + 48, 30);
   g.fillStyle(look.trim).fillRect(x - 30, y - 12, w + 60, 10);
   g.fillStyle(look.trimShade).fillRect(x - 24, y + 24, w + 48, 6);
   for (let px = x - 14; px < x + w + 10; px += 34) g.fillStyle(look.trimShade).fillRect(px, y + 4, 14, 14);
   if (look.snow) {
-    g.fillStyle(0xdcebff).fillRoundedRect(x - 32, y - 18, w + 64, 12, 6);
+    g.fillStyle(dim(0xdcebff)).fillRoundedRect(x - 32, y - 18, w + 64, 12, 6);
     for (let px = x - 20; px < x + w; px += 41) g.fillCircle(px, y - 7, 5 + (Math.abs(px) % 5));
   }
 }
 
 /** The bell and clock at the top of the timbered tower. */
 function drawBelfry(g: G, cx: number, y: number): void {
-  const wall = 0xf0e2cc;
-  const oak = 0x7c5244;
+  const dim = (colour: number): number => fadeColour(colour, 'wall', 'countryside');
+  const wall = dim(0xf0e2cc);
+  const oak = dim(0x7c5244);
   g.fillStyle(wall).fillRect(cx - 56, y - 74, 112, 74);
   g.fillStyle(SHADOW, 0.3).fillRect(cx - 56, y - 74, 34, 74).fillRect(cx - 56, y - 74, 112, 9);
   g.fillStyle(oak);
   for (const px of [cx - 56, cx - 34, cx + 28, cx + 50]) g.fillRect(px, y - 74, 6, 74);
   g.fillRect(cx - 58, y - 76, 116, 6);
   g.fillCircle(cx, y - 36, 27);
-  g.fillStyle(0xfbf4e4).fillCircle(cx, y - 36, 23);
-  g.fillStyle(0x3a4a70);
+  g.fillStyle(dim(0xfbf4e4)).fillCircle(cx, y - 36, 23);
+  g.fillStyle(dim(0x3a4a70));
   for (let i = 0; i < 12; i++) g.fillCircle(cx + Math.cos((i * Math.PI) / 6) * 19, y - 36 + Math.sin((i * Math.PI) / 6) * 19, 1.6);
-  g.lineStyle(3, 0x3a4a70).lineBetween(cx, y - 36, cx, y - 51).lineBetween(cx, y - 36, cx + 10, y - 30);
+  g.lineStyle(3, dim(0x3a4a70)).lineBetween(cx, y - 36, cx, y - 51).lineBetween(cx, y - 36, cx + 10, y - 30);
   // Skirt roof, the open bell chamber, and the cap.
   const slope = (top: number, foot: number, half0: number, half1: number): void => {
-    g.fillStyle(0xb84a40).fillPoints([{ x: cx - half0, y: top }, { x: cx + half0, y: top }, { x: cx + half1, y: foot }, { x: cx - half1, y: foot }] as Phaser.Math.Vector2[], true);
-    g.fillStyle(0x7c3048, 0.6).fillPoints([{ x: cx - half0, y: top }, { x: cx - half0 * 0.2, y: top }, { x: cx - half1 * 0.3, y: foot }, { x: cx - half1, y: foot }] as Phaser.Math.Vector2[], true);
-    g.fillStyle(0xf09a74).fillRect(cx - half1, foot - 2, half1 * 2, 2);
+    g.fillStyle(dim(0xb84a40)).fillPoints([{ x: cx - half0, y: top }, { x: cx + half0, y: top }, { x: cx + half1, y: foot }, { x: cx - half1, y: foot }] as Phaser.Math.Vector2[], true);
+    g.fillStyle(dim(0x7c3048), 0.6).fillPoints([{ x: cx - half0, y: top }, { x: cx - half0 * 0.2, y: top }, { x: cx - half1 * 0.3, y: foot }, { x: cx - half1, y: foot }] as Phaser.Math.Vector2[], true);
+    g.fillStyle(dim(0xf09a74)).fillRect(cx - half1, foot - 2, half1 * 2, 2);
   };
-  g.fillStyle(0x24406c).fillRect(cx - 22, y - 108, 44, 26);
-  g.fillStyle(0xa8704e).fillPoints([{ x: cx - 6, y: y - 104 }, { x: cx + 6, y: y - 104 }, { x: cx + 11, y: y - 86 }, { x: cx - 11, y: y - 86 }] as Phaser.Math.Vector2[], true);
+  g.fillStyle(dim(0x24406c)).fillRect(cx - 22, y - 108, 44, 26);
+  g.fillStyle(dim(0xa8704e)).fillPoints([{ x: cx - 6, y: y - 104 }, { x: cx + 6, y: y - 104 }, { x: cx + 11, y: y - 86 }, { x: cx - 11, y: y - 86 }] as Phaser.Math.Vector2[], true);
   g.fillStyle(wall).fillRect(cx - 26, y - 108, 6, 26).fillRect(cx + 20, y - 108, 6, 26);
   slope(y - 86, y - 72, 30, 68);
   slope(y - 130, y - 106, 3, 36);
@@ -611,6 +615,7 @@ function drawBelfry(g: G, cx: number, y: number): void {
 
 /** A roof terrace with stepped battlements, glazed domes and a pennant. */
 function drawDomes(g: G, x: number, y: number, w: number, look: Look): void {
+  const dim = (colour: number): number => fadeColour(colour, 'wall', 'desert');
   for (const [at, half, rise] of [[0.24, 42, 86], [0.52, 58, 112], [0.76, 34, 74]] as const) {
     const cx = x + w * at;
     const wallH = 34;
@@ -625,12 +630,12 @@ function drawDomes(g: G, x: number, y: number, w: number, look: Look): void {
       const top = (u: number): number => y - wallH - Math.sqrt(Math.max(0, 1 - u * u)) * (rise - wallH) * 0.86 - Math.max(0, 1 - Math.abs(u) * 5) * 10;
       const t = i / (slices - 1);
       const tone = t < 0.6 ? mix(0x1b3560, 0x258088, t / 0.6) : mix(0x258088, 0xf0c49a, (t - 0.6) / 0.5);
-      g.fillStyle(tone).fillPoints([{ x: cx + u0 * half, y: y - wallH + 1 }, { x: cx + u0 * half, y: top(u0) }, { x: cx + u1 * half + 0.6, y: top(u1) }, { x: cx + u1 * half + 0.6, y: y - wallH + 1 }] as Phaser.Math.Vector2[], true);
+      g.fillStyle(dim(tone)).fillPoints([{ x: cx + u0 * half, y: y - wallH + 1 }, { x: cx + u0 * half, y: top(u0) }, { x: cx + u1 * half + 0.6, y: top(u1) }, { x: cx + u1 * half + 0.6, y: y - wallH + 1 }] as Phaser.Math.Vector2[], true);
     }
     g.fillStyle(look.trim).fillRect(cx - half - 5, y - wallH - 4, half * 2 + 10, 8);
     g.fillStyle(look.trimShade).fillRect(cx - half, y - wallH + 4, half * 2, 3);
     g.fillStyle(lighten(look.trim, 0.3)).fillRect(cx - 1.5, y - rise - 14, 3, 20);
-    g.fillStyle(0xb8476a).fillTriangle(cx + 1, y - rise - 14, cx + 20, y - rise - 8, cx + 1, y - rise - 2);
+    g.fillStyle(dim(0xb8476a)).fillTriangle(cx + 1, y - rise - 14, cx + 20, y - rise - 8, cx + 1, y - rise - 2);
   }
   g.fillStyle(look.brick).fillRect(x - 24, y - 6, w + 48, 30);
   g.fillStyle(look.trim).fillRect(x - 30, y - 12, w + 60, 9);
@@ -638,7 +643,7 @@ function drawDomes(g: G, x: number, y: number, w: number, look: Look): void {
   g.fillStyle(look.trimShade).fillRect(x - 24, y + 24, w + 48, 6);
   // A frieze of glazed tiles.
   for (let px = x - 14, i = 0; px < x + w + 10; px += 26, i++) {
-    g.fillStyle(i % 2 ? look.roof : 0xb8476a).fillPoints([{ x: px, y: y + 10 }, { x: px + 9, y: y + 1 }, { x: px + 18, y: y + 10 }, { x: px + 9, y: y + 19 }] as Phaser.Math.Vector2[], true);
+    g.fillStyle(i % 2 ? look.roof : dim(0xb8476a)).fillPoints([{ x: px, y: y + 10 }, { x: px + 9, y: y + 1 }, { x: px + 18, y: y + 10 }, { x: px + 9, y: y + 19 }] as Phaser.Math.Vector2[], true);
   }
   for (let px = x - 26; px < x + w + 14; px += 38) {
     g.fillStyle(look.wall).fillRect(px, y - 22, 20, 11).fillRect(px + 5, y - 29, 10, 8);
@@ -648,7 +653,8 @@ function drawDomes(g: G, x: number, y: number, w: number, look: Look): void {
 
 /** Wooden ledges are balconies and bridges: give them posts and a hand rope. */
 function drawRails(g: G, level: LevelData): void {
-  const wood = level.theme === 'rung' ? 0xa8735c : level.theme === 'spooky' ? 0x8c78a8 : isManor(level.theme) ? 0xb0a4c8 : 0x7d5446;
+  // Behind the runners and only for show, so they are quieter than the ledge they stand on.
+  const wood = fadeColour(level.theme === 'rung' ? 0xa8735c : level.theme === 'spooky' ? 0x8c78a8 : isManor(level.theme) ? 0xb0a4c8 : 0x7d5446, 'soft', level.theme);
   for (const p of level.oneWay.filter((q) => q.style === 'slab' && q.w <= 340)) {
     const posts = Math.max(2, Math.round(p.w / 70) + 1);
     const step = (p.w - 12) / (posts - 1);

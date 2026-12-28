@@ -1,13 +1,14 @@
 /**
- * The thief race in the Ice world: up a frosty tower.
- * Ice ledges are slippery, the ice bridges break, and icicles drop from the ledge above after a warning.
+ * The thief race in the Ice world: up a frosty tower. Four floors, each with its own move: skate along
+ * the icy street and hop the gap, dodge the icicles and take the snow steps, ride the ice sled, and run
+ * across the breaking ice bridge.
  */
 import { outerRails } from './rails';
-import type { CoinData, LevelData, PathPoint, Platform, TrapData, MoverData, SwingData } from './types';
+import type { CoinData, LevelData, PathPoint, Platform, TrapData, MoverData } from './types';
 
-const GROUND = 1730;
+const GROUND = 1050;
 const STOREY = 170;
-/** Ledge height of storey n (0 is the street, 8 is the roof). */
+/** Ledge height of storey n (0 is the street, 4 is the roof). */
 const at = (n: number): number => GROUND - n * STOREY;
 
 /** A wooden balcony: normal footing. */
@@ -17,6 +18,8 @@ const ice = (x1: number, x2: number, n: number): Platform => ({ x: x1, y: at(n),
 const street = (x1: number, x2: number, surface: 'normal' | 'ice' = 'normal'): Platform => ({
   x: x1, y: GROUND, w: x2 - x1, h: 100, style: 'ground', surface,
 });
+/** A packed snow step standing on storey n: hop up it. */
+const step = (x: number, n: number, h: number): Platform => ({ x, y: at(n) - h, w: 80, h, style: 'stone' });
 const rope = (x: number, n: number) => ({ x, topY: at(n + 1), bottomY: at(n), solidTop: true });
 const crumble = (id: string, x: number, n: number) => ({ id, x, y: at(n), w: 105 });
 /** An icicle hanging under the ledge above storey n. */
@@ -27,78 +30,50 @@ const icicle = (id: string, x: number, n: number, offsetMs = 0): TrapData => ({
 type Point = [number, number];
 const coinPoints: Point[] = [
   [700, at(0) - 24], [760, at(0) - 24], // on the first ice
-  [440, at(1) - 70], // over the gap
-  [640, at(2) - 24], [900, at(2) - 24],
-  [760, at(3) - 70],
-  [577, at(4) - 60],
-  [360, at(5) - 24],
-  [690, at(6) - 70],
-  [570, at(7) - 70],
-  [420, at(8) - 24], [1050, at(8) - 24],
+  [740, at(1) - 24], [290, at(1) - 130], // past the icicles, and on the snow step
+  [725, at(2) - 70], [1120, at(2) - 24], // over the sled's gap
+  [870, at(3) - 24], [600, at(3) - 24], // on the ice bridge
+  [420, at(4) - 24], [660, at(4) - 70], [940, at(4) - 24], [1080, at(4) - 24],
 ];
 const coins: CoinData[] = coinPoints.map(([x, y], i) => ({ id: `i${i}`, x, y }));
 
-// The platforms that carry the climber over what is too wide to jump. The racers ride them too.
-const sled: MoverData = { id: 'sled1', x: 790, y: at(3), w: 110, toX: 620, toY: at(3), speed: 130, pauseMs: 900 };
-const lift: MoverData = { id: 'lift', x: 120, y: at(5), w: 100, toX: 120, toY: at(6), speed: 120, pauseMs: 1000 };
-const swing: SwingData = { id: 'swing1', pivotX: 690, pivotY: at(6) - 141, length: 160, w: 110, angle: 30, periodMs: 3600 };
+// The platform that carries the climber over what is too wide to jump. The racers ride it too.
+const sled: MoverData = { id: 'sled1', x: 560, y: at(2), w: 110, toX: 790, toY: at(2), speed: 150, pauseMs: 900 };
 
 /** The thief's way up. */
-const p = (x: number, n: number, jump = false): PathPoint => ({ x, y: at(n), jump });
-const on = (x: number, n: number, ride: MoverData | SwingData): PathPoint => ({ x, y: at(n), ride });
+const p = (x: number, n: number, jump = false, above = 0): PathPoint => ({ x, y: at(n) - above, jump });
+const on = (x: number, n: number, ride: MoverData): PathPoint => ({ x, y: at(n), ride });
 const thiefPath: PathPoint[] = [
   p(230, 0),
   p(1085, 0),
   p(1250, 0, true), // over the pit
   p(1350, 0),
   p(1350, 1), // rope
-  p(515, 1),
-  p(365, 1, true),
-  p(170, 1),
-  p(170, 2), // rope
+  p(480, 1),
+  p(370, 1, true, 50), // up the snow steps
+  p(290, 1, true, 100),
+  p(215, 2, true),
+  p(530, 2),
+  on(935, 2, sled), // too wide to jump
   p(1340, 2),
   p(1340, 3), // rope
-  p(915, 3),
-  on(600, 3, sled), // too wide to jump
-  p(170, 3),
+  p(170, 3), // over the ice bridge
   p(170, 4), // rope
-  p(885, 4),
-  p(1045, 4, true),
-  p(1340, 4),
-  p(1340, 5), // rope
-  p(248, 5),
-  on(248, 6, lift),
-  p(545, 6),
-  on(835, 6, swing),
-  p(1340, 6),
-  p(1340, 7), // rope
-  p(655, 7),
-  p(485, 7, true),
-  p(170, 7),
-  p(170, 8), // rope
-  p(585, 8),
-  p(735, 8, true),
-  p(1300, 8),
+  p(585, 4),
+  p(735, 4, true),
+  p(1300, 4),
 ];
 
-/** The ledges, storey by storey. Those reaching the sides of the tower end in a rail. */
+/** The ledges, floor by floor. Those reaching the sides of the tower end in a rail. */
 const ledges: Platform[] = [
-  // 1: a first ice bridge that breaks.
-  ice(90, 380, 1), ice(500, 790, 1), wood(1000, 1420, 1),
-  // 2: icicles, with a wide safe start.
-  wood(90, 600, 2), ice(600, 1000, 2), wood(1000, 1420, 2),
-  // 3: a moving ledge.
-  wood(90, 200, 3), ice(200, 450, 3), wood(450, 620, 3), wood(900, 1420, 3),
-  // 4: a long ice bridge.
-  wood(90, 420, 4), wood(735, 900, 4), wood(1030, 1420, 4),
-  // 5: snow bursts and an icicle, then the lift.
-  wood(230, 600, 5), ice(600, 1000, 5), wood(1000, 1420, 5),
-  // 6: the swing over to an ice ledge.
-  wood(230, 575, 6), ice(805, 1180, 6), wood(1180, 1420, 6),
-  // 7: two breaking pieces and a jump.
-  wood(90, 500, 7), ice(640, 790, 7), wood(1000, 1420, 7),
+  // 1: icicles drip along here, with safe wood at both ends.
+  wood(90, 420, 1), ice(420, 1000, 1), wood(1000, 1420, 1),
+  // 2: the sled's gap.
+  wood(90, 560, 2), ice(900, 1420, 2),
+  // 3: the breaking ice bridge.
+  ice(90, 715, 3), wood(1030, 1420, 3),
   // The roof.
-  wood(90, 600, 8), ice(720, 1150, 8), wood(1150, 1420, 8),
+  wood(90, 600, 4), ice(720, 1150, 4), wood(1150, 1420, 4),
 ];
 
 export const iceRace: LevelData = {
@@ -106,32 +81,22 @@ export const iceRace: LevelData = {
   kind: 'thiefRace',
   theme: 'ice',
   width: 1500,
-  height: 1830,
+  height: GROUND + 100,
   spawn: { x: 150, y: GROUND },
-  platforms: [street(0, 500), street(500, 900, 'ice'), street(900, 1120), street(1230, 1500)],
+  platforms: [
+    street(0, 500), street(500, 900, 'ice'), street(900, 1120), street(1230, 1500),
+    step(330, 1, 50), step(250, 1, 100),
+  ],
   oneWay: ledges,
   rails: outerRails(ledges, 90, 1420),
   coins,
   hazards: [],
   helpers: [],
   ladders: [],
-  ropes: [rope(1350, 0), rope(170, 1), rope(1340, 2), rope(170, 3), rope(1340, 4), rope(1340, 6), rope(170, 7)],
-  crumbling: [
-    crumble('c1a', 790, 1), crumble('c1b', 895, 1),
-    crumble('c4a', 420, 4), crumble('c4b', 525, 4), crumble('c4c', 630, 4),
-    crumble('c7a', 790, 7), crumble('c7b', 895, 7),
-  ],
-  movers: [sled, lift],
-  // The pivot puts the platform a touch above ledge height at each end of its swing.
-  swings: [swing],
-  traps: [
-    icicle('ic1', 520, 2), icicle('ic2', 1040, 2, 1200),
-    icicle('ic4', 1220, 4, 600),
-    { id: 'burst1', kind: 'snowBurst', x: 800, y: at(5), offsetMs: 900 },
-    icicle('ic5', 480, 5, 1800),
-    icicle('ic6', 1060, 6, 300),
-    icicle('ic7', 330, 7, 1500),
-  ],
+  ropes: [rope(1350, 0), rope(1340, 2), rope(170, 3)],
+  crumbling: [crumble('c3a', 715, 3), crumble('c3b', 820, 3), crumble('c3c', 925, 3)],
+  movers: [sled],
+  traps: [icicle('ic1', 940, 1), icicle('ic2', 560, 1, 1200)],
   decor: [
     { kind: 'pine', x: 40, y: GROUND, scale: 1.3 },
     { kind: 'snowPile', x: 320, y: GROUND },
@@ -144,13 +109,14 @@ export const iceRace: LevelData = {
   pits: [{ x: 1120, w: 110 }],
   hints: [],
   peek: [
-    { x: 700, y: at(4), caption: 'Watch out for icy ledges' },
-    { x: 1305, y: at(8) - 60, caption: 'Beat the thief to the flag!' },
+    { x: 700, y: at(2), caption: 'Mind the icicles, ride the sled' },
+    { x: 1305, y: at(4) - 60, caption: 'Beat the thief to the flag!' },
   ],
   race: {
-    building: { x: 70, y: at(8), w: 1360, h: GROUND - at(8) },
-    finish: { x: 1260, y: at(8) - 110, w: 90, h: 110 },
-    thiefPace: 0.785,
+    building: { x: 70, y: at(4), w: 1360, h: GROUND - at(4) },
+    finish: { x: 1260, y: at(4) - 110, w: 90, h: 110 },
+    cleanSeconds: 39,
+    thiefPace: 0.72,
     racers: [{ character: 'thief', path: thiefPath }],
   },
 };

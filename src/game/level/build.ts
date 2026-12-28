@@ -8,7 +8,8 @@ import { DIM, TOY, toyBlock } from '../art/cubeScenery';
 import { DECOR_FALL } from '../art/decorSkyCube';
 import { DECOR_MILL } from '../art/decorWorlds';
 import { rug, RUGS } from '../art/desertScenery';
-import { addPlatformImages, decorTexture, spikesTexture } from '../art/levelArt';
+import { faded, standHere } from '../art/tiers';
+import { addPlatformImages, decorPicture, spikesTexture } from '../art/levelArt';
 import { isOwn, paintThiefBack, paintThiefRoof, propTexture, THIEF_HOUSE } from '../art/sceneRungSpooky';
 import { paintKeel } from '../art/skyScenery';
 import { addSnowman } from './snowman';
@@ -112,6 +113,8 @@ export function buildClimbables(ctx: LevelContext): void {
         g.fillStyle(lighten(wood, 0.4)).fillRoundedRect(l.x - 20, l.topY - 70, 40, 3, 1);
       } else {
         const top = l.topY - 26; // rails stick up past the landing
+        // The white rim of things to use, then the rails in their dark line.
+        for (const dx of [-14, 14]) g.lineStyle(11.5, STYLE.white).lineBetween(l.x + dx, top - 1.5, l.x + dx, l.bottomY);
         for (const dx of [-14, 14]) {
           g.lineStyle(8, edge(wood, 0.72)).lineBetween(l.x + dx, top, l.x + dx, l.bottomY);
           g.lineStyle(5, wood).lineBetween(l.x + dx, top, l.x + dx, l.bottomY);
@@ -130,6 +133,7 @@ export function buildClimbables(ctx: LevelContext): void {
 /** A thick twisted rope with a knot at the bottom. */
 export function drawRope(g: Phaser.GameObjects.Graphics, x: number, top: number, bottom: number, colour: number): void {
   const rope = lighten(colour, 0.42);
+  g.lineStyle(12, STYLE.white).lineBetween(x, top, x, bottom); // the white rim of things to use
   g.lineStyle(9, edge(colour, 0.72)).lineBetween(x, top, x, bottom);
   g.lineStyle(5, rope).lineBetween(x, top, x, bottom);
   g.lineStyle(2, shade(rope));
@@ -172,6 +176,7 @@ export class Levers {
     for (const lever of level.levers) {
       const handle = scene.add.graphics({ x: lever.x, y: lever.y - 10 }).setDepth(8);
       const { accent, stone } = PALETTES[level.theme];
+      handle.lineStyle(9.5, STYLE.white).lineBetween(0, 0, 0, -26).fillStyle(STYLE.white).fillCircle(0, -30, 11);
       handle.lineStyle(6, edge(stone, 0.7)).lineBetween(0, 0, 0, -26);
       handle.lineStyle(2, lighten(stone, 0.4)).lineBetween(-1, 0, -1, -25);
       handle.fillStyle(accent).fillCircle(0, -30, 8);
@@ -180,6 +185,7 @@ export class Levers {
       handle.setAngle(-35);
       this.handles.set(lever.id, handle);
       const base = scene.add.graphics().setDepth(9);
+      base.lineStyle(6.5, STYLE.white).strokeRoundedRect(lever.x - 18, lever.y - 14, 36, 14, 5);
       base.fillStyle(PALETTES[level.theme].stone).fillRoundedRect(lever.x - 18, lever.y - 14, 36, 14, 5);
       base.fillStyle(lighten(PALETTES[level.theme].stone, 0.4)).fillRoundedRect(lever.x - 14, lever.y - 12, 28, 3, 1);
       base.lineStyle(STYLE.outline, edge(PALETTES[level.theme].stone, 0.7)).strokeRoundedRect(lever.x - 18, lever.y - 14, 36, 14, 5);
@@ -213,14 +219,14 @@ export function buildDecor(ctx: LevelContext): void {
     if (d.text) buildBoard(ctx, d.x, d.y, d.text);
     if (d.kind === 'snowman') addSnowman(ctx, d);
     const image = ctx.scene.add
-      .image(d.x, d.y + 2, decorTexture(ctx.scene, ctx.level.theme, d.kind))
+      .image(d.x, d.y + 2, decorPicture(ctx.scene, ctx.level.theme, d.kind))
       .setOrigin(0.5, 1)
       .setScale(d.scale ?? 1)
       .setFlipX(d.flip ?? false)
       // The forest backdrop sits behind all other decor.
       // The portal's back half stands inside the nook, so the nook goes behind it.
       .setDepth(d.kind === 'grove' ? -7 : d.kind === 'dreamNook' ? -6.9 : -6);
-    moveManorDecor(ctx.scene, image, d.kind);
+    moveManorDecor(ctx.scene, image, d.kind, ctx.level.theme);
     if (d.kind === 'windmill') addSails(ctx, image);
     if (d.kind === 'waterfall') addWater(ctx, image);
     if (d.kind === 'balloon' || d.kind === 'skyKite') sway(ctx, image, d.kind);
@@ -232,7 +238,7 @@ function addSails({ scene }: LevelContext, mill: Phaser.GameObjects.Image): void
   const { h, hubY, sails } = DECOR_MILL;
   const key = canvasTexture(scene, 'decor-windmill-sails', sails, sails, (c) => paintSails(c, sails));
   const k = mill.scale;
-  const image = scene.add.image(mill.x, mill.y - (h - hubY) * k, key).setScale(k).setDepth(mill.depth + 0.1);
+  const image = scene.add.image(mill.x, mill.y - (h - hubY) * k, faded(scene, key, 'soft', 'countryside')).setScale(k).setDepth(mill.depth + 0.1);
   ambientTween(scene, { targets: image, angle: 360, duration: 21_000, repeat: -1 }, () => void image.setAngle(0));
 }
 
@@ -423,7 +429,7 @@ export function buildHouses(ctx: LevelContext): void {
       block(c, 2, 4, 24, 30, p.stone);
       if (snowy) block(c, 1, 1, 26, 8, 0xf2f9ff, 4);
     });
-    picture('roof', roof.x - 2, roof.y - 2, roof.w + 4, roof.h + 14, 3, (c) => {
+    const paintRoof = (c: C): void => {
       if (cube) {
         // One row of roof blocks with a felt fringe, plum and blue in turn: only the thief's house has these.
         const n = Math.round(roof.w / 34);
@@ -470,6 +476,11 @@ export function buildHouses(ctx: LevelContext): void {
         c.arc(px, 10, 4 + (px % 3), 0, Math.PI);
         c.fill();
       }
+    };
+    picture('roof', roof.x - 2, roof.y - 2, roof.w + 4, roof.h + 14, 3, (c) => {
+      paintRoof(c);
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      standHere(c, ctx.level.theme, 2, roof.w + 4, true, true, { h: roof.h });
     });
     staticBox(ctx, ctx.oneWays, roof);
   });

@@ -500,14 +500,14 @@ async function unchanged(browser) {
     window.__coinChase.race.skipCountdown();
   });
   await t.wait(400);
-  await t.teleport(1350, 1730, 400);
+  await t.teleport(1350, 1050, 400);
   await t.press('up');
-  await t.until((s) => s.onLadder && s.y < 1722, 1500);
+  await t.until((s) => s.onLadder && s.y < 1042, 1500);
   const set = Math.abs((await t.state()).vy);
   const rate = await t.climbRate();
-  const top = await t.until((s) => !s.onLadder && s.onGround && s.y === 1560, 4000);
+  const top = await t.until((s) => !s.onLadder && s.onGround && s.y === 880, 4000);
   await t.releaseAll();
-  // Measured on this rope before the ladder work: 150.0 px/s, standing at the top at y 1560.
+  // Measured on this rope before the ladder work: 150.0 px/s, standing at the top, one floor (170 px) up.
   // The measured rate can be one physics step out over 400 ms, which is 4%.
   check('race:ice: a rope is climbed as fast as before', set === 150 && Math.abs(rate - 150) < 8 && top, `${rate.toFixed(1)} px/s measured, set ${set}`);
   await context.close();

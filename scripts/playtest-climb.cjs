@@ -24,18 +24,20 @@ const SIZES = {
 const STOREY = 170;
 
 /**
- * One real gap in each tower that drops two storeys or more: walk off it from a ledge. `x` is a safe place to
- * start and `edge` where the ledge ends. In the opening race a swing crosses the gap, so wait for it to be away.
+ * The opening race has a real gap that drops two storeys or more: walk off it from a ledge. `x` is a safe place
+ * to start and `edge` where the ledge ends; a swing crosses the gap, so wait for it to be away. The four-floor
+ * thief towers have no gap deeper than one floor (checked below), so their long fall is a jump over a rail.
  */
 const FALLS = {
   openingRace: { storey: 3, x: 870, edge: 805, dir: 'left', away: { swing1: 660, ledge1: 620 } },
-  'race:ice': { storey: 8, x: 520, edge: 600, dir: 'right' },
-  'race:desert': { storey: 8, x: 520, edge: 600, dir: 'right' },
-  'race:normal': { storey: 2, x: 820, edge: 900, dir: 'right' },
-  // Under this gap the next ledge starts right at the edge, so the fall has to get well clear of it.
-  'race:falling': { storey: 2, x: 1080, edge: 1000, dir: 'left', away: { puff: 720 }, clear: 30 },
-  'race:cube': { storey: 6, x: 500, edge: 575, dir: 'right' },
 };
+
+/** The lowest rail on the right of a tower that is two floors up or more, with ledge enough to stand beside it. */
+function highRail(data) {
+  const fits = (r) => data.oneWay.some((p) => p.y === r.y && p.x <= r.x - 90 && p.x + p.w >= r.x);
+  const rails = data.rails.filter((r) => r.x > 1400 && data.spawn.y - r.y >= 2 * STOREY && fits(r)).sort((a, b) => b.y - a.y);
+  return rails[0];
+}
 
 async function open(browser, tag, query) {
   const context = await browser.newContext(SIZES[tag]);
@@ -154,13 +156,25 @@ async function walkOff(t, plan, y) {
   return t.until(async () => (await t.state()).climb.rescuing, 4000);
 }
 
-/** Stands on the ledge, walks off the gap and waits to be floated back. */
+/** Up against the rail, a jump over it: out of the tower and a long way down. */
+async function overTheRail(t) {
+  await t.press('right');
+  await t.wait(700);
+  await t.press('jump');
+  const caught = await t.until(async () => (await t.state()).climb.rescuing, 9000); // a held jump glides in the Falling tower
+  await t.release('jump');
+  await t.release('right');
+  return caught;
+}
+
+/** Stands on a high ledge, makes a long fall and waits to be floated back. */
 async function fallAndReturn(t, id, ok, pictures) {
   const plan = FALLS[id];
   const data = await t.info();
-  const y = data.spawn.y - plan.storey * STOREY;
+  const rail = plan ? null : highRail(data);
+  const y = plan ? data.spawn.y - plan.storey * STOREY : rail.y;
   await t.hook(() => window.__coinChase.setLives(8));
-  await t.teleport(plan.x, y, 700);
+  await t.teleport(plan ? plan.x : rail.x - 90, y, 700);
   const before = await t.state();
   ok(
     'standing high up is remembered as the safe ledge',
@@ -169,7 +183,7 @@ async function fallAndReturn(t, id, ok, pictures) {
   );
   const thiefBefore = (await t.race()).racers[0];
 
-  const caught = await walkOff(t, plan, y);
+  const caught = plan ? await walkOff(t, plan, y) : await overTheRail(t);
   const started = Date.now(); // timed from the catch
   const at = await t.state();
   await t.wait(380);
@@ -201,8 +215,7 @@ async function fallAndReturn(t, id, ok, pictures) {
 /** The outer sides of the tower: walking is stopped by a rail; jumping over it is caught. */
 async function rails(t, id, ok, pictures) {
   const data = await t.info();
-  const half = data.rails.filter((r) => r.x > 1400 && data.spawn.y - r.y >= 2 * STOREY).sort((a, b) => b.y - a.y);
-  const rail = half.find((r) => r.y > Math.min(...data.rails.map((q) => q.y))) ?? half[0];
+  const rail = data.kind === 'thiefRace' ? highRail(data) : data.rails.filter((r) => r.x > 1400 && data.spawn.y - r.y >= 2 * STOREY).sort((a, b) => b.y - a.y)[0];
   await t.teleport(rail.x - 90, rail.y);
   await t.press('right');
   await t.wait(1100);
@@ -225,6 +238,23 @@ async function rails(t, id, ok, pictures) {
   ok('jumping over the rail is caught too', caught && back && q.lives === lives, `y ${q.y}, lives ${q.lives}`);
 }
 
+/** Places (every 20 px) where stepping through a gap in one floor would also miss the floor below it. */
+async function gapsDeeperThanOneFloor(t) {
+  const data = await t.info();
+  const ledges = [...data.oneWay, ...(data.crumbling ?? []).map((c) => ({ ...c, crumbles: true }))];
+  const floors = [];
+  for (const y of [...data.oneWay.map((p) => p.y)].sort((a, b) => a - b)) if (!floors.some((f) => Math.abs(f - y) < 60)) floors.push(y);
+  const at = (x, y) => ledges.some((p) => Math.abs(p.y - y) < 60 && x >= p.x - 14 && x <= p.x + p.w + 14);
+  const deep = [];
+  // The street pits are the hazard of the floor above the first, so only floors with two below them count.
+  for (let i = 0; i + 2 < floors.length; i++) {
+    for (let x = data.race.building.x + 40; x < data.race.building.x + data.race.building.w - 40; x += 20) {
+      if (!at(x, floors[i]) && !at(x, floors[i + 1])) deep.push(`x ${x} under the floor at ${floors[i]}`);
+    }
+  }
+  return deep;
+}
+
 async function raceClimb(browser, tag, id) {
   const name = id.replace('race:', '');
   const ok = (label, pass, detail) => check(`[${tag} ${name}] ${label}`, pass, detail);
@@ -234,14 +264,18 @@ async function raceClimb(browser, tag, id) {
   await t.wait(400);
   await fallAndReturn(t, id, ok, `${name}-bubble`);
   await rails(t, id, ok, `${name}-rail`);
+  if (!FALLS[id]) {
+    const deep = await gapsDeeperThanOneFloor(t);
+    ok('no gap in the tower drops more than one floor', deep.length === 0, deep.join('; ') || 'every gap has a floor under it');
+  }
 
   if (id === 'race:cube') {
     // With less motion asked for, a quick fade instead of the float.
     await t.hook(() => window.__coinChase.forceReducedMotion(true));
-    const plan = FALLS[id];
-    const y = (await t.info()).spawn.y - plan.storey * STOREY;
-    await t.teleport(plan.x, y, 500);
-    const caught = await walkOff(t, plan, y);
+    const rail = highRail(await t.info());
+    const y = rail.y;
+    await t.teleport(rail.x - 90, y, 500);
+    const caught = await overTheRail(t);
     const s = await t.state();
     const back = await t.until(async () => {
       const q = await t.state();

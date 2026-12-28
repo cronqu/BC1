@@ -1,102 +1,77 @@
 /**
- * The thief race in the Desert world: up the sandstone tower.
- * Old planks break, a rug ledge ferries across, and one storey has a light sandstorm. That storey has
- * no gaps and the wind stops well short of its ends, so the storm can only slow a climber down.
+ * The thief race in the Desert world: up the sandstone tower. Four floors, each with its own move: hop the
+ * quicksand, shelter from the sandstorm behind the rocks, ride the flying rug, and run over the old planks
+ * to the stone steps. The stormy floor has no gaps, so the wind can only slow a climber down.
  */
 import { outerRails } from './rails';
-import type { CoinData, LevelData, PathPoint, Platform, MoverData, SwingData } from './types';
+import type { CoinData, LevelData, PathPoint, Platform, MoverData } from './types';
 
-const GROUND = 1730;
+const GROUND = 1050;
 const STOREY = 170;
-/** Ledge height of storey n (0 is the street, 8 is the roof). */
+/** Ledge height of storey n (0 is the street, 4 is the roof). */
 const at = (n: number): number => GROUND - n * STOREY;
 
 const wood = (x1: number, x2: number, n: number): Platform => ({ x: x1, y: at(n), w: x2 - x1, h: 20, style: 'slab' });
 const stone = (x1: number, x2: number, n: number): Platform => ({ x: x1, y: at(n), w: x2 - x1, h: 20, style: 'block' });
+const street = (x1: number, x2: number): Platform => ({ x: x1, y: GROUND, w: x2 - x1, h: 100, style: 'ground' });
 /** A solid rock standing on storey n: hop it, or wait behind it out of the wind. */
-const rock = (x: number, n: number, h = 56): Platform => ({ x, y: at(n) - h, w: 44, h, style: 'stone' });
+const rock = (x: number, n: number): Platform => ({ x, y: at(n) - 48, w: 44, h: 48, style: 'stone' });
+/** A sandstone step standing on storey n: hop up it. */
+const step = (x: number, n: number, h: number): Platform => ({ x, y: at(n) - h, w: 80, h, style: 'stone' });
 const rope = (x: number, n: number) => ({ x, topY: at(n + 1), bottomY: at(n), solidTop: true });
 const crumble = (id: string, x: number, n: number) => ({ id, x, y: at(n), w: 105 });
 
 type Point = [number, number];
 const coinPoints: Point[] = [
-  [700, at(0) - 24], [760, at(0) - 24],
-  [360, at(1) - 70], // over the gap
-  [500, at(2) - 24], [900, at(2) - 24],
-  [650, at(3) - 70], // clear of the lit windows and lanterns
-  [700, at(4) - 24],
-  [677, at(5) - 60],
-  [690, at(6) - 70],
-  [930, at(7) - 70],
-  [420, at(8) - 24], [1050, at(8) - 24],
+  [705, at(0) - 90], [900, at(0) - 24], // over the quicksand
+  [700, at(1) - 24], [1010, at(1) - 24], [360, at(1) - 24], // the windy floor
+  [620, at(2) - 70], [760, at(2) - 70], // on the rug
+  [870, at(3) - 24], [290, at(3) - 130], // planks and steps
+  [420, at(4) - 24], [660, at(4) - 70], [1050, at(4) - 24],
 ];
 const coins: CoinData[] = coinPoints.map(([x, y], i) => ({ id: `d${i}`, x, y }));
 
-// The platforms that carry the climber over what is too wide to jump. The racers ride them too.
-const rug: MoverData = { id: 'rug', x: 790, y: at(3), w: 110, toX: 450, toY: at(3), speed: 130, pauseMs: 900 };
-const lift: MoverData = { id: 'lift', x: 120, y: at(5), w: 100, toX: 120, toY: at(6), speed: 120, pauseMs: 1000 };
-const swing: SwingData = { id: 'swing1', pivotX: 690, pivotY: at(6) - 141, length: 160, w: 110, angle: 30, periodMs: 3600 };
+// The platform that carries the climber over what is too wide to jump. The racers ride it too.
+const rug: MoverData = { id: 'rug', x: 450, y: at(2), w: 110, toX: 790, toY: at(2), speed: 160, pauseMs: 900 };
 
 /** The thief's way up. */
-const p = (x: number, n: number, jump = false): PathPoint => ({ x, y: at(n), jump });
-const on = (x: number, n: number, ride: MoverData | SwingData): PathPoint => ({ x, y: at(n), ride });
+const p = (x: number, n: number, jump = false, above = 0): PathPoint => ({ x, y: at(n) - above, jump });
+const on = (x: number, n: number, ride: MoverData): PathPoint => ({ x, y: at(n), ride });
 const thiefPath: PathPoint[] = [
   p(230, 0),
+  p(640, 0),
+  p(775, 0, true), // over the quicksand
   p(1340, 0),
   p(1340, 1), // rope
-  p(430, 1),
-  p(290, 1, true),
+  p(990, 1),
+  p(850, 1, true), // over a rock
+  p(590, 1),
+  p(450, 1, true), // and another
   p(170, 1),
   p(170, 2), // rope
-  p(600, 2),
-  p(730, 2, true), // over a rock
+  p(430, 2),
+  on(935, 2, rug), // the flying rug
   p(1340, 2),
   p(1340, 3), // rope
-  p(905, 3),
-  on(430, 3, rug), // the rug ledge
-  p(170, 3),
-  p(170, 4), // rope
-  p(440, 4),
-  p(560, 4, true),
-  p(860, 4),
-  p(980, 4, true),
-  p(1340, 4),
-  p(1340, 5), // rope
-  p(180, 5),
-  on(248, 6, lift),
-  p(545, 6),
-  on(835, 6, swing),
-  p(1340, 6),
-  p(1340, 7), // rope
-  p(1010, 7),
-  p(850, 7, true),
-  p(650, 7),
-  p(490, 7, true),
-  p(170, 7),
-  p(170, 8), // rope
-  p(585, 8),
-  p(735, 8, true),
-  p(1300, 8),
+  p(480, 3), // over the old planks
+  p(370, 3, true, 50), // up the stone steps
+  p(290, 3, true, 100),
+  p(215, 4, true),
+  p(585, 4),
+  p(735, 4, true),
+  p(1300, 4),
 ];
 
-/** The ledges, storey by storey. Those reaching the sides of the tower end in a rail. */
+/** The ledges, floor by floor. Those reaching the sides of the tower end in a rail. */
 const ledges: Platform[] = [
-  // 1: two old planks, then a jump.
-  wood(1000, 1420, 1), stone(420, 790, 1), wood(90, 300, 1),
-  // 2: an easy run with one rock to hop.
-  wood(90, 600, 2), stone(600, 1000, 2), wood(1000, 1420, 2),
-  // 3: the rug ledge.
-  wood(900, 1420, 3), wood(90, 450, 3),
-  // 4: the windy storey, with no gaps.
-  wood(90, 600, 4), stone(600, 900, 4), wood(900, 1420, 4),
-  // 5: a long plank bridge, then the lift.
-  wood(90, 200, 5), stone(200, 520, 5), wood(835, 1420, 5),
-  // 6: the swing.
-  wood(230, 575, 6), stone(805, 1180, 6), wood(1180, 1420, 6),
-  // 7: two jumps.
-  wood(1000, 1420, 7), stone(640, 860, 7), wood(90, 500, 7),
+  // 1: the windy floor, with no gaps.
+  wood(90, 600, 1), stone(600, 900, 1), wood(900, 1420, 1),
+  // 2: the rug's gap.
+  wood(90, 450, 2), wood(900, 1420, 2),
+  // 3: old planks.
+  stone(90, 715, 3), wood(1030, 1420, 3),
   // The roof.
-  wood(90, 600, 8), stone(720, 1150, 8), wood(1150, 1420, 8),
+  wood(90, 600, 4), stone(720, 1150, 4), wood(1150, 1420, 4),
 ];
 
 export const desertRace: LevelData = {
@@ -104,12 +79,12 @@ export const desertRace: LevelData = {
   kind: 'thiefRace',
   theme: 'desert',
   width: 1500,
-  height: 1830,
+  height: GROUND + 100,
   spawn: { x: 150, y: GROUND },
   platforms: [
-    { x: 0, y: GROUND, w: 1500, h: 100, style: 'ground' },
-    rock(640, 2, 48),
-    rock(480, 4), rock(900, 4),
+    street(0, 650), street(760, 1500),
+    rock(500, 1), rock(900, 1),
+    step(330, 3, 50), step(250, 3, 100),
   ],
   oneWay: ledges,
   rails: outerRails(ledges, 90, 1420),
@@ -117,16 +92,12 @@ export const desertRace: LevelData = {
   hazards: [],
   helpers: [],
   ladders: [],
-  ropes: [rope(1340, 0), rope(170, 1), rope(1340, 2), rope(170, 3), rope(1340, 4), rope(1340, 6), rope(170, 7)],
-  crumbling: [
-    crumble('c1a', 790, 1), crumble('c1b', 895, 1),
-    crumble('c5a', 520, 5), crumble('c5b', 625, 5), crumble('c5c', 730, 5),
-  ],
-  movers: [rug, lift],
-  // The pivot puts the platform a touch above ledge height at each end of its swing.
-  swings: [swing],
+  ropes: [rope(1340, 0), rope(170, 1), rope(1340, 2)],
+  crumbling: [crumble('c3a', 715, 3), crumble('c3b', 820, 3), crumble('c3c', 925, 3)],
+  movers: [rug],
+  quicksand: [{ id: 'sink1', x: 650, y: GROUND, w: 110, depth: 40 }],
   storms: [
-    { id: 'gust', x: 320, w: 800, y: at(4) - 150, h: 150, direction: -1, idleMs: 4500, warnMs: 2000, activeMs: 2600, strength: 0.8 },
+    { id: 'gust', x: 300, w: 800, y: at(1) - 150, h: 150, direction: 1, idleMs: 4500, warnMs: 2000, activeMs: 2600, strength: 0.8 },
   ],
   decor: [
     { kind: 'palm', x: 40, y: GROUND, scale: 1.2 },
@@ -140,13 +111,14 @@ export const desertRace: LevelData = {
   pits: [],
   hints: [],
   peek: [
-    { x: 700, y: at(4), caption: 'A gusty ledge: rocks keep you safe' },
-    { x: 1305, y: at(8) - 60, caption: 'Beat the thief to the flag!' },
+    { x: 700, y: at(2), caption: 'Rocks in the wind, then a flying rug' },
+    { x: 1305, y: at(4) - 60, caption: 'Beat the thief to the flag!' },
   ],
   race: {
-    building: { x: 70, y: at(8), w: 1360, h: GROUND - at(8) },
-    finish: { x: 1260, y: at(8) - 110, w: 90, h: 110 },
-    thiefPace: 0.825,
+    building: { x: 70, y: at(4), w: 1360, h: GROUND - at(4) },
+    finish: { x: 1260, y: at(4) - 110, w: 90, h: 110 },
+    cleanSeconds: 40,
+    thiefPace: 0.69,
     racers: [{ character: 'thief', path: thiefPath }],
   },
 };

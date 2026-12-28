@@ -23,6 +23,7 @@ import { BLOSSOM, TURF } from './skyScenery';
 import { DUSKLEAF, MOONLIT, MOSS, pumpkin } from './spookyScenery';
 import { mix, STYLE, type ThemeId } from './style';
 import { calm } from '../motion';
+import { fade } from './tiers';
 
 const W = 144;
 const H = 126;
@@ -345,6 +346,7 @@ export function mayaCoverTexture(scene: Phaser.Scene, theme: ThemeId): string {
   return canvasTexture(scene, `maya-cover-${theme}`, W, H, (c) => {
     coverOf(theme)(c);
     grain(c, W, H, 0.09);
+    fade(c, 'soft', theme); // as quiet as the plants round it, so it does not give her away
   });
 }
 

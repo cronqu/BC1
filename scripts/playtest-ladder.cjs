@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { driver } = require('./playtest-ice.cjs');
+const { climbTower } = require('./playtest-race.cjs'); // the shared floor-by-floor tower player
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 // Hearts at the start. 8, except when the settings playtest runs these checks with Easy mode on.
@@ -12,7 +13,7 @@ const SHOTS = path.join(__dirname, '..', 'playtest-shots', process.env.SHOTS_SUB
 const WORLD = '?level=world:ladder';
 const G = 1650;
 const at = (n) => G - n * 150; // world ledges
-const up = (n) => 1730 - n * 170; // race ledges
+const up = (n) => 1050 - n * 170; // race ledges
 const results = [];
 const errors = [];
 
@@ -775,18 +776,17 @@ async function falls(d) {
   s = await d.state();
   check('off the third terrace: caught, back up there', fell && s.lives === FULL && Math.abs(s.y - at(3)) < 2, `x ${s.x.toFixed(0)} y ${s.y}, lives ${s.lives}`);
 
-  // The race: the only two-storey drop is where cracking planks lie over a gap.
+  // The race: under its cracking planks is a whole floor, so they drop a climber one storey and no more.
   await d.go('?level=race:ladder&score=100');
   await d.hook(() => window.__coinChase.race.skipCountdown());
   await d.hook(() => window.__coinChase.race.setSpeedMultiplier(0.02));
   await d.calm();
-  await d.teleport(460, up(3), 900);
-  // Stand on the planks over the gap below until they give way, between the two hop-ladder tops
-  // underneath (either would catch the hero early, which is a short harmless drop, not a rescue).
-  await d.walk(650, { tolerance: 14 });
-  fell = await caught();
+  const rescues = (await d.state()).climb.rescues;
+  await d.teleport(982, up(2), 100);
+  const down = await d.until((t) => t.onGround && t.y > up(2) + 100, 6000);
+  await d.wait(500);
   s = await d.state();
-  check('in the race, through cracked planks and the gap below: caught, back where they were', fell && s.lives === FULL && Math.abs(s.y - up(3)) < 2, `x ${s.x.toFixed(0)} y ${s.y}, lives ${s.lives}`);
+  check('in the race, through the cracked planks: down one floor only, unhurt', down && s.lives === FULL && s.climb.rescues === rescues && Math.abs(s.y - up(1)) < 2, `x ${s.x.toFixed(0)} y ${s.y}, lives ${s.lives}`);
 }
 
 /** A patient child, waiting a whole second after it rests, still gets on and off every moving ladder. */
@@ -810,57 +810,16 @@ async function moving(d) {
   await d.go('?level=race:ladder&score=100');
   await d.hook(() => window.__coinChase.race.skipCountdown());
   await d.hook(() => window.__coinChase.race.setSpeedMultiplier(0.02));
-  await d.teleport(760, up(3), 500);
-  if (Math.abs((await d.state()).x - 800) > 10) await d.walk(800, { tolerance: 8 });
+  await d.teleport(440, up(1), 500);
   const out = await d.freshOut('tower-roll', 4500);
   await d.pass(LAZY);
-  const climbed = out && (await d.climbUp(up(4)));
+  const climbed = out && (await d.climbUp(up(2)));
   let s = await d.state();
   check('the race: the rolling short cut, a second late, still climbed', climbed && s.lives === FULL, `y ${s.y.toFixed(0)}`);
-  await d.teleport(380, up(6), 500);
-  const rode = await d.ride({ id: 'tower-slide', board: 420, from: { x: 420 }, to: { x: 980 }, top: up(7), off: 1, done: (t) => t.x > 990 && Math.abs(t.y - up(7)) < 2, lazy: LAZY });
+  await d.teleport(300, up(3), 500);
+  const rode = await d.ride({ id: 'tower-slide', board: 300, from: { x: 300 }, to: { x: 560 }, top: up(4), off: 1, done: (t) => t.x > 575 && Math.abs(t.y - up(4)) < 2, lazy: LAZY });
   s = await d.state();
   check('the race: the sliding short cut, waiting a second at each end', rode && s.lives === FULL, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)}`);
-}
-
-/** Climbs the ladder tower with real keys (the ladders that stand still). */
-async function climbTower(d) {
-  const rise = (x, storey) => async () => d.climbAt(x, up(storey));
-  const floors = [
-    async () => (await d.travel(1260)) && rise(1280, 1)(),
-    async () => (await d.travel(240, { jumps: [995] })) && rise(220, 2)(),
-    // Over the tops of the two ladders, as stepping stones.
-    async () => (await d.travel(1260, { jumps: [530, 705] })) && rise(1280, 3)(),
-    async () => (await d.travel(220)) && rise(200, 4)(),
-    async () => (await d.travel(1260)) && rise(1280, 5)(),
-    async () => (await d.travel(220)) && rise(200, 6)(),
-    async () => (await d.travel(1260)) && rise(1280, 7)(),
-    async () => (await d.travel(240, { jumps: [720] })) && rise(220, 8)(),
-    async () => d.travel(1215), // the flag stops the player here
-  ];
-  let slips = 0;
-  const split = [];
-  let last = await d.clock();
-  for (let storey = 0; storey < floors.length; storey++) {
-    if (storey) {
-      const now = await d.clock();
-      split.push(((now - last) / 1000).toFixed(1));
-      last = now;
-    }
-    let ok = false;
-    for (let tries = 0; tries < 3 && !ok; tries++) {
-      const phase = (await d.hook(() => window.__coinChase.race.state()))?.phase;
-      if (phase !== 'running') return { storey, slips, split };
-      ok = await floors[storey]();
-      if (!ok) {
-        slips++;
-        const s = await d.state();
-        console.log(`      storey ${storey} again: at ${s.x.toFixed(0)},${s.y.toFixed(0)}`);
-        storey = Math.min(floors.length - 1, Math.max(0, Math.round((1730 - s.y) / 170)));
-      }
-    }
-  }
-  return { storey: floors.length, slips, split };
 }
 
 async function race(d) {
@@ -891,8 +850,7 @@ async function race(d) {
     return { fastest: Math.min(...times), mean: times.reduce((a, b) => a + b) / times.length };
   }, place);
   const began = await d.clock();
-  const { storey, slips, split } = await climbTower(d);
-  console.log(`      seconds per storey: ${split.join(' ')}`);
+  const { floor, failure } = await climbTower(d.page, 'ladder');
   await d.press('right'); // on to the flag
   await d.poll(async () => (await state())?.phase === 'over', 3000);
   const seconds = ((await d.clock()) - began) / 1000;
@@ -901,9 +859,9 @@ async function race(d) {
   await d.shot('24-race-top');
   const over = await state();
   const lives = (await d.state()).lives;
-  check('the thief race can be won with real keys at the thief\'s true speed', over.phase === 'over' && over.banner?.good !== false && lives === FULL, `reached part ${storey}, ${slips} slips, lives ${lives}`);
+  check('the thief race can be won with real keys at the thief\'s true speed', over.phase === 'over' && over.banner?.good !== false && lives === FULL, `reached floor ${floor} of 4${failure ? `, ${failure}` : ''}, lives ${lives}`);
   console.log(`      bot ${seconds.toFixed(1)} s; thief at world position ${place}: fastest ${thief.fastest.toFixed(1)} s, mean ${thief.mean.toFixed(1)} s`);
-  check('the thief needs at least 50% longer than the clean climb', slips === 0 && thief.fastest >= seconds * 1.5, `${((thief.fastest / seconds - 1) * 100).toFixed(0)}% longer at the thief's fastest`);
+  check('the thief needs at least 50% longer than the clean climb', !failure && thief.fastest >= seconds * 1.5, `${((thief.fastest / seconds - 1) * 100).toFixed(0)}% longer at the thief's fastest`);
   await d.wait(900);
   await d.page.keyboard.press('Enter');
   const story = await d.poll(async () => (await d.menu())?.storyId === 'world:ladder:end', 4000);

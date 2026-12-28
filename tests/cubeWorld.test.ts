@@ -105,7 +105,6 @@ describe('the Cube world', () => {
 
   it('gives its thief a time that leaves a child room for mistakes', () => {
     const level = getLevel('race:cube')!;
-    expect(level.cubeRooms).toBeUndefined();
     // Cube is the fifth world in the default order, so the thief has had four speed steps.
     const position = CONFIG.worlds.defaultOrder.indexOf('cube');
     const speed = thiefSpeed(level.race!, position);
@@ -120,8 +119,19 @@ describe('the Cube world', () => {
       }
     }
     console.log('cube race, typical thief seconds at its default position:', (total / 100).toFixed(1));
-    // A clean climb by real keys takes about 66 seconds (scripts/playtest-cube.cjs).
-    expect(total / 100).toBeGreaterThan(100);
-    expect(total / 100).toBeLessThan(116);
+    // A clean climb by real keys takes about 37 seconds (scripts/playtest-race.cjs).
+    expect(total / 100).toBeGreaterThan(58);
+    expect(total / 100).toBeLessThan(72);
+  });
+
+  it('puts one turning room in its race, the gentlest one, which cannot trap anyone', () => {
+    const rooms = getLevel('race:cube')!.cubeRooms!;
+    expect(rooms).toHaveLength(1);
+    // The same room that teaches turning in the world: one turn, proven above from every spot.
+    const first = cubeWorldRooms.find((r) => r.id === 'first')!;
+    expect(rooms[0].layout).toEqual(first.layout);
+    const s = solver(rooms[0]);
+    expect(s.fewestTurns()).toBe(1);
+    expect(s.traps()).toEqual([]);
   });
 });

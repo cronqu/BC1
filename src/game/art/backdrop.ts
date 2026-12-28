@@ -19,6 +19,7 @@ import { paintMoon, SPOOKY_LAYERS } from './spookyScenery';
 import { isManor, isRoom } from './manorKit';
 import { MANOR_LAYERS, paintRoom } from './manorScenery';
 import { mix, PALETTES, type Palette, type ThemeId } from './style';
+import { fade, fadeSky } from './tiers';
 
 export { cottage, falls, LAYER_H, LAYER_W } from './sceneryKit';
 
@@ -567,11 +568,13 @@ export function midTexture(scene: Phaser.Scene, theme: ThemeId, horizon: number)
       c.globalCompositeOperation = 'destination-out';
       c.fillStyle = gradient(c, 0, LAYER_H - 40, 0, LAYER_H - 4, [[0, 0x000000, 0], [1, 0x000000]]);
       c.fillRect(0, LAYER_H - 40, LAYER_W, 40);
+      fade(c, 'backdrop', theme);
       return;
     }
     const floor = floorColour(theme);
     c.fillStyle = gradient(c, 0, LAYER_H - 24, 0, LAYER_H - 2, [[0, floor, 0], [1, floor]]);
     c.fillRect(0, LAYER_H - 24, LAYER_W, 24);
+    fade(c, 'backdrop', theme);
   });
 }
 
@@ -617,6 +620,7 @@ export function vistaTexture(scene: Phaser.Scene, theme: ThemeId, width: number,
         }
       }
     }
+    fadeSky(c, theme);
   });
 }
 

@@ -4,7 +4,7 @@
  */
 import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
-import { Brush, DEFAULT_THEME, inkOf, lightFor, paintCharacter, tones, type FormOptions } from './characterPaint';
+import { friendRim, Brush, DEFAULT_THEME, inkOf, lightFor, paintCharacter, tones, type FormOptions } from './characterPaint';
 import { STYLE, lighten, shade, type ThemeId } from './style';
 
 export const CHARACTER_SIZE = { w: 48, h: 56 } as const;
@@ -422,7 +422,7 @@ const HELPER = { key: 'helper', w: CONFIG.helper.width + 4, h: CONFIG.helper.hei
 
 /** The helper creature under the texture key the levels use. */
 export function paintHelper(scene: Phaser.Scene, theme: ThemeId = DEFAULT_THEME, again = false): void {
-  paintCharacter(scene, HELPER.key, HELPER.w, HELPER.h, 1, lightFor(theme), snibbet, again);
+  paintCharacter(scene, HELPER.key, HELPER.w, HELPER.h, 1, lightFor(theme), snibbet, again, { colour: STYLE.warning });
 }
 
 const DRAW: Record<string, (b: Brush) => void> = {
@@ -446,7 +446,7 @@ function paintAll(scene: Phaser.Scene, theme: ThemeId, again: boolean): void {
   const town: readonly string[] = CHARACTER_KEYS.townspeople;
   for (const [key, draw] of Object.entries(DRAW)) {
     if (again && town.includes(key)) continue;
-    paintCharacter(scene, key, CHARACTER_SIZE.w, CHARACTER_SIZE.h, 1, lightFor(theme), draw, again);
+    paintCharacter(scene, key, CHARACTER_SIZE.w, CHARACTER_SIZE.h, 1, lightFor(theme), draw, again, friendRim(lightFor(theme)));
   }
 }
 
