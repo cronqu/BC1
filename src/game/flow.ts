@@ -130,7 +130,8 @@ export function devManorArrive(style: FloorStyle | null, floor = 1, chased = 0):
 export function start(from: Phaser.Scene): void {
   if (import.meta.env.DEV) {
     // Development shortcuts: ?level=practice, ?level=world:ice&score=64&lives=3, ?level=race:ice&peek=1,
-    // ?scene=Slides, ?scene=Story&story=world:ice:start, ?level=race:ice&position=2 (0 is the first world played)
+    // ?scene=Slides, ?scene=Story&story=world:ice:start, ?level=race:ice&position=2 (0 is the first world played),
+    // ?level=world:ice&score=120&wait=1 (keep the thief's wait for Maya)
     const params = new URLSearchParams(window.location.search);
     const id = params.get('level');
     const sceneKey = params.get('scene');
@@ -172,7 +173,12 @@ export function start(from: Phaser.Scene): void {
       }
       const score = params.get('score');
       const lives = params.get('lives');
-      if (score !== null) session.override({ score: Number(score) });
+      // A score set by hand also ends the thief's wait for Maya, so ?score=100 still calls the race at once.
+      // Add &wait=1 to keep her to be reached first.
+      if (score !== null) {
+        session.override({ score: Number(score) });
+        if (params.get('wait') !== '1') session.passCompanion();
+      }
       if (lives !== null) session.override({ lives: Number(lives) });
       const stop = id ? level(id) : { scene: sceneKey as string };
       go(from, params.get('peek') === '1' ? withPeek(stop) : stop);

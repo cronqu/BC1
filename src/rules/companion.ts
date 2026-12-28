@@ -4,7 +4,7 @@
  * null while the dog waits, the time left while riding, 0 once the ride is over.
  */
 import { CONFIG } from '../config';
-import { collectCoins } from './points';
+import { collectCoins, hasReachedTarget } from './points';
 import type { GameState } from './types';
 
 export type RidePhase = 'waiting' | 'riding' | 'done';
@@ -64,6 +64,75 @@ export function holdsThiefAlert(
   hold: boolean = CONFIG.companion.holdThiefAlert,
 ): boolean {
   return now.coinsFlying > 0 || (hold && (ridePhase(state) === 'riding' || now.settling));
+}
+
+// ----- The thief's call waits for Maya -----
+
+/** Where Maya hides. `onward` is the way the route goes from her ledge, in a world that climbs or drops. */
+export interface HidingSpot {
+  x: number;
+  y: number;
+  onward?: 'up' | 'down';
+}
+
+/**
+ * True when the hero, at (x, feetY), has gone past her hiding place along the route. Every route goes on to the
+ * right from there. In a world that drops, being that far right also has to be no higher up than `slack` above
+ * her ledge, and in a world that climbs no lower than `slack` below it: further right but on an earlier storey
+ * does not count. Further along the route (lower in the one, higher in the other) always does.
+ */
+export function isPastCompanion(
+  spot: HidingSpot,
+  x: number,
+  feetY: number,
+  passPx: number = CONFIG.companion.passPx,
+  slack: number = CONFIG.companion.passSlackPx,
+): boolean {
+  if (!(x > spot.x + passPx)) return false;
+  if (spot.onward === 'down') return feetY >= spot.y - slack;
+  if (spot.onward === 'up') return feetY <= spot.y + slack;
+  return true;
+}
+
+/** The hero walked past her without finding her: she counts as reached for the rest of this visit. */
+export function passCompanion(state: GameState): GameState {
+  if (ridePhase(state) !== 'waiting' || state.progress.companionPassed) return { ...state };
+  return { ...state, progress: { ...state.progress, companionPassed: true } };
+}
+
+/**
+ * True while the thief's call waits because Maya has not been reached in this visit. `hasMaya` is false in a
+ * world with nowhere for her to hide. A ride under way is not this wait: `holdsThiefAlert` holds it.
+ */
+export function alertAwaitsMaya(state: GameState, hasMaya: boolean, waits: boolean = CONFIG.companion.alertWaitsForMaya): boolean {
+  const { raceActive, companionPassed } = state.progress;
+  return waits && hasMaya && !raceActive && !companionPassed && ridePhase(state) === 'waiting';
+}
+
+/** True when the hint about the wait is due: the score has reached the target, and it has not been said. */
+export function waitHintDue(state: GameState, hasMaya: boolean, waits?: boolean): boolean {
+  return alertAwaitsMaya(state, hasMaya, waits) && hasReachedTarget(state) && !state.progress.companionHinted;
+}
+
+export function markWaitHinted(state: GameState): GameState {
+  return { ...state, progress: { ...state.progress, companionHinted: true } };
+}
+
+/**
+ * The most points a player can hold on reaching her hiding place, having started the world with none: every coin
+ * and every secret's payout up to the far side of the spot that finds her, and the stash. Every route runs from
+ * left to right up to there, so "before her" is "to the left". Level design keeps this within
+ * CONFIG.points.beforeCompanionMax (tests/companion.test.ts).
+ */
+export function pointsBeforeCompanion(
+  spot: HidingSpot,
+  lying: { coins: readonly { x: number }[]; secrets: readonly { x: number; pays: number }[]; stash?: { x: number } },
+): number {
+  const reach = spot.x + CONFIG.companion.touchHalfWidth;
+  const coins = lying.coins.filter((c) => c.x <= reach).length;
+  const bonus = lying.secrets.filter((s) => s.x <= reach).reduce((sum, s) => sum + s.pays, 0);
+  const stash = lying.stash && lying.stash.x <= reach ? CONFIG.points.stashCoins : 0;
+  return (coins + bonus + stash) * CONFIG.points.perCoin;
 }
 
 export interface Bark {

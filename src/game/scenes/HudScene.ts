@@ -48,8 +48,12 @@ const HINTS: Record<HintId, { keys: string; touch: string }> = {
   glide: { keys: 'Hold jump (Space) to glide', touch: 'Hold the jump button to glide' },
   // The Mansion's kitchen: slippery like ice, but it is soap.
   mopped: { keys: 'Wet floor! Let go early to stop', touch: 'Wet floor! Let go early to stop' },
-  // Maya mode: the first time the waiting dog is near.
+  // The thief's call is waiting for Maya (rules/companion.ts). The level says when: once in each visit.
+  maya: { keys: CONFIG.companion.waitHint.world, touch: CONFIG.companion.waitHint.world },
+  mayaManor: { keys: CONFIG.companion.waitHint.mansion, touch: CONFIG.companion.waitHint.mansion },
 };
+
+const isWaitHint = (id: HintId | undefined): boolean => id === 'maya' || id === 'mayaManor';
 
 /** Saves can happen before the HUD is running (entering a world), so note them as they come. */
 let unseenSave: SavedInfo | null = null;
@@ -412,7 +416,8 @@ export class HudScene extends Phaser.Scene {
     const next = !this.hint && !this.banner && !ui.race?.count ? this.hintQueue.shift() : undefined;
     if (next) {
       const text = HINTS[next][this.isTouch ? 'touch' : 'keys'];
-      this.hint = { box: this.pill(text, CONFIG.hud.hintY, 0xffffff), msLeft: CONFIG.hud.hintMs, id: next };
+      const ms = isWaitHint(next) ? CONFIG.companion.waitHint.ms : CONFIG.hud.hintMs;
+      this.hint = { box: this.pill(text, CONFIG.hud.hintY, 0xffffff), msLeft: ms, id: next };
     }
   }
 
@@ -498,10 +503,14 @@ export class HudScene extends Phaser.Scene {
   private queueHint(id: HintId): void {
     // Maya mode: nothing to dodge, so these wait for a time when they are true.
     if (ui.ride && (id === 'quicksand' || id === 'storm' || id === 'ghost')) return;
-    if (this.seenHints.has(id)) return;
-    this.seenHints.add(id);
+    if (!isWaitHint(id)) { // that one comes again in the next world
+      if (this.seenHints.has(id)) return;
+      this.seenHints.add(id);
+    }
     // A hint about something within reach right now jumps the queue and replaces the old one.
     if (id !== 'move' && id !== 'jump') {
+      // The word about Maya comes back after it: it is only said once.
+      if (isWaitHint(this.hint?.id) && this.hint!.msLeft > 0) this.hintQueue.unshift(this.hint!.id!);
       this.hintQueue.unshift(id);
       if (this.hint) this.hint.msLeft = 0;
     } else {
@@ -551,7 +560,9 @@ export class HudScene extends Phaser.Scene {
   /** The banner as the ride starts. It takes the world name's place, so hints wait for it. */
   private showRide(): void {
     // The banner's place is the hints' place: one already up gives way, and comes back after it.
-    if (this.hint?.id) this.hintQueue.unshift(this.hint.id);
+    // Found her: nothing left to say about where she is.
+    this.hintQueue = this.hintQueue.filter((id) => !isWaitHint(id));
+    if (this.hint?.id && !isWaitHint(this.hint.id)) this.hintQueue.unshift(this.hint.id);
     this.hint?.box.destroy();
     this.hint = null;
     this.banner?.box.destroy();

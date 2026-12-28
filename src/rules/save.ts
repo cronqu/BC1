@@ -154,6 +154,8 @@ const gameState = shape<GameState>({
     powerUps: list(oneOf(POWER_UPS)),
     spentPowerUps: list(oneOf(POWER_UPS)),
     companionMs: nullable(amount), // Maya mode
+    companionPassed: bool,
+    companionHinted: bool,
   }),
   mansion: shape({
     styleOrder: permutation(CONFIG.mansion.floorStyles),
@@ -209,11 +211,19 @@ function fromVersion3(data: Loose): Loose {
   };
 }
 
-/** Version 4 had no settings in the save: the device's own are used until the player changes one. */
+/**
+ * Version 4 had no settings in the save (the device's own are used until the player changes one), and did not
+ * remember walking past Maya, or saying that the thief's call waits for her.
+ */
 function fromVersion4(data: Loose): Loose {
   const state = data.state as Loose | null | undefined;
   if (state?.version !== 4) return fail();
-  return { ...data, version: 5, state: { ...state, version: 5, settings: null } };
+  const progress = state.progress as Loose | null | undefined;
+  return {
+    ...data,
+    version: 5,
+    state: { ...state, version: 5, settings: null, progress: progress && { companionPassed: false, companionHinted: false, ...progress } },
+  };
 }
 
 export function deserialize(saved: string | null | undefined): LoadResult {

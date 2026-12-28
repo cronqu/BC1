@@ -8,6 +8,7 @@
  */
 import { CONFIG } from '../config';
 import { NAMES } from '../names';
+import { moveCoins, type CoinMoves } from './moveCoins';
 import type { CoinData, CubeRoomData, LevelData, Platform } from './types';
 
 const GROUND = 420;
@@ -159,10 +160,21 @@ const optional: Point[] = [
   ...row(9555, 288, 3, 30),
 ];
 
-const coins: CoinData[] = [
-  ...main.map(([x, y], i) => ({ id: `m${i}`, x, y })),
-  ...optional.map(([x, y], i) => ({ id: `o${i}`, x, y })),
-];
+// Moved from before Maya to past her, so that she is met before 100 points (CONFIG.points.beforeCompanionMax).
+const pastMaya: CoinMoves = {
+  // A higher line past the shady hollow
+  m3: [7620, 340], m14: [7656, 340], m18: [7692, 340],
+  // Between the star room and the prickly room
+  m20: [8576, 396], m23: [8612, 396], o1: [8648, 396], o3: [8684, 396], o5: [8720, 396],
+};
+
+const coins: CoinData[] = moveCoins(
+  [
+    ...main.map(([x, y], i) => ({ id: `m${i}`, x, y })),
+    ...optional.map(([x, y], i) => ({ id: `o${i}`, x, y })),
+  ],
+  pastMaya,
+);
 
 /** The row of note blocks on the play mat (see game/level/noteBlocks.ts): each one rings when stepped on. */
 export const NOTE_BLOCKS = [0, 1, 2, 3, 2, 1, 0].map((note, i) => ({ x: 1310 + i * 44, y: GROUND, note }));

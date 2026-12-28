@@ -273,7 +273,8 @@ async function dataChecks(d, page) {
   console.log(`      coins: main ${main}, optional ${total - main}, total ${total}; before the house: main ${mainBefore}, all ${before.length}; width ${level.width}`);
   check('at least 90 coins', total >= 90, `${total}`);
   check('coins and stash are worth at least 140', total + 50 >= 140, `${total + 50}`);
-  check('before the house: 26 to 30 main coins, at most 40 in all', mainBefore >= 26 && mainBefore <= 30 && before.length <= 40, `${mainBefore}, ${before.length}`);
+  // 18, not the 26 of before: coins were thinned so that Maya comes before 100 points.
+  check('before the house: 18 to 30 main coins, at most 40 in all', mainBefore >= 18 && mainBefore <= 30 && before.length <= 40, `${mainBefore}, ${before.length}`);
 
   const h = level.houses[0];
   const solids = [
@@ -644,14 +645,14 @@ async function route(d) {
     return;
   }
 
-  // The alert: take the stash with the score the run has earned.
+  // The stash, with the score the run has earned. Maya is still further on, and from nothing there are not yet
+  // 100 points to have (CONFIG.points.beforeCompanionMax), so the thief stays quiet.
   const sneaked = await d.walk(7480);
   await step('into the house', sneaked);
   await d.tap('action');
+  await d.wait(600);
   const s = await d.state();
-  const alerted = await d.until((q) => q.alerting || q.kind === 'thiefRace', 3000);
-  if (s.score >= 100) check('route: reaching 100 points calls the thief', alerted, `score ${s.score}`);
-  else console.log(`      score after the stash: ${s.score} (under 100, so no alert yet)`);
+  check('route: from nothing, the stash still leaves the score under 100 before Maya', s.stashTaken && s.score < 100 && !s.alerting, `score ${s.score}`);
 }
 
 /**
@@ -713,17 +714,20 @@ function mainParts(d, stopped) {
 /** The coin budget: the stash, not the walk up to the house, is what usually reaches 100. */
 async function budget(d, page) {
   const hook = (fn, arg) => page.evaluate(fn, arg);
-  /** Start at a chosen score, with every optional coin already gone, so only main-path coins count. */
-  const enter = async (score) => {
+  /**
+   * Start at a chosen score, with every optional coin already gone, so only main-path coins count. `wait` keeps
+   * the thief's wait for Maya, which a score set by shortcut would otherwise end.
+   */
+  const enter = async (score, wait = false) => {
     await d.releaseAll();
-    await page.goto(`${BASE}/?level=world:ice&score=${score}&lives=${FULL}`);
+    await page.goto(`${BASE}/?level=world:ice&score=${score}&lives=${FULL}${wait ? '&wait=1' : ''}`);
     await page.waitForFunction(() => window.__coinChase?.getState()?.levelId === 'world:ice');
     await d.wait(900);
-    await hook((n) => {
+    await hook(([n, keepWait]) => {
       const api = window.__coinChase;
       for (const c of api.elements().coins) if (c.id.startsWith('o')) api.collectCoin(c.id);
-      api.setScore(n);
-    }, score);
+      api.setScore(n, { keepWait });
+    }, [score, wait]);
   };
   const stopped = async () => {
     const s = await d.state();
@@ -765,7 +769,8 @@ async function budget(d, page) {
   const took = await d.state();
   check('entering with 60: the stash reaches 100 and calls the thief', fired && took.stashTaken && took.score >= 100, `score ${took.score}`);
 
-  await enter(0);
+  await enter(0, true);
+  const maya = (await d.info()).companion;
   // The level changes to the race a moment after the thief is called, which a slow machine can miss
   // between two readings. So the page itself notes the state in the frame the alert fires.
   await hook(() => {
@@ -791,7 +796,7 @@ async function budget(d, page) {
     const given = await hook((lost) => {
       const api = window.__coinChase;
       const at = api.getState();
-      if (lost) api.setScore(at.score + lost);
+      if (lost) api.setScore(at.score + lost, { keepWait: true });
       let coins;
       try {
         coins = api.elements().coins;
@@ -812,8 +817,8 @@ async function budget(d, page) {
   await d.until((s) => s.alerting, 1500);
   const end = (await hook(() => window.__alertAt)) ?? (await d.state());
   check(
-    'entering with 0: the main path with the stash reaches 100 before the level ends',
-    end.alerting && end.stashTaken && end.score >= 100 && end.x < 10900,
+    'entering with 0: the main path with the stash reaches 100 after Maya and before the level ends',
+    end.alerting && end.stashTaken && end.score >= 100 && end.x > maya.x && end.x < 10900,
     `score ${end.score} at x ${end.x.toFixed(0)}, lives ${end.lives}; given ${missed} missed coins and ${refunded} lost points`,
   );
 }
@@ -836,7 +841,8 @@ async function restartAndAlert(d, page) {
   );
   await d.fresh();
   await d.wait(900);
-  await page.evaluate(() => window.__coinChase.setScore(98));
+  // One coin short, with one coin lying on the way (the other that lay here is now past Maya).
+  await page.evaluate(() => window.__coinChase.setScore(99));
   await d.walk(420, { stop: false });
   const alerted = await d.until((s) => s.alerting, 2500);
   await d.wait(300);

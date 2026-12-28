@@ -4,6 +4,7 @@
  * onto spikes. Coin ids starting "m" lie on the main path, "o" are optional extras.
  */
 import { NAMES } from '../names';
+import { moveCoins, type CoinMoves } from './moveCoins';
 import type { CoinData, LevelData, Platform } from './types';
 
 const GROUND = 420;
@@ -81,10 +82,27 @@ const optional: Point[] = [
   ...row(8925, 316, 4, 30),
 ];
 
-const coins: CoinData[] = [
-  ...main.map(([x, y], i) => ({ id: `m${i}`, x, y })),
-  ...optional.map(([x, y], i) => ({ id: `o${i}`, x, y })),
-];
+// Moved from before Maya to past her, so that she is met before 100 points (CONFIG.points.beforeCompanionMax).
+const pastMaya: CoinMoves = {
+  // Past the spikes
+  m0: [7985, 396], m9: [8015, 396], m14: [8045, 396],
+  // After the shady hollow
+  m17: [8348, 396], m18: [8381, 396], m22: [8414, 396], m26: [8447, 396],
+  // A higher line to jump for
+  m28: [8000, 340], m29: [8028, 340], m31: [8056, 340],
+  // After the long leap
+  m33: [8840, 396], m36: [8870, 396],
+  // The last run to the tall building
+  o2: [10270, 396], o5: [10310, 396], o6: [10346, 396], o8: [10382, 396], o9: [10500, 396], o11: [10536, 396], o13: [10572, 396],
+};
+
+const coins: CoinData[] = moveCoins(
+  [
+    ...main.map(([x, y], i) => ({ id: `m${i}`, x, y })),
+    ...optional.map(([x, y], i) => ({ id: `o${i}`, x, y })),
+  ],
+  pastMaya,
+);
 
 /** The row of clay pots in the camp, one of which hides a friendly lizard (see game/level/lizard.ts). */
 export const LIZARD_POTS = [720, 768, 816].map((x) => ({ x, y: GROUND }));

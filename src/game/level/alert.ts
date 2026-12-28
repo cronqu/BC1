@@ -9,7 +9,7 @@ import { audio } from '../audio';
 import { reducedMotion } from '../motion';
 
 export function showThiefAlert(scene: Phaser.Scene): void {
-  const { width, height } = scene.scale;
+  const { width, height } = scene.cameras.main; // the picture
   const w = Math.min(width - 40, 640);
   const panel = bevel(scene, -w / 2, -80, w, 180, 24, STYLE.uiPanel, { line: STYLE.ink, lineWidth: 4 });
   const thief = scene.add.image(0, -26, largeCharacter(scene, CHARACTER_KEYS.thief, 1.6));

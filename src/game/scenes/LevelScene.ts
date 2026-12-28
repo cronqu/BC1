@@ -525,8 +525,10 @@ export class LevelScene extends Phaser.Scene {
 
   private checkTarget(): void {
     if (this.secrets.holdsAlert || this.companion.holdsAlert) return; // a mini game, or Maya mode, finishes first
+    if (this.level.kind !== 'world' || this.levelMs < CONFIG.world.alertGraceMs || !session.reachedTarget()) return;
+    if (this.companion.awaited) return this.companion.sayWaiting(); // the thief waits until Maya has been reached
     // In the Mansion the race starts from the elevator, not when the target is reached.
-    if (this.level.kind !== 'world' || this.level.mansion || this.levelMs < CONFIG.world.alertGraceMs || !session.reachedTarget()) return;
+    if (this.level.mansion) return;
     this.alertMs = CONFIG.world.alertMs;
     this.setControlEnabled(false);
     showThiefAlert(this);

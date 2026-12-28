@@ -13,5 +13,7 @@ export function freshProgress(): WorldProgress {
     powerUps: [],
     spentPowerUps: [],
     companionMs: null,
+    companionPassed: false,
+    companionHinted: false,
   };
 }

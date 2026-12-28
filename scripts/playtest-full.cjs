@@ -276,7 +276,8 @@ async function mainRun(browser) {
   const MAX_ENTRY = 62;
   if (entry.score > MAX_ENTRY) {
     const lower = entry.score - MAX_ENTRY;
-    await page.evaluate((by) => window.__coinChase.setScore(window.__coinChase.getState().score - by), lower);
+    // The thief's wait for Maya is kept: the walk on from here is played as a player would find it.
+    await page.evaluate((by) => window.__coinChase.setScore(window.__coinChase.getState().score - by, { keepWait: true }), lower);
     note(`entry score ${entry.score} is over ${MAX_ENTRY}: taken down by ${lower} with a shortcut for the stash checks`);
   }
   const parts = mainParts(d, calledAway);

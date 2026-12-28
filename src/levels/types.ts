@@ -426,5 +426,6 @@ export interface LevelData {
   easyLadders?: boolean; // ladders forgive: sideways needs a short hold, climbing down and hopping reach further
   mansion?: MansionLevelData; // the Mansion's lobby and floors: elevators, the thief and the thief's house
   // Maya mode (game/level/companion.ts): where the shiba waits, x its middle and y the ground. World levels only.
-  companion?: { x: number; y: number };
+  // `onward` says which way the route goes from there in a world that climbs or drops (rules/companion.ts).
+  companion?: { x: number; y: number; onward?: 'up' | 'down' };
 }

@@ -322,6 +322,20 @@ class Session {
     this.save('auto');
   }
 
+  /** Walked past her: the thief's call no longer waits. Development shortcuts use it too. */
+  passCompanion(): void {
+    const next = R.passCompanion(this.current);
+    if (next.progress.companionPassed === this.current.progress.companionPassed) return;
+    this.set(next);
+    this.save('auto');
+  }
+
+  /** The hint about the wait has been said in this visit. */
+  markWaitHinted(): void {
+    this.set(R.markWaitHinted(this.current));
+    this.save('auto');
+  }
+
   /** Quiet update, like play time: it changes every step. */
   advanceRide(ms: number): void {
     this.current = R.advanceRide(this.current, ms);
