@@ -1,11 +1,13 @@
 /* Browser playtest of Maya mode and the "cinnamon" things in the eight real worlds. Usage: node scripts/playtest-companion.cjs [base URL]
    ONLY=ice,cube limits the worlds; PART=desktop or PART=phone runs one half. ONLY_WAITS=1 runs just the checks
-   of the thief's wait for Maya (and the things), NO_WAITS=1 all but those. */
+   of the thief's wait for Maya (and the things), NO_WAITS=1 all but those. ONLY_NEW=1 runs just her hiding places,
+   the dog treat's time and the cheese's flight, NO_NEW=1 all but those. */
 const path = require('node:path');
 const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { driver } = require('./playtest-ice.cjs');
 const { player } = require('./playtest-secrets.cjs');
+const { pinMaya } = require('./pin-maya.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 const SHOTS = path.join(__dirname, '..', 'playtest-shots');
@@ -68,6 +70,7 @@ const WORLDS = [
 
 async function open(browser, label, options) {
   const context = await browser.newContext(options);
+  await pinMaya(context);
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`${label}: ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
@@ -713,6 +716,7 @@ async function waits(t, w) {
 async function everything(browser, id) {
   const name = `desktop ${id} from nothing`;
   const context = await browser.newContext(DESKTOP);
+  await pinMaya(context);
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`${name}: ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
@@ -903,13 +907,307 @@ async function mechanics(t) {
   check(`${t.label} falling: and runs on`, (await t.look()).s.x > x1 + 50);
 }
 
+/** Walks, or hops up, into the cover at `spot` with real keys. Resolves true once riding. */
+async function walkInto(t, w, info, spot) {
+  const riding = async () => (await t.look()).m.riding;
+  if (w.name === 'mansion' && spot.y < floorOf(w, spot)) return mount(t, w, spot);
+  // From the left, or from the right where there is nowhere within a jump to stand on the left.
+  const left = footing(info, spot.x - 135, spot.y + 92);
+  const side = left === null || left - spot.y > 110 ? 1 : -1;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const x = spot.x + side * 135;
+    const y = footing(info, x, spot.y + 92) ?? spot.y;
+    await t.teleport(x, y, 450);
+    await t.calm();
+    await t.press(side < 0 ? 'right' : 'left');
+    if (y > spot.y) await t.press('jump');
+    await t.until((s) => (s.x - spot.x) * side < -40, 2500);
+    await t.releaseAll();
+    await t.wait(150);
+    if (await riding()) return true;
+    await t.wait(600);
+  }
+  return false;
+}
+
+/** Every one of her places in turn: she is there and only there, and an empty cover does nothing. */
+async function places(t, w) {
+  const id = w.level ?? `world:${w.name}`;
+  const count = w.name === 'mansion' ? 3 : 4;
+  for (let i = 0; i < count; i++) {
+    const name = `${t.label} ${w.name} place ${i}`;
+    await t.hook((n) => window.__coinChase.setMayaPlace(n), i);
+    await t.start(id);
+    const info = await t.info();
+    let { m } = await t.look();
+    const spot = m.places[i];
+    check(
+      `${name}: she waits there, with a cover at each of the ${count} places`,
+      m.places.length === count && m.place === i && m.covers === count && m.dog && Math.abs(m.dog.x - spot.x) < 1 && Math.abs(m.dog.y - spot.y) < 1,
+      `${spot.x},${spot.y}, ${m.covers} covers`,
+    );
+    // An empty cover: walk into the next place along. Nothing happens there.
+    const other = m.places[(i + 1) % count];
+    await walkInto(t, w, info, other).then(() => {}, () => {});
+    m = (await t.look()).m;
+    check(`${name}: the cover at x ${other.x} is empty and does nothing`, m.phase === 'waiting' && !m.riding && (await t.prompt())?.id !== 'maya', `x ${(await t.state()).x.toFixed(0)}`);
+    const found = await walkInto(t, w, info, spot);
+    check(`${name}: walking into her cover finds her`, found, `${spot.x},${spot.y}`);
+  }
+  await t.hook(() => window.__coinChase.setMayaPlace(0));
+}
+
+/**
+ * All the covers of one visit side by side, as a player meets them: one picture of the lot. She is behind the
+ * first; the others are scenery, and nothing tells them apart but her bark.
+ */
+async function composite(t, w, file) {
+  await t.hook(() => window.__coinChase.setMayaPlace(0));
+  await t.start(`world:${w.name}`);
+  const info = await t.info();
+  const shots = [];
+  for (const [i, spot] of (await t.look()).m.places.entries()) {
+    const y = footing(info, spot.x - 150, spot.y + 92) ?? spot.y;
+    await t.teleport(spot.x - 150, y, 3300); // the world's name goes
+    await t.calm();
+    await t.wait(300);
+    const at = await t.hook(() => ({ x: window.__coinChase.elements().camera.x, y: window.__coinChase.falling().camera.y }));
+    const k = t.page.viewportSize().height / info.view.height;
+    const clip = { x: Math.max(0, (spot.x - at.x - 190) * k), y: Math.max(0, (spot.y - at.y - 190) * k), width: 380 * k, height: 240 * k };
+    shots.push({ title: `x ${spot.x}${i === 0 ? ': she is here' : ': empty'}`, data: (await t.page.screenshot({ clip })).toString('base64') });
+  }
+  const page = await t.page.context().newPage();
+  await page.setViewportSize({ width: 1040, height: 680 });
+  const cells = shots.map((s) => `<figure><img src="data:image/png;base64,${s.data}"><figcaption>${s.title}</figcaption></figure>`).join('');
+  await page.setContent(
+    `<style>body{margin:0;padding:8px;background:#1d2433;display:grid;grid-template-columns:1fr 1fr;gap:8px;font:bold 16px sans-serif;color:#fff}figure{margin:0;text-align:center}img{width:100%;display:block;border-radius:8px}</style>${cells}`,
+  );
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(SHOTS, file), fullPage: true });
+  await page.close();
+}
+
+/** Left to chance, the next visit is somewhere else; a saved visit is where it was. */
+async function visits(t, w) {
+  const id = 'world:ice';
+  await t.hook(() => window.__coinChase.setMayaPlace(null));
+  await t.start(id);
+  const seen = [(await t.look()).m.place];
+  for (let i = 0; i < 5; i++) {
+    // The last life goes: the world starts again.
+    await t.hook(() => window.__coinChase.setLives(1));
+    await t.poll(async () => {
+      const lives = await t.hook(() => window.__coinChase.session().state.lives);
+      if (lives === 1) await t.hook(() => window.__coinChase.hurt()); // not while the hero still blinks
+      return lives > 1;
+    }, 12000);
+    await t.wait(1200);
+    seen.push((await t.look()).m.place);
+  }
+  check(
+    `${t.label}: each new visit hides her somewhere else than the one before`,
+    seen.every((p, i) => i === 0 || p !== seen[i - 1]) && new Set(seen).size >= 2,
+    `places ${seen.join(', ')}`,
+  );
+
+  await t.hook(() => window.__coinChase.setMayaPlace(2));
+  await t.start(id);
+  await t.hook(() => {
+    window.__coinChase.useSlot(0);
+    window.dispatchEvent(new Event('pagehide'));
+  });
+  await t.page.goto(`${BASE}/?level=practice`); // the page's own place number is 0 again
+  await t.page.waitForFunction(() => window.__coinChase?.getState());
+  await t.wait(400);
+  await t.hook(() => window.__coinChase.resumeSlot(0));
+  await t.page.waitForFunction((i) => window.__coinChase.getState()?.levelId === i && window.__coinChase.companion(), id);
+  await t.wait(600);
+  const { m } = await t.look();
+  check(`${t.label}: a save and a reload keep the place of the visit`, m.place === 2 && m.dog && Math.abs(m.dog.x - m.places[2].x) < 1, `place ${m.place}`);
+}
+
+/** One dog treat: the ride lasts 25 seconds of play. */
+async function longer(t, w) {
+  await t.hook(() => window.__coinChase.setMayaPlace(0));
+  await t.start(`world:${w.name}`);
+  const info = await t.info();
+  await t.hook(() => window.__coinChase.setShop({ treats: 1 }));
+  await mount(t, w, info.companion);
+  await t.releaseAll();
+  const from = await t.look();
+  const held = await t.hook(() => window.__coinChase.shop());
+  check(`${t.label}: a dog treat is eaten as the ride starts, and the countdown shows 25 s`, held.treats === 0 && /^Maya mode (25|24) s$/.test(from.m.hud?.text ?? ''), from.m.hud?.text);
+  await t.poll(async () => !(await t.look()).m.riding, 45000);
+  const to = await t.look();
+  const used = to.clock - from.clock;
+  check(`${t.label}: that ride lasts 5 seconds longer (measured in play time)`, from.m.msLeft > 23000 && Math.abs(used - from.m.msLeft) < 1200, `${(used / 1000).toFixed(1)} s of play from ${(from.m.msLeft / 1000).toFixed(1)} s left`);
+}
+
+/** The cheese: wings for the ride, then the flight and the next world, with the score carried whole. */
+async function flight(t, w) {
+  const menus = () => t.hook(() => window.__coinChaseMenus?.() ?? null);
+  const scene = (key, ms = 10000) => t.poll(async () => (await menus())?.scene === key, ms);
+  const session = () => t.hook(() => window.__coinChase.session().state);
+  const press = async (id) => {
+    const b = (await menus()).buttons.find((q) => q.id === id);
+    await t.page.mouse.click(b.x, b.y);
+  };
+  const F = { takeoffMs: 2200, cruiseMs: 3200 }; // CONFIG.companion.flight
+
+  /** From the current world's start: a ride with wings, held score `score`, to the last second of it. */
+  const ride = async (score, shot) => {
+    const info = await t.info();
+    await t.hook(() => window.__coinChase.setShop({ cheese: true }));
+    const mounted = await walkInto(t, w, info, (await t.look()).m.places[0]);
+    await t.hook((n) => window.__coinChase.setScore(n, { keepWait: true }), score);
+    await t.wait(900);
+    const { m } = await t.look();
+    const shop = await t.hook(() => window.__coinChase.shop());
+    if (shot) {
+      await t.press('right');
+      await t.wait(250);
+      await t.press('jump');
+      await t.wait(260);
+      await t.page.screenshot({ path: path.join(SHOTS, shot) });
+      await t.releaseAll();
+    }
+    await t.until((s) => s.onGround, 4000);
+    await t.wait(1500); // popped coins arrive
+    return { mounted, winged: m.wings && !shop.cheese };
+  };
+
+  await t.hook(() => window.__coinChase.setMayaPlace(0));
+  await t.start('world:ice');
+  let r = await ride(130, 'maya-wings-ride.png');
+  check(`${t.label}: with a cheese held, Maya has wings for the ride`, r.mounted && r.winged);
+  let before = await t.look();
+  check(`${t.label}: no thief is called during a winged ride, whatever the score`, before.score >= 100 && !before.s.alerting, `score ${before.score}`);
+  const stats = (await session()).stats;
+  await t.hook(() => window.__coinChase.setRideTime(600));
+  before = await t.look();
+  const flying = await scene('Flight', 6000);
+  let s = await session();
+  check(`${t.label}: as the ride ends she takes off and the flight scene plays`, flying, (await menus())?.scene ?? 'still in the level');
+  check(
+    `${t.label}: the world is finished with no race, and the score goes along whole`,
+    s.worldIndex === 1 && s.score === before.score && s.scoreAtWorldEntry === s.score && !s.progress.raceActive && s.stats.livesLost === stats.livesLost && !s.shop.cheese,
+    `world ${s.worldIndex}, score ${before.score} to ${s.score}`,
+  );
+  const began = Date.now();
+  await t.poll(async () => {
+    const q = await menus();
+    return q?.phase === 'cruise' && q.elapsed > F.takeoffMs + 1000;
+  }, 8000);
+  await t.page.screenshot({ path: path.join(SHOTS, 'maya-flight.png') });
+  const arrived = await scene('Story', 12000);
+  check(`${t.label}: it lands by itself, and the next world's start story follows`, arrived && Date.now() - began > 4000, `${((Date.now() - began) / 1000).toFixed(1)} s more`);
+  await t.wait(600);
+  await press('skip');
+  await t.page.waitForFunction(() => window.__coinChase.getState()?.levelId === 'world:desert' && window.__coinChase.companion(), null, { timeout: 12000 });
+  await t.wait(800);
+  const next = await t.look();
+  s = await session();
+  check(`${t.label}: the desert starts with that score, and Maya waiting to be found`, next.score === before.score && next.m.phase === 'waiting' && next.m.covers === 4 && !next.s.alerting, `score ${next.score}`);
+
+  // Once more, from the desert, skipping the flight by its button.
+  r = await ride(60);
+  await t.hook(() => window.__coinChase.setRideTime(600));
+  await scene('Flight', 6000);
+  await t.wait(1000);
+  const at = Date.now();
+  await press('skip');
+  const skipped = await scene('Story', 4000);
+  s = await session();
+  check(`${t.label}: the flight can be skipped, straight to the next world's story`, r.winged && skipped && s.worldIndex === 2, `${Date.now() - at} ms, world ${s.worldIndex}`);
+}
+
+/** A cheese held, Maya passed without being found: the thief comes as usual and the cheese is kept. */
+async function passedWithCheese(t, w) {
+  await t.hook(() => window.__coinChase.setMayaPlace(1));
+  await t.start('world:ice');
+  const info = await t.info();
+  const spot = (await t.look()).m.places[1];
+  await t.hook(() => {
+    window.__coinChase.setShop({ cheese: true });
+    window.__coinChase.setScore(100, { keepWait: true });
+  });
+  await t.wait(1500);
+  const waiting = !(await t.state()).alerting;
+  const x = spot.x + PASS + 40;
+  await t.teleport(x, footing(info, x, spot.y) ?? spot.y, 50);
+  const called = await t.poll(async () => (await t.state()).alerting, 3000);
+  const raced = await t.poll(async () => (await t.state())?.levelId === 'race:ice', 12000);
+  const shop = await t.hook(() => window.__coinChase.shop());
+  check(`${t.label}: passing her with a cheese held ends the wait and the race comes as usual`, waiting && called && raced && shop.cheese, `waited ${waiting}, cheese still held ${shop.cheese}`);
+  await t.hook(() => window.__coinChase.setMayaPlace(0));
+}
+
+/** A cheese still held when the Mansion is reached turns back into its coins. */
+async function refund(t) {
+  const menus = () => t.hook(() => window.__coinChaseMenus?.() ?? null);
+  await t.page.goto(`${BASE}/?level=race:scary`);
+  await t.page.waitForFunction(() => window.__coinChase?.getState()?.levelId === 'race:scary');
+  await t.hook(() => window.__coinChase.setShop({ cheese: true }));
+  const score = (await t.hook(() => window.__coinChase.session().state)).score;
+  await t.hook(() => window.__coinChase.race.skipCountdown());
+  await t.wait(400);
+  await t.hook(() => {
+    const { finish: f } = window.__coinChase.levelInfo().race;
+    window.__coinChase.teleport(f.x + f.w / 2, f.y + f.h);
+  });
+  await t.wait(2500);
+  await t.tap('action');
+  // Through the end story and the Mansion's start story, by their Skip buttons.
+  let said = '';
+  const end = Date.now() + 40000;
+  while (Date.now() < end && !said) {
+    const q = await menus();
+    if (q?.scene === 'Story') {
+      const b = q.buttons.find((i) => i.id === 'skip');
+      if (b) await t.page.mouse.click(b.x, b.y);
+    } else {
+      const toast = await t.hook(() => window.__coinChase.getState()?.levelId?.includes('mansion') && window.__coinChase.messages().toast);
+      if (toast) said = toast;
+    }
+    await t.wait(400);
+  }
+  const s = await t.hook(() => window.__coinChase.session().state);
+  check(
+    `${t.label}: a cheese carried into the Mansion turns back into 100 coins, and it says so`,
+    said.includes('cheese') && !s.shop.cheese && s.worldOrder[s.worldIndex] === 'mansion' && s.score >= score && !s.progress.cheeseRefunded,
+    `score ${score} before the race was won, ${s.score} now; "${said}"`,
+  );
+}
+
+async function newThings(browser) {
+  const t = await open(browser, 'desktop', DESKTOP);
+  const step = async (name, fn) => {
+    try {
+      await fn();
+    } catch (e) {
+      check(`desktop ${name}: ran to the end`, false, e.message.split('\n')[0]);
+    }
+    await t.releaseAll();
+  };
+  const only = process.env.ONLY?.split(',');
+  const ice = WORLDS[0];
+  for (const w of WORLDS.filter((q) => !only || only.includes(q.name))) await step(`${w.name} places`, () => places(t, w));
+  await step('the picture of the places', () => composite(t, ice, 'maya-places-ice.png'));
+  await step('visits', () => visits(t, ice));
+  await step('treat', () => longer(t, ice));
+  await step('flight', () => flight(t, ice));
+  await step('passed with a cheese', () => passedWithCheese(t, ice));
+  await step('cheese into the Mansion', () => refund(t));
+  await t.page.context().close();
+}
+
 async function main() {
   fs.mkdirSync(SHOTS, { recursive: true });
   const only = process.env.ONLY?.split(',');
   const chosen = WORLDS.filter((w) => !only || only.includes(w.name));
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   for (const [label, options] of [['desktop', DESKTOP], ['phone', PHONE]]) {
-    if (process.env.PART && process.env.PART !== label) continue;
+    if (process.env.ONLY_NEW || (process.env.PART && process.env.PART !== label)) continue;
     const t = await open(browser, label, options);
     for (const w of chosen) {
       try {
@@ -956,6 +1254,7 @@ async function main() {
     }
     await t.page.context().close();
   }
+  if (!process.env.NO_NEW && !process.env.ONLY_WAITS && process.env.PART !== 'phone') await newThings(browser);
   await browser.close();
   check('no console errors', errors.length === 0, errors.slice(0, 5).join(' | '));
   const failed = results.filter((r) => !r).length;

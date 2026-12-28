@@ -300,6 +300,12 @@ export const cubeWorld: LevelData = {
     { kind: 'cinnamonTrain', x: 5979, y: GROUND },
   ],
   companion: { x: 7372, y: 328 }, // Maya, past the thief's house
+  // Her other hiding places, along the route before that one: each visit picks one of them all.
+  companionElsewhere: [
+    { x: 2130, y: GROUND },
+    { x: 3120, y: GROUND },
+    { x: 5780, y: GROUND },
+  ],
   // Two hidden mini games, both short side trips before the house.
   secrets: [
     {

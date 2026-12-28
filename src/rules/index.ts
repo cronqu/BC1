@@ -18,3 +18,4 @@ export * from './costs';
 export * from './companion';
 export * from './panels';
 export * from './contrast';
+export * from './shop';

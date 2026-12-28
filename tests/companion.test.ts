@@ -321,8 +321,7 @@ describe('Maya comes before 100 points', () => {
     expect(CONFIG.points.beforeCompanionMax).toBe(89);
     expect(before(level)).toBeLessThanOrEqual(CONFIG.points.beforeCompanionMax);
     expect(allCoins(level).length).toBe(totals[id.split(':')[1]]);
-    // With the stash and both secrets before her, the rest of the way there still has coins to find.
-    expect(before(level)).toBeGreaterThan(80);
+    // Only the upper limit: her earlier hiding places hold far fewer (tests/hidingPlaces.test.ts checks each).
   });
 
   // The route goes left to right up to her, so "before her" is "to the left": nothing earlier goes further right.

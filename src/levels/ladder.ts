@@ -332,6 +332,12 @@ export const ladderWorld: LevelData = {
   // The two things to look for come last, so nothing else stands in front of their word.
   decor: [...decor, { kind: 'cinnamonWateringCan', x: 1370, y: at(1) }, { kind: 'cinnamonLunchBox', x: 4647, y: at(5) }],
   companion: { x: 8175, y: at(6) - 92, onward: 'up' }, // Maya, past the thief's house
+  // Her other hiding places, along the route before that one: each visit picks one of them all.
+  companionElsewhere: [
+    { x: 2760, y: at(0), onward: 'up' },
+    { x: 4900, y: at(5), onward: 'up' },
+    { x: 6490, y: at(4), onward: 'up' },
+  ],
   // Two hidden mini games, each up a ladder of its own, both left of the house.
   secrets: [
     {

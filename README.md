@@ -5,9 +5,9 @@ BC1 game few shot
 
 A 2D side-scrolling platform game for the browser, built with Phaser 3.90.0, TypeScript and Vite. The full design is in `coin-chase-game-prompt.md`.
 
-**Status: phase 6 of 7 (World 8, the Mansion, and the victory scene), including a round of feedback changes and a round of additions (Maya mode, hidden "cinnamon" things, action bubbles and real racer jumps).** The game plays from the title screen to the victory scene: title, save slots, your hero, the intro, the opening race, the waterslides, then the Ice world, the Desert (quicksand and sandstorms), the Normal world (a sunny town and countryside), the Falling world (gliding and scrolling drops), the Cube world (turning rooms), the Ladder world (a town built upward, with moving ladders), the Scary world (a cosy night walk with lanterns and shy ghosts) and the Mansion (five floors reached by elevator), each with a thief's house and a race against the thief. Worlds 1 to 7 each hide a time travel portal that can swap the order of the worlds for 59 points (the Mansion's portal is always asleep), and every world has two secret mini games, each of which gives a power-up for that world. Play is gentle for young players: a helper bump costs coins rather than a life, and long falls in the race towers and the tall parts of Worlds 6 and 7 are caught. The waterslides come in eight different shapes. There are short story scenes with music at the start and end of each level, a camera fly-over of a level before it starts, and sound settings. On a touch screen there is a four-way pad on the left and jump and use buttons on the right, on side panels beside the picture where the screen is wide enough. A settings panel holds the sound volumes, reduced motion and Easy mode.
+**Status: phase 6 of 7 (World 8, the Mansion, and the victory scene), including a round of feedback changes and a round of additions (Maya mode, hidden "cinnamon" things, action bubbles and real racer jumps).** The game plays from the title screen to the victory scene: title, save slots, your hero, the intro, the opening race, the waterslides, then the Ice world, the Desert (quicksand and sandstorms), the Normal world (a sunny town and countryside), the Falling world (gliding and scrolling drops), the Cube world (turning rooms), the Ladder world (a town built upward, with moving ladders), the Scary world (a cosy night walk with lanterns and shy ghosts) and the Mansion (five floors reached by elevator), each with a thief's house and a race against the thief. Worlds 1 to 7 each hide a time travel portal that can swap the order of the worlds for 59 points (the Mansion's portal is always asleep), and every portal sells treats for Maya, and every world has two secret mini games, each of which gives a power-up for that world. Play is gentle for young players: a helper bump costs coins rather than a life, and long falls in the race towers and the tall parts of Worlds 6 and 7 are caught. The waterslides come in eight different shapes. There are short story scenes with music at the start and end of each level, a camera fly-over of a level before it starts, and sound settings. On a touch screen there is a four-way pad on the left and jump and use buttons on the right, on side panels beside the picture where the screen is wide enough. A settings panel holds the sound volumes, reduced motion and Easy mode.
 
-The flow: Title → Slots → Customize → Intro → opening race → end story → Slides → Ice world story and fly-over → Ice world (reach 100 points, and Maya) → race story and fly-over → thief race → end story → the same steps in the Desert, Normal, Falling, Cube, Ladder and Scary worlds → Mansion story and fly-over → the Mansion (all five floors and 100 points) → roof race → ending story → victory scene → title. The game saves to the chosen slot by itself (save format version 5; older saves are upgraded when loaded).
+The flow: Title → Slots → Customize → Intro → opening race → end story → Slides → Ice world story and fly-over → Ice world (reach 100 points, and Maya) → race story and fly-over → thief race → end story → the same steps in the Desert, Normal, Falling, Cube, Ladder and Scary worlds → Mansion story and fly-over → the Mansion (all five floors and 100 points) → roof race → ending story → victory scene → title. The game saves to the chosen slot by itself (save format version 6; older saves are upgraded when loaded).
 
 ### Bumps and lives
 
@@ -18,21 +18,35 @@ The flow: Title → Slots → Customize → Intro → opening race → end story
 
 Maya, a shiba inu, is hiding somewhere in each of the first seven worlds, and on one floor of the Mansion.
 
+- **Somewhere new each time.** Each of those worlds has four hiding places and the Mansion's attic has three. A visit picks one at random, never the one used on the last visit to that world. All the places have their cover, as scenery, and only the one she is behind barks. The visit keeps its place through a reload. One place in each world is the old one, up a short ledge past the thief's house; the others are earlier on the route, and most of them are on the walking line, where simply walking into the right cover finds her. The places are in the level files (`companion` and `companionElsewhere`).
 - **Find her by ear.** She is out of sight behind something, and she barks every few seconds. The bark is louder the nearer the hero is and comes from her side. Each bark also shakes her hiding place and floats a little "Woof!" above it, so the hunt works with the sound off. Nothing points to her from off screen.
 - **Walk into her hiding place** and she jumps out with the hero on her back.
-- **The ride lasts 20 seconds** of play. It holds in the pause menu, the number pad, a turning room, a rescue and the thief's house, and the last 5 seconds are marked.
+- **The ride lasts 20 seconds** of play (5 more for each dog treat). It holds in the pause menu, the number pad, a turning room, a rescue and the thief's house, and the last 5 seconds are marked.
 - **While riding, nothing hurts.** Helpers and ghosts that are touched pop into 10 coins each, traps cost nothing, sand and wind have no pull, and after a fall into a gap Maya carries the hero back.
 - **The thief waits for the ride.** Reaching 100 points during a ride does not call the race until the ride is over. In the Mansion, taking the elevator carries the ride to the next floor, and choosing the roof race ends it.
 - **The thief also waits for Maya.** In Worlds 1 to 7 the 100 point alert does not sound until she has been reached: found and ridden, or walked past. The points keep counting, so the score can read more than 100 for a while, and one short hint says she is up ahead. Walking on always ends the wait.
-- **Once in each visit.** A new world or a game over hides her again. A reload keeps the ride and the time left, and the thief's wait.
+- **Once in each visit.** A new world or a game over hides her again, somewhere else. A reload keeps the ride and the time left, and the thief's wait.
 
-Coins are placed so that she usually comes first. In each of those worlds, a player who starts with no points holds 89 at most on reaching her hiding place, counting every coin on the way, both secrets and the 50 coin stash. The other coins lie after her. Points carried over from the last world can still take the score past 100 sooner; the alert waits all the same.
+Coins are placed so that she usually comes first. In each of those worlds, a player who starts with no points holds 89 at most on reaching any of her hiding places, counting every coin on the way, both secrets and the 50 coin stash. Her earlier places come after only a few coins (under 40 counting both secrets). The other coins lie after her. Points carried over from the last world can still take the score past 100 sooner; the alert waits all the same.
 
-"Walked past" means more than 260 px beyond her hiding place along the route. In Tumblesky Cliffs (which drops) and Rungtown (which climbs) the hero must also be no further than 260 px behind her height, so a place further right on an earlier storey does not count.
+"Walked past" means more than 260 px beyond this visit's hiding place along the route. In Tumblesky Cliffs (which drops) and Rungtown (which climbs) the hero must also be no further than 260 px behind her height, so a place further right on an earlier storey does not count.
 
-The Mansion has no 100 point alert: the roof race is chosen in the elevator, and only once all five floors are chased, the attic included. The attic's thief stands beyond Maya, so chasing them means walking past her. The same hint ("Maya is hiding in the attic") shows if the score reaches 100 first.
+The Mansion has no 100 point alert: the roof race is chosen in the elevator, and only once all five floors are chased, the attic included. The attic's thief stands beyond all of her places there, so chasing them means walking past her. The same hint ("Maya is hiding in the attic") shows if the score reaches 100 first.
 
 The switch and the numbers are `alertWaitsForMaya`, `passPx`, `passSlackPx` and `waitHint` in the `companion` block of `src/config.ts`, and `beforeCompanionMax` in the `points` block. The rules are in `src/rules/companion.ts`.
+
+### Treats for Maya
+
+The time travel portal also has a small shop. Coins are the score, so buying spends points, and nothing is sold during a thief race. A portal that cannot swap (already used, asleep, or with the thief's call waiting for Maya) opens straight at the shop.
+
+- **Dog treat, 20 coins.** Maya mode lasts 5 seconds longer for each. Treats are held, at most 4, until a ride starts, in this world or a later one, and are all eaten then. Bought during a ride, a treat adds its 5 seconds at once.
+- **Wheel of cheese, 100 coins.** At the next ride (or at once, during one) Maya grows wings. The ride runs its normal time, and then she flies the hero to the next world: this world counts as finished, with no thief race and no race stories, and the score at take-off goes along whole. A short flight scene shows it, and can be skipped.
+- **A cheese is never wasted.** One is held at most. It is not sold once Maya has been used in this visit, or in the Mansion, where there is no next world. A cheese still held when a world ends the usual way stays held; on reaching the Mansion it turns back into 100 coins.
+- Held treats and cheese are shown beside the score and in the pause menu. They are saved, and a game over puts back what was held on entering the world.
+
+A cheese costs as much as the thief's call, and a world's coins before Maya are fewer than 100. To buy one, a player needs coins carried over from the last world, or has to collect them while the call is waiting for Maya, or during a ride.
+
+The prices and limits are `treat`, `maxTreats` and `cheese` in the `companion` block of `src/config.ts`, with the flight's timings in `flight`. The rules are in `src/rules/shop.ts` and `src/rules/worldOrder.ts`.
 
 ### "cinnamon" things to spot
 
@@ -241,7 +255,7 @@ On a touch screen the game picture sits between two plain side panels, like a ha
 npm test
 ```
 
-Runs the rules tests (points, lives, slides, portal, world order, mansion, saving, bumps, power-ups, Maya mode, settings and Easy mode), the racers' jump arcs, the action bubbles, the hidden things and hiding places, the level data checks, the victory scene's steps and stats, and the pure parts of the level mechanics (turning rooms, scrolling drops, safe climbs, moving ladders, the dark and ghosts, the elevator and the arrow) with Vitest. These modules do not import Phaser.
+Runs the rules tests (points, lives, slides, portal, world order, mansion, saving, bumps, power-ups, Maya mode, her hiding places, the treat shop and the flight, settings and Easy mode), the racers' jump arcs, the action bubbles, the hidden things and hiding places, the level data checks, the victory scene's steps and stats, and the pure parts of the level mechanics (turning rooms, scrolling drops, safe climbs, moving ladders, the dark and ghosts, the elevator and the arrow) with Vitest. These modules do not import Phaser.
 
 Browser playtests run with Playwright against a dev server that is already running on port 5173 (`npm run dev` in another terminal). Playwright is not a project dependency; install it yourself if it is not already on your machine.
 
@@ -259,7 +273,7 @@ Runs these thirty in order and stops at the first failure. Screenshots go to `pl
 | `playtest-touch.cjs` | The touch pad and buttons at four screen sizes, and the side panels |
 | `playtest-race.cjs` | The opening race, and all eight thief race towers from street to flag, by keys and by touch |
 | `playtest-climb.cjs` | Safe climbs (rails and the rescue) and bumps that cost coins |
-| `playtest-portal.cjs` | The time travel portal |
+| `playtest-portal.cjs` | The time travel portal and its treat shop, on a desktop and two phone sizes |
 | `playtest-secrets.cjs` | The secret mini games |
 | `playtest-powerups.cjs` | The power-ups from secrets |
 | `playtest-prompts.cjs` | The action bubbles, on keys and touch |
@@ -278,13 +292,13 @@ Runs these thirty in order and stops at the first failure. Screenshots go to `pl
 | `playtest-ladder.cjs` | The Ladder world and its race |
 | `playtest-scary.cjs` | The Scary world and its race |
 | `playtest-mansion.cjs` | The Mansion: hall, five floors, secrets, race and ending |
-| `playtest-companion.cjs` | Maya and the "cinnamon" things in the real worlds: the hunt, the ride, the thief's call, turning rooms, sand, storm and gliding |
+| `playtest-companion.cjs` | Maya and the "cinnamon" things in the real worlds: the hunt, the ride, the thief's call, turning rooms, sand, storm and gliding; every hiding place, the dog treat and the cheese's flight |
 | `playtest-story.cjs` | Story scenes, the fly-over, skipping, sound and its settings |
 | `playtest-victory.cjs` | The victory scene, the final stats and finished save slots |
 | `playtest-settings.cjs` (also `npm run playtest:settings`) | The settings panel on keys and touch, saving the settings, Easy mode's lives, reduced motion, and every world and its race with both switched on (about an hour and a half) |
 | `playtest-full.cjs` | The whole loop, from the title through the Mansion to the victory scene and back: real keys into the Desert, shortcuts after that; saving and resuming, losing, and a touch pass |
 
-Development shortcuts (dev server only, not in builds): `?level=practice`, `?level=openingRace`, `?level=world:ice&score=64&lives=3`, `?level=race:ice`, `?level=floor:attic&floor=42&chased=2` (a Mansion floor, with two others already chased), add `&ride=1` to a world to start on Maya with the whole ride (`&ride=8` for 8 seconds), `?scene=Slides` (also `Intro`, `Customize`, `ComingSoon`, `VictoryScene`), `?scene=Story&story=world:ice:start`. Add `&peek=1` to a `?level=` shortcut to see its fly-over. Games started this way are not saved.
+Development shortcuts (dev server only, not in builds): `?level=practice`, `?level=openingRace`, `?level=world:ice&score=64&lives=3`, `?level=race:ice`, `?level=floor:attic&floor=42&chased=2` (a Mansion floor, with two others already chased), add `&maya=2` to fix her hiding place (0 is the one up the ledge), add `&ride=1` to a world to start on Maya with the whole ride (`&ride=8` for 8 seconds), `?scene=Slides` (also `Intro`, `Customize`, `ComingSoon`, `VictoryScene`), `?scene=Story&story=world:ice:start`. Add `&peek=1` to a `?level=` shortcut to see its fly-over. Games started this way are not saved.
 
 A score set by a shortcut also ends the thief's wait for Maya, so `score=100` (or `__coinChase.setScore(100)`) calls the race at once. To keep her to be reached first, add `&wait=1`, or call `__coinChase.setScore(100, { keepWait: true })`.
 

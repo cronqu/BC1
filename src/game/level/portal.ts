@@ -10,7 +10,7 @@ import { audio } from '../audio';
 import { SCENE } from '../flow';
 import type { HudScene } from '../scenes/HudScene';
 import { session } from '../session';
-import { EVENTS, FONT } from '../shared';
+import { FONT } from '../shared';
 import type { LevelContext } from './context';
 
 export type PortalMood = 'awake' | 'asleep' | 'used';
@@ -89,12 +89,11 @@ export class Portal {
   }
 
   /**
-   * False with the thief on the way (a race, or the target reached in a world): then it does nothing at all,
-   * which lasts as long as the ride when Maya mode holds the thief's call. In the Mansion no thief arrives at
-   * the target, so the sleeping portal still answers past it.
+   * False once the thief race is on: then it does nothing at all. Otherwise it always answers, since even a
+   * portal that cannot swap sells treats for Maya.
    */
   get answers(): boolean {
-    return !session.state.progress.raceActive && (!session.reachedTarget() || !!this.ctx.level.mansion);
+    return !session.state.progress.raceActive;
   }
 
   within(x: number, feetY: number): boolean {
@@ -110,17 +109,11 @@ export class Portal {
     return !!this.at && this.ctx.scene.scene.isActive(SCENE.hud) && this.hud.portalOpen;
   }
 
-  /** The action button at the portal. A sleeping or used portal only says why, and charges nothing. */
+  /** The action button at the portal. A sleeping or used one opens at the treat shop and says why. */
   use(): void {
-    const { scene } = this.ctx;
     if (!this.at || !this.answers) return;
-    const mood = this.mood;
-    if (mood === 'used') scene.game.events.emit(EVENTS.toast, 'The portal is closed. It works once in each world.');
-    else if (mood === 'asleep') scene.game.events.emit(EVENTS.toast, 'The portal is asleep. There is no other world to choose.');
-    else {
-      audio.sfx('portalOpen');
-      this.hud.openPortal();
-    }
+    audio.sfx('portalOpen');
+    this.hud.openPortal();
   }
 
   /** Animation, motes and hum. `player` is null during the fly-over, when there is no hum. */

@@ -5,6 +5,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { driver } = require('./playtest-ice.cjs');
 const { climbTower } = require('./playtest-race.cjs'); // the shared floor-by-floor tower player
+const { pinMaya } = require('./pin-maya.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 // Hearts at the start. 8, except when the settings playtest runs these checks with Easy mode on.
@@ -26,6 +27,7 @@ const PHONE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, has
 /** A page on the desert world (or another address), with the Ice driver's real input and a few extras. */
 async function open(browser, label, options, query = '?level=world:desert', touch = false) {
   const context = await browser.newContext(options);
+  await pinMaya(context);
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`${label}: ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));

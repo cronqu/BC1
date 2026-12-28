@@ -156,7 +156,13 @@ const gameState = shape<GameState>({
     companionMs: nullable(amount), // Maya mode
     companionPassed: bool,
     companionHinted: bool,
+    companionTotalMs: nullable(amount),
+    companionWinged: bool,
+    cheeseRefunded: bool,
   }),
+  shop: shape({ treats: whole(0), cheese: bool }), // "Treats for Maya"
+  shopAtWorldEntry: shape({ treats: whole(0), cheese: bool }),
+  mayaPlaces: record(whole(0)), // which hiding place each world's latest visit used
   mansion: shape({
     styleOrder: permutation(CONFIG.mansion.floorStyles),
     visits: list(shape({ floor, style, chased: bool })),
@@ -226,6 +232,26 @@ function fromVersion4(data: Loose): Loose {
   };
 }
 
+/** Version 5 had no treats or cheese, and Maya had one hiding place: the first, so she is where she was. */
+function fromVersion5(data: Loose): Loose {
+  const state = data.state as Loose | null | undefined;
+  if (state?.version !== 5) return fail();
+  const progress = state.progress as Loose | null | undefined;
+  const none = { treats: 0, cheese: false };
+  return {
+    ...data,
+    version: 6,
+    state: {
+      shop: none,
+      shopAtWorldEntry: none,
+      mayaPlaces: {},
+      ...state,
+      version: 6,
+      progress: progress && { companionTotalMs: null, companionWinged: false, cheeseRefunded: false, ...progress },
+    },
+  };
+}
+
 export function deserialize(saved: string | null | undefined): LoadResult {
   if (saved === null || saved === undefined || saved === '') return { ok: false, reason: 'missing' };
   try {
@@ -235,6 +261,7 @@ export function deserialize(saved: string | null | undefined): LoadResult {
     if (data.version === 2) data = fromVersion2(data);
     if (data.version === 3) data = fromVersion3(data);
     if (data.version === 4) data = fromVersion4(data);
+    if (data.version === 5) data = fromVersion5(data);
     if (data.version !== CONFIG.saveVersion) return { ok: false, reason: 'version' };
     const savedAt = amount(data.savedAt);
     const state = gameState(data.state);

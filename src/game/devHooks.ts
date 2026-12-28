@@ -3,7 +3,7 @@ import type Phaser from 'phaser';
 import { CONFIG } from '../config';
 import { showMayaArt } from './art/companionDemo';
 import { getLevel } from '../levels';
-import type { FloorStyle, PowerUpId, Preferences, WorldId } from '../rules';
+import type { FloorStyle, PowerUpId, Preferences, ShopItems, WorldId } from '../rules';
 import { registerPrompt } from './level/actionPrompts';
 import { mansionLevelId } from './level/mansionPlan';
 import { audio } from './audio';
@@ -142,7 +142,12 @@ export function installDevHooks(game: Phaser.Game): void {
     },
     /** Puts the hero on Maya now, even if this visit's ride is over. */
     startRide: (ms: number = CONFIG.companion.rideMs) =>
-      session.override({ progress: { ...session.state.progress, companionMs: ms } }),
+      session.override({ progress: { ...session.state.progress, companionMs: ms, companionTotalMs: ms } }),
+    /** Where Maya hides from the next level start on (levels/hidingPlaces.ts). Null goes back to chance. */
+    setMayaPlace: (place: number | null) => session.setMayaPin(place),
+    /** The treat shop: what is held for Maya, and its icons on the HUD. */
+    shop: () => ({ ...session.state.shop, hud: game.scene.isActive('Hud') ? hud().heldView : null }),
+    setShop: (shop: Partial<ShopItems>) => session.override({ shop: { ...session.state.shop, ...shop } }),
     /** The time left in the ride under way. */
     setRideTime: (ms: number) => session.setRideTime(ms),
     /** The Mansion: its saved state, and in a mansion level the thief, the arrow, the race gate and the pad. */
@@ -299,6 +304,7 @@ export function installDevHooks(game: Phaser.Game): void {
         ? { picture: picture(), hudView: hudView(), boxes: hud().messageBoxes, race: raceBoxes(), player: ui.player, buttons: hud().buttons, pad: hud().pad }
         : null,
     menu: () => hud().menu,
+    pauseLine: () => hud().pauseLine,
     teleport: (x: number, y: number) => level().teleport(x, y),
     /** Hurts the hero where they are, as a hazard would. */
     hurt: () => (level() as unknown as { hurt(): void }).hurt(),

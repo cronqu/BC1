@@ -306,6 +306,12 @@ export const fallingWorld: LevelData = {
     { kind: 'cinnamonAirship', x: 6065, y: Y[4] },
   ],
   companion: { x: 8095, y: Y[4] - 92, onward: 'down' }, // Maya, past the thief's house
+  // Her other hiding places, along the route before that one: each visit picks one of them all.
+  companionElsewhere: [
+    { x: 1640, y: Y[1], onward: 'down' },
+    { x: 3100, y: Y[2], onward: 'down' },
+    { x: 4620, y: Y[3], onward: 'down' },
+  ],
   // Two hidden mini games, both short side trips before the house.
   secrets: [
     {

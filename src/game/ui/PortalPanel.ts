@@ -1,25 +1,41 @@
 /**
- * The time travel portal panel: pick a world, see the new order, then confirm.
- * Nothing is charged before the confirm button. The HUD scene owns it while the level is paused.
+ * The time travel portal panel: pick a world, see the new order, then confirm; or open "Treats for Maya", the
+ * shop beside it (shopView.ts). Nothing is charged before the confirm button or a buy button. A portal that
+ * cannot swap (used, asleep, or with the thief's call waiting) opens straight at the shop. The HUD scene owns
+ * the panel while the level is paused.
  */
 import Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import { NAMES } from '../../names';
-import { portalChoices, previewPortal, type WorldId } from '../../rules';
+import { isPortalAsleep, portalChoices, previewPortal, type WorldId } from '../../rules';
 import { PORTAL_COLOURS } from '../art/portalArt';
 import { STYLE } from '../art/style';
 import { audio } from '../audio';
 import { session } from '../session';
+import { drawShop, thanks, type Goods } from './shopView';
 import { BUTTON, bevel, makeButton, panel, text, type ButtonSpec, type Focusable } from './widgets';
 
 const DEPTH = 25;
 const COST = CONFIG.points.portalCost;
 const name = (world: WorldId): string => NAMES.worlds[world];
 
-type View = 'choices' | 'preview' | 'done';
+type View = 'choices' | 'preview' | 'done' | 'shop';
+
+/** Why the world swap is not to be had just now, in words for the child. Null when it is. */
+function swapClosed(): string | null {
+  if (session.state.progress.portal.used) return 'No more swaps: the portal works once in each world.';
+  if (isPortalAsleep(session.state)) return 'The portal is asleep: there is no other world to choose.';
+  // In the Mansion no thief arrives at the target.
+  const mansion = session.state.worldOrder[session.state.worldIndex] === 'mansion';
+  return session.reachedTarget() && !mansion ? 'No swapping now: the thief is waiting!' : null;
+}
 
 export class PortalPanel {
   private view: View = 'choices';
+  /** Opened at the shop because there is no swap to be had: Back then closes the panel. */
+  private readonly shopOnly: boolean;
+  /** The word after buying something. */
+  private bought = '';
   private chosen: WorldId | null = null;
   private objects: Phaser.GameObjects.GameObject[] = [];
   private items: (Focusable & { disabled?: boolean })[] = [];
@@ -40,9 +56,11 @@ export class PortalPanel {
     private blocked: () => boolean,
   ) {
     window.addEventListener('keydown', this.onKey);
-    // If the target is reached while the panel is open, the thief comes first: close, charging nothing.
+    this.shopOnly = swapClosed() !== null;
+    if (this.shopOnly) this.view = 'shop';
+    // If the target is reached while a swap is being chosen, the thief comes first: close, charging nothing.
     this.stopListening = session.onChange(() => {
-      if (this.view !== 'done' && session.reachedTarget()) this.leave();
+      if ((this.view === 'choices' || this.view === 'preview') && session.reachedTarget()) this.leave();
     });
     this.build();
   }
@@ -78,7 +96,18 @@ export class PortalPanel {
 
   private back(): void {
     if (this.view === 'preview') this.show('choices', this.chosen ?? '');
+    else if (this.view === 'shop' && !this.shopOnly && !swapClosed()) this.show('choices', 'shop');
     else this.leave();
+  }
+
+  private buy(goods: Goods): void {
+    if (this.view !== 'shop') return;
+    const done = goods === 'treat' ? session.buyTreat() : session.buyCheese();
+    if (!done.ok) return;
+    audio.sfx('coin');
+    audio.sfx('bark');
+    this.bought = thanks(session.state, goods);
+    this.show('shop', `buy-${goods}`);
   }
 
   private confirm(): void {
@@ -118,11 +147,19 @@ export class PortalPanel {
     scene.add.rectangle(0, 0, width, height, 0x0c1024, 0.7).setOrigin(0).setInteractive();
     panel(scene, cx, top + 250, w, 500);
     bevel(scene, cx - w / 2 + 12, top + 10, w - 24, 62, 16, PORTAL_COLOURS.deep, { line: PORTAL_COLOURS.teal });
-    this.say(cx, top + 40, 'Time travel portal', 34, '#ffffff');
+    this.say(cx, top + 40, this.view === 'shop' ? 'Treats for Maya' : 'Time travel portal', 34, '#ffffff');
     const score = session.state.score;
     const short = Math.max(0, COST - score);
 
-    if (this.view === 'done') {
+    if (this.view === 'shop') {
+      this.say(cx, top + 92, `You have ${score} coins.`, 22);
+      const closed = swapClosed();
+      if (closed) this.say(cx, top + 116, closed, 17, '#5b34c9', w - 24);
+      drawShop({ scene, say: (...a) => this.say(...a), button: (...a) => this.button(...a) }, session.state, cx, top, w, (goods) => this.buy(goods));
+      if (this.bought) this.say(cx, top + 404, this.bought, 21, '#2f7d46');
+      const label = this.shopOnly ? 'Keep playing' : 'Back';
+      this.button({ id: 'back', label, x: cx, y: top + 454, w: 260, h: 70, colour: BUTTON.soft, onPress: () => this.back() });
+    } else if (this.view === 'done') {
       this.say(cx, top + 190, 'Whoosh!', 48, '#5b34c9');
       this.say(cx, top + 265, `${name(this.chosen!)} comes next!`, 30);
       this.say(cx, top + 312, 'Finish this world first, then off you go.', 22);
@@ -136,11 +173,12 @@ export class PortalPanel {
 
     this.objects = scene.children.list.slice(before);
     for (const object of this.objects) (object as unknown as Phaser.GameObjects.Components.Depth).setDepth(DEPTH);
-    if (!this.items.some((i) => i.id === this.focusId)) this.focusId = this.items[0]?.id ?? '';
+    if (!this.items.some((i) => i.id === this.focusId && !i.disabled)) this.focusId = this.items.find((i) => !i.disabled)?.id ?? '';
     this.drawRing();
   }
 
   private say(x: number, y: number, value: string, size: number, color = '#1d2433', wrap?: number): void {
+    if (!value) return;
     this.words.push(value);
     text(this.scene, x, y, value, size, { color, ...(wrap ? { wordWrap: { width: wrap } } : {}) });
   }
@@ -178,7 +216,14 @@ export class PortalPanel {
         },
       });
     });
-    this.button({ id: 'back', label: 'Back', x: cx, y: top + 448, w: 220, colour: BUTTON.soft, onPress: () => this.back() });
+    this.button({ id: 'back', label: 'Back', x: cx - 150, y: top + 448, w: 220, colour: BUTTON.soft, onPress: () => this.back() });
+    this.button({
+      id: 'shop', label: 'Treats for Maya', x: cx + 130, y: top + 448, w: 300, h: 70, colour: BUTTON.warm,
+      onPress: () => {
+        this.bought = '';
+        this.show('shop', 'buy-treat');
+      },
+    });
   }
 
   private buildPreview(cx: number, top: number, short: number): void {

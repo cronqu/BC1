@@ -5,6 +5,7 @@ import { createMansion } from './mansion';
 import { freshProgress } from './progress';
 import type { Rng } from './random';
 import type { GameSettings } from './settings';
+import { noItems } from './shop';
 import { shuffleSlides } from './slides';
 import type { GameState, HeroLook } from './types';
 
@@ -36,6 +37,9 @@ export function createNewGame(opts: { rng?: Rng; easyMode?: boolean; settings?: 
     slides: shuffleSlides(rng),
     slidePicked: null,
     progress: freshProgress(),
+    shop: noItems(),
+    shopAtWorldEntry: noItems(),
+    mayaPlaces: {},
     mansion: createMansion(rng),
     stats: { playTimeMs: 0, coinsCollected: 0, livesLost: 0, foundSecretIds: [] },
     settings: opts.settings ?? null,

@@ -4,6 +4,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { driver } = require('./playtest-ice.cjs');
 const { player } = require('./playtest-secrets.cjs');
+const { pinMaya } = require('./pin-maya.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 const SHOTS = path.join(__dirname, '..', 'playtest-shots');
@@ -19,6 +20,7 @@ const f = (n) => Math.round(n * 100) / 100;
 
 async function open(browser, label, options) {
   const context = await browser.newContext({ deviceScaleFactor: 2, ...options });
+  await pinMaya(context);
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`${label}: ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));

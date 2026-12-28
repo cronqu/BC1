@@ -1,10 +1,12 @@
 /**
- * Maya mode: a secret ride on Maya, the shiba inu, once in each visit to a world. The whole state is one number
+ * Maya mode: a secret ride on Maya, the shiba inu, once in each visit to a world. The ride itself is one number
  * in the world's progress, so it starts afresh with the next world and after a game over, and is saved:
- * null while the dog waits, the time left while riding, 0 once the ride is over.
+ * null while the dog waits, the time left while riding, 0 once the ride is over. Each visit also picks which
+ * of the world's hiding places she is in.
  */
 import { CONFIG } from '../config';
 import { collectCoins, hasReachedTarget } from './points';
+import { randomIndex, type Rng } from './random';
 import type { GameState } from './types';
 
 export type RidePhase = 'waiting' | 'riding' | 'done';
@@ -24,10 +26,24 @@ const withRide = (state: GameState, companionMs: number | null): GameState => ({
   progress: { ...state.progress, companionMs },
 });
 
-/** Hops on. Nothing happens when this visit's ride has already started. */
+/** The whole length of this ride, for the countdown. */
+export function rideTotalMs(state: GameState): number {
+  return Math.max(state.progress.companionTotalMs ?? CONFIG.companion.rideMs, rideMsLeft(state));
+}
+
+/**
+ * Hops on. Nothing happens when this visit's ride has already started. Every treat held is eaten now and makes
+ * the ride longer, and a cheese held gives this ride wings. (The Mansion has no next world, so no wings there.)
+ */
 export function startRide(state: GameState, ms: number = CONFIG.companion.rideMs): GameState {
   if (ridePhase(state) !== 'waiting' || !(ms > 0)) return { ...state };
-  return withRide(state, ms);
+  const total = ms + state.shop.treats * CONFIG.companion.treat.addMs;
+  const wings = state.shop.cheese && state.worldOrder[state.worldIndex] !== 'mansion';
+  return {
+    ...state,
+    shop: { treats: 0, cheese: state.shop.cheese && !wings },
+    progress: { ...state.progress, companionMs: total, companionTotalMs: total, companionWinged: wings },
+  };
 }
 
 /** Moves the ride's clock on. `playing` is false whenever the level is not being played: the clock holds. */
@@ -56,14 +72,42 @@ export function popEnemy(state: GameState): GameState {
  * The score counts all the while. It waits during the ride, while popped coins are still on their way to
  * the hero, and after the ride until the hero stands on something (`settling`). A ride saved half way holds
  * it again when loaded. `hold` (CONFIG.companion.holdThiefAlert) switches off the wait for the ride;
- * coins in the air are always waited for.
+ * coins in the air are always waited for. A ride with wings holds it until the flight: there is no race to call.
  */
 export function holdsThiefAlert(
   state: GameState,
   now: { coinsFlying: number; settling: boolean },
   hold: boolean = CONFIG.companion.holdThiefAlert,
 ): boolean {
-  return now.coinsFlying > 0 || (hold && (ridePhase(state) === 'riding' || now.settling));
+  return state.progress.companionWinged || now.coinsFlying > 0 || (hold && (ridePhase(state) === 'riding' || now.settling));
+}
+
+// ----- Where she hides this time -----
+
+/**
+ * One of `count` hiding places, at random, but not `last` (the one used on the latest visit to this world)
+ * when there is another to choose.
+ */
+export function pickHidingPlace(rng: Rng, count: number, last: number | null = null): number {
+  if (count <= 1) return 0;
+  if (last === null || last < 0 || last >= count) return randomIndex(rng, count);
+  const pick = randomIndex(rng, count - 1);
+  return pick >= last ? pick + 1 : pick;
+}
+
+/** Picks her place for a visit that is starting in the current world, which has `count` of them. */
+export function chooseMayaPlace(state: GameState, count: number, rng: Rng = Math.random): GameState {
+  const world = state.worldOrder[state.worldIndex];
+  if (!world || count < 1) return { ...state };
+  const last = state.mayaPlaces[world] ?? null;
+  return { ...state, mayaPlaces: { ...state.mayaPlaces, [world]: pickHidingPlace(rng, count, last) } };
+}
+
+/** Her place in this visit, out of `count`. A save from before there were several has the first. */
+export function mayaPlace(state: GameState, count: number): number {
+  const world = state.worldOrder[state.worldIndex];
+  const at = (world ? state.mayaPlaces[world] : 0) ?? 0;
+  return at < count ? at : 0;
 }
 
 // ----- The thief's call waits for Maya -----

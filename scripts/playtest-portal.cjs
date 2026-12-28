@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { driver } = require('./playtest-ice.cjs');
+const { pinMaya } = require('./pin-maya.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 const SHOTS = path.join(__dirname, '..', 'playtest-shots');
@@ -19,6 +20,7 @@ const check = (name, ok, detail = '') => {
 
 async function open(browser, label, options) {
   const context = await browser.newContext(options);
+  await pinMaya(context);
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`${label}: ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
@@ -147,7 +149,7 @@ async function poor(t, d) {
   check('with 30 points: the panel opens', await openPanel(t, d));
   let p = await t.portal();
   check('with 30 points: it says how many more are needed', p.panel.words.includes('You need 29 more points.'), p.panel.words.join(' / '));
-  const offered = p.panel.buttons.map((b) => b.id).filter((id) => id !== 'back');
+  const offered = p.panel.buttons.map((b) => b.id).filter((id) => id !== 'back' && id !== 'shop');
   check(
     'the Mansion, Ice and the world due next are not offered',
     offered.join() === 'normal,falling,cube,ladder,scary' && p.choices.join() === offered.join(),
@@ -234,10 +236,14 @@ async function swap(t, d) {
   check('the portal then reads as used', p.used && p.mood === 'used' && p.motes === 0);
   await t.shot('used');
   await t.press('KeyE');
-  await t.wait(400);
+  // A used portal still sells treats: it opens at the shop, says why, and offers no world.
+  const reopened = await t.view('shop');
+  const words = reopened?.panel.words.join(' / ') ?? '';
+  const offers = reopened?.panel.buttons.map((b) => b.id).join() ?? '';
   s = await t.session();
-  const toast = await d.page.evaluate(() => window.__coinChase.messages().toast);
-  check('a second use is refused', !(await t.portal()).panelOpen && s.score === 21 && toast.includes('once'), toast);
+  check('a second use is refused: only the shop opens, and says why', words.includes('once') && s.score === 21 && offers === 'buy-treat,buy-cheese,back', `${offers}; ${words}`);
+  await t.press('Escape');
+  await t.closed();
 
   // Save and reload.
   await d.page.goto(`${BASE}/`);
@@ -272,11 +278,12 @@ async function asleep(t, d) {
   check('with no world to choose the portal is asleep', p.asleep && p.mood === 'asleep' && p.zzz && p.motes === 0 && p.hum === 0, JSON.stringify({ mood: p.mood, choices: p.choices }));
   await t.shot('asleep');
   await t.press('KeyE');
-  await t.wait(400);
-  p = await t.portal();
+  p = (await t.view('shop')) ?? (await t.portal());
   const s = await t.session();
-  const toast = await d.page.evaluate(() => window.__coinChase.messages().toast);
-  check('a sleeping portal says why and charges nothing', !p.panelOpen && s.score === 80 && !s.progress.portal.used && toast.includes('asleep'), toast);
+  const words = p.panel?.words.join(' / ') ?? '';
+  check('a sleeping portal opens at the shop, says why and charges nothing', words.includes('asleep') && s.score === 80 && !s.progress.portal.used, words);
+  await t.press('Escape');
+  check('Escape closes the shop of a portal that cannot swap', await t.closed());
 }
 
 async function thief(t, d) {
@@ -290,6 +297,212 @@ async function thief(t, d) {
   await t.load('?level=race:ice');
   const p = await t.portal();
   check('there is no portal once the race has begun', !p.present && !p.panelOpen);
+}
+
+const held = (d) => d.page.evaluate(() => window.__coinChase.shop());
+const companion = (d) => d.page.evaluate(() => window.__coinChase.companion());
+
+/** Stands at the portal and presses the action key: `view` is what the panel should open at. */
+async function atPortal(t, d, view) {
+  const p = await t.portal();
+  await d.teleport(p.x, p.y, 900);
+  await t.press('KeyE');
+  return t.view(view);
+}
+
+/** Presses a button of the panel with the mouse, so a disabled one can be tried too. */
+async function click(t, d, id) {
+  await t.wait(150);
+  const b = (await t.portal()).panel.buttons.find((q) => q.id === id);
+  await d.page.mouse.click(b.x, b.y);
+  await t.wait(250);
+  return b;
+}
+
+async function shop(t, d) {
+  const words = async () => (await t.portal()).panel?.words.join(' / ') ?? '';
+  const button = async (id) => (await t.portal()).panel.buttons.find((b) => b.id === id);
+  await t.load('?level=world:ice&portalSpot=0&score=90');
+  await d.page.evaluate(() => window.__coinChase.useSlot(1));
+  await openPanel(t, d);
+  await t.choose('shop');
+  check('the panel has a "Treats for Maya" button that opens the shop', await t.view('shop'), await words());
+  let text = await words();
+  check(
+    'the shop sells a dog treat for 20 and a wheel of cheese for 100, and says what is missing',
+    text.includes('Dog treat') && text.includes('Wheel of cheese') && text.includes('You have 90 coins.') && text.includes('You need 10 more coins.') && (await button('buy-cheese')).disabled,
+    text,
+  );
+  await t.choose('buy-treat');
+  let s = await t.session();
+  let h = await held(d);
+  check('a treat costs exactly 20 and is held, with its icon on the HUD', s.score === 70 && h.treats === 1 && h.hud?.treats === 1, `score ${s.score}, held ${h.treats}`);
+  for (let i = 0; i < 3; i++) await t.choose('buy-treat');
+  s = await t.session();
+  h = await held(d);
+  text = await words();
+  check('four treats are the most: the shop says so kindly', s.score === 10 && h.treats === 4 && (await button('buy-treat')).disabled && text.includes("Maya's treat bag is full"), `score ${s.score}, held ${h.treats}; ${text}`);
+  await click(t, d, 'buy-treat');
+  s = await t.session();
+  check('a fifth cannot be bought', s.score === 10 && (await held(d)).treats === 4, `score ${s.score}`);
+  await t.press('Escape');
+  check('Back from the shop returns to the worlds', await t.view('choices'));
+  await t.press('Escape');
+  await t.closed();
+  await t.wait(400);
+  await t.press('Escape');
+  await t.wait(400);
+  await t.shot('shop-paused');
+  const bag = await d.page.evaluate(() => window.__coinChase.pauseLine());
+  check('the pause menu lists what is held', bag === 'Saved for Maya: 4 dog treats.', bag);
+  await d.page.goto(`${BASE}/`);
+  await d.page.waitForFunction(() => window.__coinChase);
+  await t.wait(900);
+  await d.page.evaluate(() => window.__coinChase.resumeSlot(1));
+  await d.page.waitForFunction(() => window.__coinChase.getState()?.levelId === 'world:ice');
+  await t.wait(800);
+  h = await held(d);
+  s = await t.session();
+  check('a save and reload keeps what is held', h.treats === 4 && h.hud?.treats === 4 && s.score === 10, `held ${h.treats}, score ${s.score}`);
+
+  // Not enough coins.
+  await t.load('?level=world:ice&portalSpot=0&score=12');
+  await openPanel(t, d);
+  await t.choose('shop');
+  await t.view('shop');
+  await click(t, d, 'buy-treat');
+  s = await t.session();
+  text = await words();
+  check('without the coins nothing is bought, and the shop says how many more', s.score === 12 && (await held(d)).treats === 0 && text.includes('You need 8 more coins.'), text);
+
+  // The thief's call is waiting for Maya: no swapping, but a cheese can still be bought with the 100.
+  await t.load('?level=world:ice&portalSpot=0');
+  await d.page.evaluate(() => window.__coinChase.setScore(100, { keepWait: true }));
+  const direct = await atPortal(t, d, 'shop');
+  text = await words();
+  check('with the call waiting the portal opens at the shop and says why there is no swap', direct && text.includes('the thief is waiting'), text);
+  await click(t, d, 'buy-cheese');
+  s = await t.session();
+  h = await held(d);
+  check('a cheese costs exactly 100 and is held, with its icon on the HUD', s.score === 0 && h.cheese && h.hud?.cheese, `score ${s.score}, cheese ${h.cheese}`);
+  text = await words();
+  check('only one cheese is held', (await button('buy-cheese')).disabled && text.includes('A cheese is ready'), text);
+  await t.press('Escape');
+  await t.closed();
+  await t.wait(1500);
+  check('with the score back under 100 no thief is called', !(await d.state()).alerting && (await d.state()).levelId === 'world:ice');
+
+  // During a ride a treat adds its 5 seconds at once, and a cheese gives wings at once.
+  await t.load('?level=world:ice&portalSpot=0&score=30');
+  await d.page.evaluate(() => {
+    window.__coinChase.startRide();
+    window.__coinChase.setScore(130); // the ride holds the thief's call
+  });
+  await atPortal(t, d, 'shop');
+  const before = (await companion(d)).msLeft;
+  await click(t, d, 'buy-treat');
+  const after = (await companion(d)).msLeft;
+  check('a treat bought during a ride adds 5 s at once', Math.abs(after - before - 5000) < 100 && (await held(d)).treats === 0, `${before.toFixed(0)} to ${after.toFixed(0)} ms`);
+  await click(t, d, 'buy-cheese');
+  await t.press('Escape');
+  await t.press('Escape');
+  await t.closed();
+  await t.wait(500);
+  let c = await companion(d);
+  s = await t.session();
+  check('a cheese bought during a ride gives her wings at once', c.riding && c.wings && s.progress.companionWinged && s.score === 10, `wings ${c.wings}, score ${s.score}`);
+
+  // After her run here a cheese would be wasted, so it is not sold. (With 100 or more the thief would be on the
+  // way by then, so this is with less.)
+  await t.load('?level=world:ice&portalSpot=0&score=90');
+  await d.page.evaluate(() => window.__coinChase.startRide(1));
+  await t.wait(1200);
+  await atPortal(t, d, 'choices'); // the swap is still to be had, so the shop is a button away
+  await t.choose('shop');
+  await t.view('shop');
+  await click(t, d, 'buy-cheese');
+  s = await t.session();
+  text = await words();
+  check('after Maya was used the cheese is refused, kindly, and nothing is charged', s.score === 90 && !s.shop.cheese && text.includes('had her run'), text);
+
+  // The Mansion: treats only.
+  await t.load('?level=floor:attic&score=150');
+  await atPortal(t, d, 'shop');
+  const ids = (await t.portal()).panel?.buttons.map((b) => b.id).join();
+  text = await words();
+  check('in the Mansion the shop sells treats only', ids === 'buy-treat,back' && !text.includes('cheese'), `${ids}; ${text}`);
+  await click(t, d, 'buy-treat');
+  s = await t.session();
+  check('and a treat can be bought there', s.score === 130 && s.shop.treats === 1, `score ${s.score}`);
+}
+
+/** The shop and the HUD's icons on two phone screens, by touch. */
+async function phoneShop(t, d, size) {
+  const words = async () => (await t.portal()).panel?.words.join(' / ') ?? '';
+  const picture = (name) => d.page.screenshot({ path: path.join(SHOTS, name) });
+  const small = size !== '844x390';
+  const name = (base) => (small ? base.replace('.png', `-${size}.png`) : base);
+  await t.load('?level=world:ice&portalSpot=0&score=80');
+  await d.walk(75);
+  await d.tap('action');
+  await t.view('choices');
+  await t.tapButton('shop');
+  let p = await t.view('shop');
+  const fits = (q) => {
+    const { w, h } = q.panel.screen;
+    return q.panel.buttons.every((b) => b.x - b.w / 2 >= 0 && b.x + b.w / 2 <= w && b.y - b.h / 2 >= 0 && b.y + b.h / 2 <= h);
+  };
+  const smallest = (q) => Math.min(...q.panel.buttons.map((b) => Math.min(b.w, b.h)));
+  check(`${size}: the shop opens by taps, fits, and every button is at least 48 px`, p && fits(p) && smallest(p) >= 48, p && `smallest ${smallest(p).toFixed(1)} px`);
+  const had = (await t.session()).score; // walking here may pick up a coin
+  await t.tapButton('buy-treat');
+  await t.wait(300);
+  let s = await t.session();
+  check(`${size}: a treat is bought by tapping`, s.score === had - 20 && s.shop.treats === 1, `score ${had} to ${s.score}`);
+  await picture(name('treats-shop-phone.png'));
+  await t.tapButton('back');
+  await t.view('choices');
+  await t.tapButton('back');
+  await t.closed();
+
+  // Held treats and a cheese, with a world's two power-up badges beside them.
+  await d.page.evaluate(() => {
+    window.__coinChase.setShop({ treats: 4, cheese: true });
+    window.__coinChase.grantPowerUp('magnet');
+    window.__coinChase.grantPowerUp('shield');
+  });
+  await t.wait(3600); // the power-up's banner goes
+  const boxes = () =>
+    d.page.evaluate(() => {
+      const c = window.__coinChase;
+      const layout = c.layout();
+      return {
+        held: c.shop().hud, ride: c.companion().hud, badges: c.powerUps().badges, picture: layout.picture,
+      };
+    });
+  const apart = (a, b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  let b = await boxes();
+  const inside = (q) => q.x >= 0 && q.y >= 0 && q.x + q.w <= b.picture.width && q.y + q.h <= b.picture.height;
+  const score = { x: 14, y: 12, w: 286, h: 46 };
+  check(
+    `${size}: the held icons are inside the picture, clear of the score and the badges`,
+    b.held && inside(b.held) && apart(b.held, score) && b.badges.length === 2 && b.badges.every((q) => apart(b.held, q)),
+    JSON.stringify(b.held),
+  );
+  await picture(name('treats-hud-phone.png'));
+  // A ride eats what is held; should anything be held during one all the same, the two must not meet.
+  await d.page.evaluate(() => window.__coinChase.startRide());
+  await t.wait(400);
+  b = await boxes();
+  check(`${size}: the held icons and the Maya mode badge do not meet`, b.held && b.ride && apart(b.held, b.ride), `${JSON.stringify(b.held)} ${JSON.stringify(b.ride)}`);
+  await picture(name('treats-hud-ride-phone.png'));
+
+  await t.load('?level=floor:attic&score=45');
+  await atPortal(t, d, 'shop');
+  p = await t.portal();
+  check(`${size}: the Mansion's shop fits`, p.panel && fits(p) && smallest(p) >= 48, await words());
+  await t.wait(200);
+  await picture(name('treats-shop-mansion.png'));
 }
 
 async function phone(t, d) {
@@ -361,11 +574,17 @@ async function phone(t, d) {
   await run('swap', () => swap(desk.t, desk.d));
   await run('asleep', () => asleep(desk.t, desk.d));
   await run('thief', () => thief(desk.t, desk.d));
+  await run('shop', () => shop(desk.t, desk.d));
   await desk.context.close();
 
   const small = await setUp('phone', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, true);
   await run('phone', () => phone(small.t, small.d));
+  await run('phone shop', () => phoneShop(small.t, small.d, '844x390'));
   await small.context.close();
+
+  const least = await setUp('phone', { viewport: { width: 667, height: 375 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, true);
+  await run('small phone shop', () => phoneShop(least.t, least.d, '667x375'));
+  await least.context.close();
 
   await browser.close();
   check('no console or page errors', errors.length === 0, errors.slice(0, 5).join(' | '));

@@ -32,6 +32,14 @@ export interface Point {
   y: number;
 }
 
+/** What the hero holds for Maya, bought at the portal (rules/shop.ts). */
+export interface ShopItems {
+  /** Dog treats waiting for the next ride. */
+  treats: number;
+  /** A wheel of cheese waiting for the next ride. */
+  cheese: boolean;
+}
+
 export interface WorldProgress {
   entered: boolean;
   collectedCoinIds: string[];
@@ -52,6 +60,12 @@ export interface WorldProgress {
   companionPassed: boolean;
   /** The hint that the call is waiting for her has been said. */
   companionHinted: boolean;
+  /** The whole length of the ride, treats included. Null before it starts. */
+  companionTotalMs: number | null;
+  /** This ride has wings (the cheese): when it ends, Maya flies the hero to the next world. */
+  companionWinged: boolean;
+  /** A cheese held on reaching the Mansion was turned back into coins, and that has yet to be said. */
+  cheeseRefunded: boolean;
 }
 
 export interface FloorVisit {
@@ -94,6 +108,11 @@ export interface GameState {
   slides: number[];
   slidePicked: number | null;
   progress: WorldProgress;
+  /** Treats and cheese held, and as they were on entering the world (a game over goes back to that). */
+  shop: ShopItems;
+  shopAtWorldEntry: ShopItems;
+  /** Which of Maya's hiding places the latest visit to each world used (rules/companion.ts). */
+  mayaPlaces: Partial<Record<WorldId, number>>;
   mansion: MansionState;
   stats: Stats;
   /** Sound and motion as they were for this game. Null in a save from before settings. */

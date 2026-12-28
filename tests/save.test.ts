@@ -1,14 +1,23 @@
 import { describe, expect, it } from 'vitest';
+import { CONFIG } from '../src/config';
 import {
+  advanceRide,
+  buyCheese,
+  buyTreat,
   collectCoin,
   createNewGame,
   createSaveStore,
+  defaultPreferences,
   deserialize,
   enterFloor,
   enterWorld,
+  gameSettings,
+  markWaitHinted,
+  passCompanion,
   serialize,
   setSafeGround,
   startRace,
+  startRide,
   usePortal,
   type StorageLike,
 } from '../src/rules';
@@ -41,6 +50,58 @@ function busyState() {
   state = setSafeGround(collectCoin(usePortal(state, 'falling').state, 'c1'), { x: 12.5, y: -3 });
   return deepFreeze(enterFloor(state, 42).state);
 }
+
+describe('one save format for the settings, the wait for Maya and the treat shop', () => {
+  // Every group of fields, each away from its default.
+  const settings = { ...gameSettings(defaultPreferences()), musicVolume: 0.2, muted: true, reducedMotion: true };
+  const everything = () => {
+    let state = enterWorld(game({ score: 300, settings }), () => 0.5, 4);
+    state = buyTreat(markWaitHinted(passCompanion(state))).state;
+    return buyCheese(state).state;
+  };
+  const added = {
+    state: ['settings', 'shop', 'shopAtWorldEntry', 'mayaPlaces'],
+    progress: ['companionPassed', 'companionHinted', 'companionTotalMs', 'companionWinged', 'cheeseRefunded'],
+  };
+
+  it('keeps them all through a save and a load', () => {
+    const state = everything();
+    expect([state.settings, state.progress.companionPassed, state.progress.companionHinted]).toEqual([settings, true, true]);
+    expect([state.shop, Object.keys(state.mayaPlaces).length]).toEqual([{ treats: 1, cheese: true }, 1]);
+    const loaded = deserialize(serialize(state, 1));
+    expect(loaded.ok && loaded.state).toEqual(state);
+    const riding = advanceRide(startRide(state), 4000);
+    const again = deserialize(serialize(riding, 1));
+    expect(again.ok && again.state).toEqual(riding);
+  });
+
+  it('upgrades a version 4 save, the released one, which had none of them', () => {
+    const old = JSON.parse(serialize({ ...everything(), version: 4 }, 1));
+    for (const key of added.state) delete old.state[key];
+    for (const key of added.progress) delete old.state.progress[key];
+    const loaded = deserialize(JSON.stringify(old));
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    const { state } = loaded;
+    expect([state.version, state.settings, state.shop, state.shopAtWorldEntry, state.mayaPlaces]).toEqual([
+      CONFIG.saveVersion, null, { treats: 0, cheese: false }, { treats: 0, cheese: false }, {},
+    ]);
+    expect(added.progress.map((key) => state.progress[key as keyof typeof state.progress])).toEqual([false, false, null, false, false]);
+  });
+
+  it('upgrades a version 5 save, keeping its settings and its wait for Maya', () => {
+    const old = JSON.parse(serialize({ ...everything(), version: 5 }, 1));
+    for (const key of ['shop', 'shopAtWorldEntry', 'mayaPlaces']) delete old.state[key];
+    for (const key of ['companionTotalMs', 'companionWinged', 'cheeseRefunded']) delete old.state.progress[key];
+    const loaded = deserialize(JSON.stringify(old));
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    const { state } = loaded;
+    expect([state.version, state.settings, state.progress.companionPassed, state.progress.companionHinted]).toEqual([
+      CONFIG.saveVersion, settings, true, true,
+    ]);
+  });
+});
 
 describe('saving', () => {
   it('loads the same state that was saved', () => {
@@ -80,8 +141,9 @@ describe('saving', () => {
         let node = data.state;
         for (const key of path.slice(0, -1)) node = node[key];
         const last = path[path.length - 1];
-        // Removing a list entry only shortens the list, which can still be a valid save.
-        if (bad === undefined && Array.isArray(node)) continue;
+        // Removing a list entry only shortens the list, which can still be a valid save. So does a world with no
+        // hiding place remembered yet.
+        if (bad === undefined && (Array.isArray(node) || (path[0] === 'mayaPlaces' && path.length === 2))) continue;
         node[last] = bad;
         expect(deserialize(JSON.stringify(data)), path.join('.')).toEqual({ ok: false, reason: 'damaged' });
       }

@@ -16,9 +16,10 @@ export const PROMPTS = {
   lever: hand('pull the lever'),
   stash: hand('open the stash'),
   stashTaken: same('The stash is empty now'),
-  portal: hand('use the time portal'),
-  portalAsleep: same('The portal is sleeping'),
-  portalUsed: same('The portal is closed now'),
+  portal: hand('use the portal or shop'),
+  // A portal that cannot swap still sells treats for Maya.
+  portalAsleep: hand('buy treats for Maya'),
+  portalUsed: hand('buy treats for Maya'),
   turn: hand('turn the room'),
   elevator: hand('use the elevator'),
   climbUp: { keys: 'Press Up to climb', touch: 'Push up on the pad to climb' },

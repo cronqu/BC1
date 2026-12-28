@@ -5,6 +5,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { driver } = require('./playtest-ice.cjs');
 const { climbTower } = require('./playtest-race.cjs'); // the shared floor-by-floor tower player
+const { pinMaya } = require('./pin-maya.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 // Hearts at the start. 8, except when the settings playtest runs these checks with Easy mode on.
@@ -27,6 +28,7 @@ const PHONE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, has
 
 async function open(browser, label, options, query = WORLD, touch = false) {
   const context = await browser.newContext(options);
+  await pinMaya(context);
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`${label}: ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
@@ -532,8 +534,13 @@ async function portals(d) {
   await d.teleport(80, at(0));
   await d.tap('action');
   await d.wait(600);
-  const toast = (await d.hook(() => window.__coinChase.messages())).toast ?? '';
-  check('at the default order the portal is asleep and says so, at no cost', /asleep/i.test(toast) && (await d.state()).score === 70, toast);
+  // Asleep for the swap, it opens at the treat shop, says why, and takes nothing.
+  const gate = await d.hook(() => window.__coinChase.portal());
+  const said = gate.panel?.words.join(' / ') ?? '';
+  check('at the default order the portal is asleep and says so, at no cost', gate.asleep && gate.panelOpen && /asleep/i.test(said) && (await d.state()).score === 70, said);
+  await d.page.keyboard.press('Escape');
+  await d.wait(500);
+  check('and Escape closes its shop', !(await d.hook(() => window.__coinChase.portal())).panelOpen);
   const list = [
     // [from x, from y, how to walk there from the nearest safe ground]
     [420, at(0), async (p) => {

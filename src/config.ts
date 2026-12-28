@@ -4,7 +4,7 @@
  * Values marked ASSUMPTION are defaults the game's owner has not confirmed.
  */
 export const CONFIG = {
-  saveVersion: 5, // 2 added the secrets, 3 the power-ups, 4 Maya mode, 5 the settings and the wait for Maya; older saves are upgraded on load (rules/save.ts)
+  saveVersion: 6, // 2 secrets, 3 power-ups, 4 Maya mode, 5 the settings and the wait for Maya, 6 treats and hiding places; older saves are upgraded on load (rules/save.ts)
 
   points: {
     perCoin: 1,
@@ -117,6 +117,12 @@ export const CONFIG = {
   // ----- Maya mode: a ride on Maya the shiba (rules/companion.ts, game/level/companion.ts). ms and game pixels. -----
   companion: {
     rideMs: 20_000, // the ride
+    // "Treats for Maya", the shop at the time travel portal (rules/shop.ts). Coins are the score.
+    treat: { cost: 20, addMs: 5000 }, // a dog treat: the next ride lasts this much longer, for each one
+    maxTreats: 4, // the most that can be held
+    cheese: { cost: 100 }, // a wheel of cheese: wings for one ride, which ends with a flight to the next world
+    // The flight scene (game/story/FlightScene.ts): taking off, crossing the sky and landing.
+    flight: { takeoffMs: 2200, cruiseMs: 3200, landMs: 2400 },
     holdThiefAlert: true, // the 100 point alert waits for the ride to end, so it keeps its full time
     // The thief's call also waits until Maya has been reached: found and ridden, or walked past (rules/companion.ts).
     alertWaitsForMaya: true,
