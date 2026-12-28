@@ -8,6 +8,7 @@ import { CONFIG } from '../../config';
 import { eraseAt } from '../level/darkPlan';
 import { canvasTexture, circle, css, ellipse, glow, gradient, roundRect, type C } from './canvas';
 import { edge, lighten, STYLE } from './style';
+import { lightRim } from './tiers';
 
 export const LIGHT_SIZE = 256;
 
@@ -311,6 +312,7 @@ export function ghostTexture(scene: Phaser.Scene, variant: number, pose: GhostPo
       arm(c, 36, 53, -0.45);
     }
     dress(c, variant);
+    lightRim(c, STYLE.warning);
   });
 }
 

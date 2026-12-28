@@ -7,6 +7,7 @@
 import type Phaser from 'phaser';
 import { canvasTexture, circle, css, gradient, path, roundRect, type C } from './canvas';
 import { edge, lighten, PALETTES, shade, STYLE, type ThemeId } from './style';
+import { usableRim } from './tiers';
 
 /** A ladder picture is this wide, and its side rails stick up this far above its top. */
 export const LADDER_W = 44;
@@ -52,6 +53,7 @@ export function ladderTexture(scene: Phaser.Scene, theme: ThemeId, length: numbe
       wheel(c, mid + dx, 5, 4.5, stone);
       bar(c, mid + dx - 4.5, bottom - 7, 9, 9, stone);
     }
+    usableRim(c);
   });
 }
 

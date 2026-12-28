@@ -8,6 +8,7 @@ import { CONFIG } from '../../config';
 import type { LevelData, Platform } from '../../levels/types';
 import { random } from '../art/canvas';
 import { SCATTER, scatterTexture } from '../art/decorArt';
+import { faded } from '../art/tiers';
 import { ensureAirTextures, isOwn } from '../art/sceneRungSpooky';
 import { isManor, isRoom } from '../art/manorKit';
 import { ensureManorAir, MANOR_GLOW } from '../art/sceneManor';
@@ -110,7 +111,7 @@ export class Atmosphere {
         const size = 0.7 + rand() * 0.35;
         if (busy.some((at) => Math.abs(at - x) < 70)) continue;
         scene.add
-          .image(x, g.y + 2, scatterTexture(scene, level.theme, variant))
+          .image(x, g.y + 2, faded(scene, scatterTexture(scene, level.theme, variant), 'soft', level.theme))
           .setOrigin(0.5, 1)
           .setScale(size)
           .setFlipX(rand() > 0.5)

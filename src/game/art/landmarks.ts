@@ -142,19 +142,7 @@ const cabinRock: Draw = (c, p, w, h) => {
   drips(c, w * 0.64, w * 0.95, h * 0.53, 7, 16);
   fir(c, w * 0.09, h * 0.335, 62, 0x1a3f66, 0x3f86a4, 3, 0xa8c8ee);
   fir(c, w * 0.94, h * 0.505, 54, 0x1a3f66, 0x3f86a4, 6, 0xa8c8ee);
-  // A rope ladder, a lit cave door and lamps strung between the two rocks.
-  c.strokeStyle = css(0x8d7a9c, 0.9);
-  c.lineWidth = 1.6;
-  c.beginPath();
-  for (const x of [w * 0.53, w * 0.53 + 13]) {
-    c.moveTo(x, h * 0.34);
-    c.lineTo(x + 2, h * 0.7);
-  }
-  for (let y = h * 0.37; y < h * 0.69; y += 9) {
-    c.moveTo(w * 0.53, y);
-    c.lineTo(w * 0.53 + 14, y);
-  }
-  c.stroke();
+  // A lit cave door and lamps strung between the two rocks. No ladder: only the real ones may look like one.
   lampString(c, w * 0.6, h * 0.36, w * 0.97, h * 0.42, 14, p.warm, dark);
   lampString(c, w * 0.12, h * 0.6, w * 0.6, h * 0.62, 18, p.warm, dark);
   glow(c, w * 0.36, h - 42, 100, p.warm, 0.4);
@@ -391,18 +379,6 @@ const treeHouse: Draw = (c, p, w, h) => {
   c.stroke();
   lantern(c, hx + 112, deck + 22, p.warm, 6);
   lantern(c, hx - 8, deck + 24, p.warm, 5);
-  c.strokeStyle = css(0x8a6a44, 0.9);
-  c.lineWidth = 1.8;
-  c.beginPath();
-  for (const x of [hx + 66, hx + 82]) {
-    c.moveTo(x, deck + 6);
-    c.lineTo(x + 2, h);
-  }
-  for (let y = deck + 16; y < h; y += 12) {
-    c.moveTo(hx + 66, y);
-    c.lineTo(hx + 84, y);
-  }
-  c.stroke();
   litWindow(c, cx - 18, h - 70, 32, 46, p.warm, 0x3a2a28, true, 1.2);
   // The crown.
   const tones = [0x0b3a38, 0x135a45, 0x2a8844, 0x86bd46];

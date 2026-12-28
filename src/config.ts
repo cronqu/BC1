@@ -768,6 +768,50 @@ export const CONFIG = {
       streaks: 18, // dust sprites, shared by all storms
     },
   },
+
+  /**
+   * What can be told apart at a glance: far away, only for show, and part of the game (game/art/tiers.ts).
+   * What is not part of the game is painted again between two colours of its world: `deep` for black and `light`
+   * for white. `light` is a middle tone in every world, so the light lip of a ledge shows in front of it.
+   * The play layer has no budget: it is the strongest thing in the picture.
+   */
+  clarity: {
+    /** `saturation`: how much of its own colour a tier keeps. `own`: how much of the first picture shows through. */
+    tiers: {
+      backdrop: { saturation: 0.74, own: 0 }, // sky, hills, landmarks
+      wall: { saturation: 0.5, own: 0 }, // the building behind a race
+      soft: { saturation: 0.75, own: 0.25 }, // plants and things in the play plane that are only for show
+      hidden: { saturation: 0.7, own: 0.7 }, // things to search for: they step back with what is round them
+    },
+    skyOwn: 0.85, // the top of the sky keeps this much of its first picture, so there is still a sun
+    /** For each world: its two colours, and the veil in front of its backdrop (0 to 1). */
+    worlds: {
+      meadow: { deep: 0x26484b, light: 0x749787, veil: 0.12 },
+      town: { deep: 0x372b52, light: 0xac7b92, veil: 0.12 },
+      ice: { deep: 0x191f3f, light: 0x7790b1, veil: 0.1 },
+      desert: { deep: 0x45354d, light: 0xa38477, veil: 0.1 },
+      countryside: { deep: 0x355068, light: 0x7993ab, veil: 0.1 },
+      sky: { deep: 0x4e4269, light: 0xa98589, veil: 0.1 },
+      cube: { deep: 0x414e6c, light: 0x7e90a1, veil: 0.12 },
+      rung: { deep: 0x305060, light: 0x6c949c, veil: 0.14 },
+      spooky: { deep: 0x211e3d, light: 0x7e75a2, veil: 0.08 },
+      manorLobby: { deep: 0x222740, light: 0x7c85a9, veil: 0.1 },
+      manorClock: { deep: 0x1e3239, light: 0x6e9096, veil: 0.1 },
+      manorAttic: { deep: 0x32272d, light: 0x998277, veil: 0.1 },
+      manorBasement: { deep: 0x1e2c2e, light: 0x6f8c80, veil: 0.1 },
+      manorKitchen: { deep: 0x45333e, light: 0xa48880, veil: 0.1 },
+      manorBallroom: { deep: 0x2e213e, light: 0x99799c, veil: 0.1 },
+      manorOutside: { deep: 0x242545, light: 0x787fa6, veil: 0.1 },
+    },
+    veilTop: 0.7, // times the veil at the top of a backdrop picture,
+    veilFoot: 1.6, // and at its foot
+    /** The one sign of "you can stand here": a light lip on the top edge, a dark line and a shadow below. Pixels. */
+    lip: { thick: 5, line: 2, lineAlpha: 0.62, turn: 13, shadow: 13, shadowAlpha: 0.5 },
+    rim: { width: 1.6, usable: 2, alpha: 0.92 }, // the light line round everyone who moves, and round what can be used
+    gapShade: 0x9c9cb4, // the drop inside a gap is this much darker (white is not at all)
+    /** The leaves and drifts in front, at the corners of the view: darker, and lower so they cover less ground. */
+    fringe: { shade: 0x8c90a8, sink: 14 },
+  },
 } as const;
 
 export type Config = typeof CONFIG;

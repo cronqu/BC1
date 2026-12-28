@@ -29,6 +29,10 @@ Maya, a shiba inu, is hiding somewhere in each of the first seven worlds, and on
 
 Each of the first seven worlds hides two small things that read "cinnamon", with a tiny cinnamon bun. The Mansion has one in the ballroom and one in the kitchen. They are there to be noticed; nothing is scored.
 
+### Seeing what is what
+
+Pictures have three depths. Only the play layer is at full strength; the backdrop is faded, with a thin veil in front of it, and so are plants and things that are only for show. Everything the hero can stand on has the same light lip and a shadow below; floors that crack have the lip in pieces. Things to use have a white rim, harmful things a warm red one. The amounts are in the `clarity` block of `src/config.ts`. `scripts/clarity-measure.cjs` measures how well each ledge shows (3 to 1 is the aim) and `scripts/clarity-shots.cjs` takes pictures of every level.
+
 ### Action bubbles
 
 Next to something that can be used, a bubble says what to do, in words for keys ("Press E to pull the lever") or for touch ("Tap the hand button to pull the lever").

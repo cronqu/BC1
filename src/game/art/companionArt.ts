@@ -14,7 +14,7 @@
  */
 import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
-import { Brush, DEFAULT_THEME, inkOf, lightFor, paintCharacter } from './characterPaint';
+import { friendRim, Brush, DEFAULT_THEME, inkOf, lightFor, paintCharacter } from './characterPaint';
 import { canvasTexture, circle, css, gradient, path, type C } from './canvas';
 import { paintName } from './lettering';
 import { edge, lighten, mix, shade, STYLE, type ThemeId } from './style';
@@ -361,7 +361,7 @@ export function mayaTexture(scene: Phaser.Scene, theme: ThemeId, frame: MayaFram
     if (mirrored) b.c.scale(-1, 1);
     if (SITTING[frame]) paintSit(b, SITTING[frame], mirrored);
     else paintSide(b, SIDE[frame], mirrored);
-  });
+  }, false, SITTING[frame] ? undefined : friendRim(lightFor(theme))); // none while she sits: that is how she hides
 }
 
 /** Every picture there is: each frame, both ways round. */

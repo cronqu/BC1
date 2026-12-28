@@ -16,6 +16,7 @@ import type { GameHost, GamePlayer, MiniGame } from './base';
 import { CatchGame } from './catch';
 import { ChimeGame } from './chime';
 import { TrailGame } from './trail';
+import { faded } from '../../art/tiers';
 
 interface Secret {
   data: SecretData;
@@ -48,11 +49,11 @@ export class Secrets {
       let clueY = data.y - 24;
       let clueX = data.x;
       if (data.kind === 'catch') {
-        scene.add.image(data.x, data.y + 1, hiddenObjectTexture(scene, data.skin)).setOrigin(0.5, 1).setDepth(9);
+        scene.add.image(data.x, data.y + 1, faded(scene, hiddenObjectTexture(scene, data.skin), 'hidden', level.theme)).setOrigin(0.5, 1).setDepth(9);
         clueX += 14;
         clueY = data.y - 36;
       } else if (data.kind === 'trail') {
-        scene.add.image(data.x, data.y + 4, padTexture(scene, data.skin)).setOrigin(0.5, 1).setDepth(9);
+        scene.add.image(data.x, data.y + 4, faded(scene, padTexture(scene, data.skin), 'hidden', level.theme)).setOrigin(0.5, 1).setDepth(9);
         clueY = data.y - 18;
       } else {
         clueX = data.chimes[0].x + 16;

@@ -530,7 +530,7 @@ const redVillage: Draw = (c, _p, w, h) => {
   lawn(c, w * 0.76, w, h - 3, 19, 8);
 };
 
-/** A very old oak with a swing, a ladder and a little door in its trunk. */
+/** A very old oak with a swing, a lookout and a little door in its trunk. */
 const greatOak: Draw = (c, _p, w, h) => {
   const [dark, bark] = [0x43303e, 0xb08a62];
   const cx = w * 0.48;
@@ -574,14 +574,6 @@ const greatOak: Draw = (c, _p, w, h) => {
   }
   c.moveTo(w * 0.1, h * 0.47 - 18);
   c.lineTo(w * 0.36, h * 0.47 - 18);
-  for (const x of [w * 0.2, w * 0.2 + 15]) {
-    c.moveTo(x, h * 0.48);
-    c.lineTo(x, h - 6);
-  }
-  for (let y = h * 0.52; y < h - 8; y += 12) {
-    c.moveTo(w * 0.2, y);
-    c.lineTo(w * 0.2 + 15, y);
-  }
   c.stroke();
   foliage(c, [[w * 0.5, 74, 64], [w * 0.29, 88, 56], [w * 0.72, 86, 56], [w * 0.13, 126, 44], [w * 0.87, 122, 44], [w * 0.4, 118, 44], [w * 0.62, 116, 46], [w * 0.2, 142, 32], [w * 0.8, 140, 34]], LEAVES, 29, 4.6);
   // Sunlight falling through the crown.

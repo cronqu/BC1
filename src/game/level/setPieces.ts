@@ -8,6 +8,7 @@ import type { LevelData } from '../../levels/types';
 import { canvasTexture, circle, css, ellipse, foliage, glow, gradient, grain, random, rock, softly, strand } from '../art/canvas';
 import { DIM, heap, TOY, toyBlock } from '../art/cubeScenery';
 import { palm } from '../art/desertScenery';
+import { faded } from '../art/tiers';
 import { FLOATING, landmarkTexture, millSails, STANDING } from '../art/landmarks';
 import { STOREY_W, STOREYS, type StoreyKind } from '../art/rungScenery';
 import { isOwn, paintFrame, paintRungDepths, STOREY_FOOT, storeyTexture } from '../art/sceneRungSpooky';
@@ -67,6 +68,7 @@ export class SetPieces {
   /** Houses, tanks and gardens stacked on each other from the street to the clouds, with kites between them. */
   private placeStacks(): void {
     const { scene, level } = this;
+    const far = (key: string): string => faded(scene, key, 'backdrop', level.theme);
     const near = CONFIG.camera.landmarkParallax;
     const { rungDrift: drift, rungStackGap: gap, rungLowest, rungHighest } = CONFIG.newWorlds;
     const rand = random(level.width + level.height);
@@ -89,11 +91,11 @@ export class SetPieces {
       let y = foot - (sum + STOREYS.cap) * scale;
       for (let k = kinds.length - 1; k >= 0; k--) {
         y += STOREYS[kinds[k]] * scale;
-        this.slide(storeyTexture(scene, kinds[k], i + k), x, 0, near, -20, scale);
+        this.slide(far(storeyTexture(scene, kinds[k], i + k)), x, 0, near, -20, scale);
         pin(y + STOREY_FOOT * scale);
       }
       // Something in the air between this stack and the next.
-      const float = landmarkTexture(scene, level.theme, FLOATING.rung[i % 2]);
+      const float = far(landmarkTexture(scene, level.theme, FLOATING.rung[i % 2]));
       this.slide(float, x + STOREY_W + 10 + rand() * 60, 0, near * 0.8, -21, 0.8);
       pin(foot - 300 - climb * (0.25 + rand() * 0.7));
     }
@@ -102,6 +104,7 @@ export class SetPieces {
   /** Islands and balloons at every height, deeper in colour the lower they are. */
   private placeIslands(): void {
     const { scene, level } = this;
+    const far = (key: string): string => faded(scene, key, 'backdrop', level.theme);
     const near = CONFIG.camera.landmarkParallax;
     const { skyIsleGap: gap, skyPieceDrift: drift, skyDeepPiece } = CONFIG.themes;
     const rand = random(level.width + level.height);
@@ -109,7 +112,7 @@ export class SetPieces {
     const depth = (level.height - CONFIG.view.height) * drift + CONFIG.view.height;
     for (let y = 330, row = 0; y < depth + 200; y += gap, row++) {
       for (let x = (row % 2) * -260 + 20 + rand() * 120, i = row * 2; x < reach; x += 420 + rand() * 220, i++) {
-        const key = landmarkTexture(scene, level.theme, ADRIFT[i % ADRIFT.length]);
+        const key = far(landmarkTexture(scene, level.theme, ADRIFT[i % ADRIFT.length]));
         this.slide(key, x, 0, near, -20, 0.58 + rand() * 0.24, rand() > 0.5);
         const piece = this.sliders[this.sliders.length - 1];
         piece.y = y + rand() * 110;
@@ -118,21 +121,23 @@ export class SetPieces {
     }
   }
 
-  private slide(key: string, x: number, y: number, factor: number, depth: number, scale = 1, flip = false): void {
+  private slide(key: string, x: number, y: number, factor: number, depth: number, scale = 1, flip = false): Phaser.GameObjects.Image {
     const image = this.scene.add.image(x, y, key).setOrigin(0, 1).setScale(scale).setFlipX(flip).setScrollFactor(0).setDepth(depth);
     this.sliders.push({ image, x, w: image.displayWidth, factor });
+    return image;
   }
 
   private placeLandmarks(): void {
     const { scene, level } = this;
-    const { landmarkParallax: near, floatParallax: far } = CONFIG.camera;
+    const far = (key: string): string => faded(scene, key, 'backdrop', level.theme);
+    const { landmarkParallax: near, floatParallax } = CONFIG.camera;
     const rand = random(level.width + level.name.length * 17);
     const reach = (factor: number): number => level.width * factor + CONFIG.view.maxWidth * (1 - factor);
     const standing = STANDING[level.theme];
     let x = level.race ? 40 : 150;
     for (let i = 0; x < reach(near); i++) {
       const id = standing[i % standing.length];
-      const key = landmarkTexture(scene, level.theme, id, id === 'windmill');
+      const key = far(landmarkTexture(scene, level.theme, id, id === 'windmill'));
       const scale = 0.92 + rand() * 0.16;
       this.slide(key, x, HORIZON + SUNK, near, -20, scale, rand() > 0.5 && id !== 'manorBigClock'); // numbers must not read backwards
       if (id === 'windmill') this.turnSails(this.sliders[this.sliders.length - 1], scale);
@@ -140,9 +145,9 @@ export class SetPieces {
     }
     const floating = FLOATING[level.theme];
     if (floating.length === 0) return;
-    for (let fx = 330, i = 0; fx < reach(far); fx += 520 + rand() * 260, i++) {
-      const key = landmarkTexture(scene, level.theme, floating[i % floating.length]);
-      this.slide(key, fx, 250 + rand() * 50, far, -21, 0.7 + rand() * 0.25, rand() > 0.5);
+    for (let fx = 330, i = 0; fx < reach(floatParallax); fx += 520 + rand() * 260, i++) {
+      const key = far(landmarkTexture(scene, level.theme, floating[i % floating.length]));
+      this.slide(key, fx, 250 + rand() * 50, floatParallax, -21, 0.7 + rand() * 0.25, rand() > 0.5);
     }
   }
 
@@ -152,7 +157,7 @@ export class SetPieces {
     const { image } = mill;
     const size = image.height * scale;
     const x = mill.x + (image.flipX ? image.width - hubX : hubX) * scale;
-    const sails = this.scene.add.image(x, image.y - size + hubY * scale, key).setScale(scale).setScrollFactor(0).setDepth(-19.9);
+    const sails = this.scene.add.image(x, image.y - size + hubY * scale, faded(this.scene, key, 'backdrop', 'countryside')).setScale(scale).setScrollFactor(0).setDepth(-19.9);
     this.sliders.push({ image: sails, x, w: sails.displayWidth / 2, factor: mill.factor, spin: CONFIG.effects.sailSpin });
   }
 
@@ -173,7 +178,7 @@ export class SetPieces {
       if (open || from < 0) continue;
       const left = from - 6;
       const w = Math.min(1024, x - left + 6);
-      const image = scene.add.image(left, street - (level.race ? 0 : 24), depthsTexture(scene, level.theme, w)).setOrigin(0).setDepth(level.race ? -8.8 : -10);
+      const image = scene.add.image(left, street - (level.race ? 0 : 24), faded(scene, depthsTexture(scene, level.theme, w), 'wall', level.theme)).setOrigin(0).setTint(CONFIG.clarity.gapShade).setDepth(level.race ? -8.8 : -10);
       image.setDisplaySize(x - left + 6, image.height);
       from = -1;
     }
@@ -185,10 +190,10 @@ export class SetPieces {
     const factor = CONFIG.camera.fringeParallax;
     const rand = random(level.width * 3 + 1);
     const reach = level.width * factor;
-    for (let x = -120, i = 0; x < reach; x += 560 + rand() * 240, i++) this.slide(frameTexture(scene, level.theme, 'low', i % 2), x, CONFIG.view.height + 2, factor, 22);
+    for (let x = -120, i = 0; x < reach; x += 560 + rand() * 240, i++) this.slide(frameTexture(scene, level.theme, 'low', i % 2), x, CONFIG.view.height + CONFIG.clarity.fringe.sink, factor, 22).setTint(CONFIG.clarity.fringe.shade);
     if (level.cubeRooms?.length) return; // a turning room reaches the top of the view, and nothing may hang in front of it
     for (let x = -170, i = 0; x < reach; x += 860 + rand() * 260, i++) {
-      this.slide(frameTexture(scene, level.theme, 'high', i % 2), x, FRAME.high.h - 6, factor, 22);
+      this.slide(frameTexture(scene, level.theme, 'high', i % 2), x, FRAME.high.h - 6, factor, 22).setTint(CONFIG.clarity.fringe.shade);
     }
   }
 

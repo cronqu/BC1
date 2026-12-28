@@ -76,7 +76,7 @@ export class Sandstorms {
     if (!this.list.length) return;
     const key = dustStreakTexture(scene);
     for (let i = 0; i < S.streaks; i++) {
-      this.streaks.push(scene.add.image(0, 0, key).setDepth(22).setVisible(false));
+      this.streaks.push(scene.add.image(0, 0, key).setDepth(-4.5).setVisible(false));
     }
   }
 

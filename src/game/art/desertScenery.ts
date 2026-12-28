@@ -554,19 +554,6 @@ const mesaTown: Draw = (c, p, w, h) => {
   awning(c, w * 0.66 + 5, h * 0.465 - 26, 50, 9, RUGS[1], 0xe0b0a0);
   rug(c, w * 0.13, h * 0.33, 26, 58, RUGS[2], RUGS[3], 1);
   rug(c, w * 0.24, h * 0.33, 20, 42, RUGS[0], 0xe2b49a, 2);
-  // A ladder between the ledges.
-  c.strokeStyle = css(0xd08a68, 0.9);
-  c.lineWidth = 2;
-  c.beginPath();
-  for (const x of [w * 0.49, w * 0.49 + 13]) {
-    c.moveTo(x, h * 0.3);
-    c.lineTo(x + 3, h * 0.67);
-  }
-  for (let y = h * 0.34; y < h * 0.66; y += 10) {
-    c.moveTo(w * 0.49, y);
-    c.lineTo(w * 0.49 + 15, y);
-  }
-  c.stroke();
   lampString(c, w * 0.61, h * 0.34, w * 0.96, h * 0.4, 16, p.warm, FRAME);
   lampString(c, w * 0.08, h * 0.56, w * 0.58, h * 0.57, 20, p.warm, FRAME);
   glow(c, w * 0.32, h - 50, 110, p.warm, 0.34);

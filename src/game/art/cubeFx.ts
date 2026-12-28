@@ -7,6 +7,7 @@
 import type Phaser from 'phaser';
 import { canvasTexture, circle, css, glow, gradient, path, roundRect, type C } from './canvas';
 import { edge, lighten, PALETTES, shade, STYLE, type ThemeId } from './style';
+import { lightRim, lipColour, standHere } from './tiers';
 
 /** Block colours: four for the blocks inside a room, two deeper ones for its walls. */
 const INNER = [0x86d3ae, 0x8fc2f0, 0xb9a5ea, 0xd9b08c];
@@ -39,9 +40,9 @@ function drawBlock(c: C, s: number, colour: number, mark: number, plain: boolean
   c.strokeStyle = css(edge(colour, 0.5));
   c.lineWidth = 1.5;
   c.stroke();
-  // The bevel: a lit top lip.
-  roundRect(c, s * 0.14, 3, s * 0.72, s * 0.09, s * 0.045);
-  c.fillStyle = css(STYLE.white, 0.55);
+  // The lit top lip that every place to stand on has.
+  roundRect(c, s * 0.07, 1.8, s * 0.86, Math.max(4, s * 0.1), s * 0.05);
+  c.fillStyle = css(lipColour('cube'), 0.94);
   c.fill();
   // The raised face.
   const inset = s * 0.16;
@@ -103,6 +104,7 @@ export function prickleTexture(scene: Phaser.Scene, theme: ThemeId, size: number
     roundRect(c, body + 4, body + 3, s - body * 2 - 8, s * 0.07, s * 0.035);
     c.fillStyle = css(STYLE.white, 0.6);
     c.fill();
+    lightRim(c, STYLE.warning);
   });
 }
 
@@ -112,6 +114,7 @@ export function dialTexture(scene: Phaser.Scene, turn: 1 | -1, size: number): st
     const m = size / 2;
     const r = size * 0.4;
     circle(c, m, m + 3, r + 2, css(0x0e1038, 0.35));
+    circle(c, m, m, r + 4, css(STYLE.white)); // the white rim of things to use
     circle(c, m, m, r + 2, css(edge(DIAL, 0.55)));
     circle(c, m, m, r, gradient(c, 0, m - r, 0, m + r, [[0, lighten(DIAL, 0.5)], [0.45, DIAL], [1, shade(DIAL, 0.32)]]));
     circle(c, m, m - r * 0.05, r * 0.76, css(shade(DIAL, 0.12)));
@@ -207,7 +210,8 @@ export function sillTexture(scene: Phaser.Scene, theme: ThemeId, w: number, h: n
     c.strokeStyle = css(edge(wood));
     c.lineWidth = 1.5;
     c.stroke();
-    for (const x of [7, w - 7]) circle(c, x, h / 2, 2, css(edge(wood), 0.85));
+    for (const x of [7, w - 7]) circle(c, x, h / 2 + 2, 2, css(edge(wood), 0.85));
+    standHere(c, theme, 0, w, true, true, { h });
   });
 }
 
