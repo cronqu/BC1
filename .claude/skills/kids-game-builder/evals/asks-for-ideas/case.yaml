@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: asks-for-ideas
+expected_outcome: |
+  Friendly questions built on Toast and the fear of fire that help them find their own ideas, plus the boat cost problem raised with a fix.
