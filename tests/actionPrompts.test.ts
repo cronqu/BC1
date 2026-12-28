@@ -18,7 +18,8 @@ describe('the words', () => {
   it('name the key on keys and the button on touch', () => {
     expect(promptText(item(), 'keys')).toBe('Press E to pull the lever');
     expect(promptText(item(), 'touch')).toBe('Tap the hand button to pull the lever');
-    expect(promptText(item({ kind: 'portalAsleep' }), 'keys')).toBe('The portal is sleeping');
+    // A sleeping portal still sells treats, so its bubble says that.
+    expect(promptText(item({ kind: 'portalAsleep' }), 'keys')).toBe('Press E to buy treats for Maya');
   });
 
   it('are short, and every row has both', () => {

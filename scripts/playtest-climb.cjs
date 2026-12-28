@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { pinMaya } = require('./pin-maya.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 const SHOTS = path.join(__dirname, '..', 'playtest-shots');
@@ -39,6 +40,7 @@ const FALLS = {
 
 async function open(browser, tag, query) {
   const context = await browser.newContext(SIZES[tag]);
+  await pinMaya(context);
   const page = await context.newPage();
   await page.routeWebSocket(/.*/, () => {}); // no reloads while others edit
   page.on('console', (m) => m.type() === 'error' && errors.push(`${tag}: ${m.text()}`));

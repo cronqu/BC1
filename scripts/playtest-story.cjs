@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { pinMaya } = require('./pin-maya.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 const ONLY = (process.argv[3] || 'stories,skip,intros,race,ends,sound,shots').split(',');
@@ -25,6 +26,7 @@ const check = (name, ok, detail = '') => {
 
 async function open(browser, size = 'desktop', url = '/', { init, scale = 1 } = {}) {
   const context = await browser.newContext({ deviceScaleFactor: scale, ...SIZES[size] });
+  await pinMaya(context);
   if (init) await context.addInitScript(init);
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`${size}: ${m.text()}`));

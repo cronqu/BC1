@@ -80,8 +80,9 @@ describe('saving', () => {
         let node = data.state;
         for (const key of path.slice(0, -1)) node = node[key];
         const last = path[path.length - 1];
-        // Removing a list entry only shortens the list, which can still be a valid save.
-        if (bad === undefined && Array.isArray(node)) continue;
+        // Removing a list entry only shortens the list, which can still be a valid save. So does a world with no
+        // hiding place remembered yet.
+        if (bad === undefined && (Array.isArray(node) || (path[0] === 'mayaPlaces' && path.length === 2))) continue;
         node[last] = bad;
         expect(deserialize(JSON.stringify(data)), path.join('.')).toEqual({ ok: false, reason: 'damaged' });
       }

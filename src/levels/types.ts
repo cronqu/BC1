@@ -426,4 +426,7 @@ export interface LevelData {
   // Maya mode (game/level/companion.ts): where the shiba waits, x its middle and y the ground. World levels only.
   // `onward` says which way the route goes from there in a world that climbs or drops (rules/companion.ts).
   companion?: { x: number; y: number; onward?: 'up' | 'down' };
+  // Her other hiding places, in route order, none further along than `companion`. Each visit picks one of all of
+  // them (rules/companion.ts); every one has its cover, so see levels/hidingPlaces.ts for the whole list.
+  companionElsewhere?: { x: number; y: number; onward?: 'up' | 'down' }[];
 }

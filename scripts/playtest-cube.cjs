@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { driver } = require('./playtest-ice.cjs');
+const { pinMaya } = require('./pin-maya.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 const SHOTS = path.join(__dirname, '..', 'playtest-shots');
@@ -24,6 +25,7 @@ const PHONE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, has
 
 async function open(browser, label, options, query = WORLD, touch = false) {
   const context = await browser.newContext(options);
+  await pinMaya(context);
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`${label}: ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));

@@ -273,6 +273,12 @@ export const iceWorld: LevelData = {
     { kind: 'cinnamonSled', x: 5998, y: GROUND },
   ],
   companion: { x: 7845, y: 328 }, // Maya, past the thief's house
+  // Her other hiding places, along the route before that one: each visit picks one of them all.
+  companionElsewhere: [
+    { x: 2500, y: GROUND },
+    { x: 3965, y: 328 },
+    { x: 5430, y: GROUND },
+  ],
   // Two hidden mini games, both short side trips before the house.
   secrets: [
     {

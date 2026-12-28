@@ -151,7 +151,7 @@ export class ActionPrompts {
     if (gate && l.portal.answers && l.portal.within(x, feetY)) {
       const mood = l.portal.mood;
       const kind = mood === 'awake' ? 'portal' : mood === 'asleep' ? 'portalAsleep' : 'portalUsed';
-      out.push({ id: 'portal', kind, blocked: mood !== 'awake', x: gate.x, top: gate.y - PORTAL_SIZE.h - 18, floorY: gate.y, halfWidth: PORTAL_SIZE.w / 2 });
+      out.push({ id: 'portal', kind, x: gate.x, top: gate.y - PORTAL_SIZE.h - 18, floorY: gate.y, halfWidth: PORTAL_SIZE.w / 2 });
     }
 
     const dial = l.cubes.switchWithin(x, feetY, hero.onGround);

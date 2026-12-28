@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { pinMaya } = require('./pin-maya.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 const ONLY = (process.argv[3] || 'keys,touch,real,handover').split(',');
@@ -35,6 +36,7 @@ const timeLabel = (ms) => {
 
 async function open(browser, size, url = '/') {
   const context = await browser.newContext(SIZES[size]);
+  await pinMaya(context);
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`${size}: ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`${size}: ${e.message}`));

@@ -3,6 +3,8 @@
  * Holds the current GameState, saves it, and tells listeners when it changes.
  */
 import { CONFIG } from '../config';
+import { getLevel } from '../levels';
+import { hidingPlaces } from '../levels/hidingPlaces';
 import * as R from '../rules';
 import type { GameState, HeroLook, LoadResult, Point, PowerUpId, SlotSummary, WorldId } from '../rules';
 
@@ -12,6 +14,12 @@ export interface SavedInfo {
   ok: boolean;
   kind: SaveKind;
   at: number;
+}
+
+/** How many places Maya can hide in a world. In the Mansion they are all in the attic. */
+function mayaPlacesIn(world: WorldId | null): number {
+  const level = world && getLevel(world === 'mansion' ? 'floor:attic' : `world:${world}`);
+  return level ? hidingPlaces(level).length : 1;
 }
 
 type Listener = (state: GameState) => void;
@@ -29,6 +37,8 @@ class Session {
   slot: number | null = null;
   /** Time of the last successful save, or null. */
   lastSavedAt: number | null = null;
+  /** Development only (?maya=<n>): every visit uses this hiding place, instead of one at random. */
+  private mayaPin: number | null = null;
 
   get state(): GameState {
     return this.current;
@@ -121,8 +131,11 @@ class Session {
   /** Safe to call again after loading: a repeat call changes nothing. */
   enterWorld(): void {
     const wasEntered = this.current.progress.entered;
-    this.set(R.enterWorld(this.current));
-    if (!wasEntered) this.save('event');
+    this.set(R.enterWorld(this.current, Math.random, mayaPlacesIn(R.currentWorld(this.current))));
+    if (!wasEntered) {
+      this.applyMayaPin(); // a visit under way keeps the place it has
+      this.save('event');
+    }
   }
 
   /** A world coin with an id. Collected ids are remembered and saved. */
@@ -174,6 +187,49 @@ class Session {
     const { progress } = this.current;
     if (!Number.isInteger(spot) || spot < 0 || spot >= CONFIG.worlds.portalSpotsPerWorld) return;
     this.set({ ...this.current, progress: { ...progress, portal: { ...progress.portal, spot } } });
+  }
+
+  // ----- "Treats for Maya" (rules/shop.ts) -----
+
+  private buy(purchase: R.Purchase): R.Purchase {
+    if (purchase.ok) {
+      this.set(purchase.state);
+      this.save('event');
+    }
+    return purchase;
+  }
+
+  /** A dog treat from the shop at the portal. Nothing changes when refused. */
+  buyTreat(): R.Purchase {
+    return this.buy(R.buyTreat(this.current));
+  }
+
+  buyCheese(): R.Purchase {
+    return this.buy(R.buyCheese(this.current));
+  }
+
+  /** The word about a cheese turned back into coins has been said. */
+  markRefundSaid(): void {
+    this.set(R.markRefundSaid(this.current));
+    this.save('auto');
+  }
+
+  /** The cheese's flight: the world is finished and the next one is due. */
+  flyOn(): void {
+    this.set(R.flyToNextWorld(this.current));
+    this.save('event');
+  }
+
+  /** Development only: where Maya hides in this visit and every later one. Null goes back to chance. */
+  setMayaPin(place: number | null): void {
+    this.mayaPin = place !== null && Number.isInteger(place) && place >= 0 ? place : null;
+    this.applyMayaPin();
+  }
+
+  private applyMayaPin(): void {
+    const world = R.currentWorld(this.current);
+    if (this.mayaPin === null || !world) return;
+    this.set({ ...this.current, mayaPlaces: { ...this.current.mayaPlaces, [world]: this.mayaPin } });
   }
 
   // ----- Secrets -----
@@ -249,7 +305,9 @@ class Session {
   }
 
   restartAfterGameOver(): void {
-    this.set(R.restartWorldAfterGameOver(this.current));
+    // A portal swap never moves the world being played, so it is still this one's places she picks from.
+    this.set(R.restartWorldAfterGameOver(this.current, Math.random, mayaPlacesIn(R.currentWorld(this.current))));
+    this.applyMayaPin();
     this.save('event');
   }
 

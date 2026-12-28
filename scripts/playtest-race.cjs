@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { pinMaya } = require('./pin-maya.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 const ONLY = process.argv[3] || 'all';
@@ -21,6 +22,7 @@ const SIZES = {
 
 async function open(browser, tag, query) {
   const context = await browser.newContext({ deviceScaleFactor: 1, ...SIZES[tag] });
+  await pinMaya(context);
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`${tag}: ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`${tag}: ${e.message}`));

@@ -279,6 +279,12 @@ export const normalWorld: LevelData = {
     { kind: 'cinnamonBarrow', x: 7006, y: GROUND },
   ],
   companion: { x: 7852, y: 328 }, // Maya, past the thief's house
+  // Her other hiding places, along the route before that one: each visit picks one of them all.
+  companionElsewhere: [
+    { x: 2760, y: GROUND },
+    { x: 3320, y: GROUND },
+    { x: 5120, y: 340 },
+  ],
   // Two hidden mini games, both short side trips before the house.
   secrets: [
     {

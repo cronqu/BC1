@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { driver } = require('./playtest-ice.cjs');
+const { pinMaya } = require('./pin-maya.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 const SHOTS = path.join(__dirname, '..', 'playtest-shots');
@@ -20,6 +21,7 @@ const hits = (a, b) => a.x < b.x + b.w - 0.5 && a.x + a.w > b.x + 0.5 && a.y < b
 
 async function open(browser, label, options, touch) {
   const context = await browser.newContext({ deviceScaleFactor: 2, ...options });
+  await pinMaya(context);
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`${label}: ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
@@ -188,7 +190,7 @@ async function items(t, touch) {
     await t.start('world:normal');
     gate = await t.hook(() => window.__coinChase.portal());
   }
-  await approaches(t, 'portal', { x: gate.x, y: gate.y, kind: 'portal', words: words('use the time portal') });
+  await approaches(t, 'portal', { x: gate.x, y: gate.y, kind: 'portal', words: words('use the portal or shop') });
   await press(500);
   const opened = await t.hook(() => window.__coinChase.portal().panelOpen);
   check(`${t.label} portal: the panel opens and the bubble goes`, opened && (await t.bubble()) === null, `panel ${opened}`);
@@ -196,8 +198,18 @@ async function items(t, touch) {
   check(`${t.label} portal: back after the panel closes`, await t.showing('portal', 2000));
   // Escape counted as using the keys; a tap or a key puts the words right again.
   await t.hook(() => window.__coinChase.setWorldIndex(7));
-  check(`${t.label} portal asleep: says why`, (await t.showing('portalAsleep', 2000)) && (await t.bubble()).text === 'The portal is sleeping', (await t.bubble())?.text);
-  await approaches(t, 'portal-asleep', { x: gate.x, y: gate.y, kind: 'portalAsleep', words: 'The portal is sleeping' });
+  // Asleep for the swap, the portal still sells treats.
+  const treats = 'buy treats for Maya';
+  check(`${t.label} portal asleep: offers the treats`, (await t.showing('portalAsleep', 2000)) && [words(treats), `Press E to ${treats}`].includes((await t.bubble()).text), (await t.bubble())?.text);
+  await approaches(t, 'portal-asleep', { x: gate.x, y: gate.y, kind: 'portalAsleep', words: words(treats) });
+  await press(500);
+  check(`${t.label} portal asleep: the shop opens`, await t.hook(() => window.__coinChase.portal().panelOpen));
+  await t.page.keyboard.press('Escape');
+  await t.wait(400);
+  // Escape counted as using the keys: a step puts the words back for a touch run.
+  await t.press('left');
+  await t.wait(90);
+  await t.releaseAll();
 
   // ----- Turning room -----
   await t.start('world:cube');

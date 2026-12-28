@@ -5,7 +5,7 @@
 import type Phaser from 'phaser';
 import { CONFIG } from '../config';
 import { getLevel } from '../levels';
-import { currentWorld, isGameComplete, type FloorStyle, type FloorVisit, type GameState } from '../rules';
+import { currentWorld, isGameComplete, type FloorStyle, type FloorVisit, type GameState, type WorldId } from '../rules';
 import { mansionLevelId, mansionRaceId, type ManorSet } from './level/mansionPlan';
 import { session } from './session';
 
@@ -20,6 +20,7 @@ export const SCENE = {
   hud: 'Hud',
   pads: 'Pads',
   comingSoon: 'ComingSoon',
+  flight: 'Flight',
   story: 'Story',
   victory: 'VictoryScene',
 } as const;
@@ -34,7 +35,7 @@ export const LEVEL_ID = {
 export interface Stop {
   scene: string;
   /** For a level: its id, and whether to fly over it first. For a story: its id and what follows. */
-  data?: { levelId: string; peek?: boolean } | { storyId: string; after?: Stop };
+  data?: { levelId: string; peek?: boolean } | { storyId: string; after?: Stop } | { from: WorldId; to: WorldId };
 }
 
 const level = (levelId: string): Stop => ({ scene: SCENE.level, data: { levelId } });
@@ -131,7 +132,7 @@ export function start(from: Phaser.Scene): void {
   if (import.meta.env.DEV) {
     // Development shortcuts: ?level=practice, ?level=world:ice&score=64&lives=3, ?level=race:ice&peek=1,
     // ?scene=Slides, ?scene=Story&story=world:ice:start, ?level=race:ice&position=2 (0 is the first world played),
-    // ?level=world:ice&score=120&wait=1 (keep the thief's wait for Maya)
+    // ?level=world:ice&score=120&wait=1 (keep the thief's wait for Maya), ?maya=2 (her hiding place, levels/hidingPlaces.ts)
     const params = new URLSearchParams(window.location.search);
     const id = params.get('level');
     const sceneKey = params.get('scene');
@@ -150,6 +151,10 @@ export function start(from: Phaser.Scene): void {
       go(from, { scene: SCENE.victory });
       return;
     }
+    // ?maya=<n> fixes where she hides for this whole page. The browser playtests set window.__mayaPlace before the
+    // page loads, for the same thing.
+    const pin = params.get('maya') ?? (window as { __mayaPlace?: number }).__mayaPlace;
+    if (pin !== undefined && pin !== null) session.setMayaPin(Number(pin));
     if (id || sceneKey) {
       session.startNewGame(null);
       const kind = id ? getLevel(id)?.kind : undefined;
@@ -169,7 +174,7 @@ export function start(from: Phaser.Scene): void {
       const ride = params.get('ride');
       if (ride !== null) {
         const companionMs = Number(ride) > 1 ? Number(ride) * 1000 : CONFIG.companion.rideMs;
-        session.override({ progress: { ...session.state.progress, companionMs } });
+        session.override({ progress: { ...session.state.progress, companionMs, companionTotalMs: companionMs } });
       }
       const score = params.get('score');
       const lives = params.get('lives');

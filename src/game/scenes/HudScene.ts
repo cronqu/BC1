@@ -20,6 +20,7 @@ import { TouchControls, type Pad, type TouchButton } from '../ui/TouchControls';
 import { bevel, faceTexture } from '../ui/widgets';
 import { stickerTexture } from '../art/secretArt';
 import { badgeTexture } from '../art/powerUpArt';
+import { cheeseTexture, treatTexture } from '../art/treatArt';
 import { POWER_UP_WORDS } from '../level/powerUps';
 import type { PowerUpId } from '../../rules/powerUps';
 import type { LevelScene } from './LevelScene';
@@ -75,6 +76,13 @@ interface Message {
   id?: HintId;
 }
 
+/** What is held for Maya, said in the pause menu. Null with nothing held. */
+function bagLine(): string | null {
+  const { treats, cheese } = session.state.shop;
+  const held = [treats ? `${treats} dog treat${treats > 1 ? 's' : ''}` : '', cheese ? 'a wheel of cheese' : ''].filter(Boolean);
+  return held.length ? `Saved for Maya: ${held.join(' and ')}.` : null;
+}
+
 const MENU_FACE = { plain: 0x3a4474, chosen: 0x2f9e55 } as const;
 
 const menuFace = (scene: Phaser.Scene, w: number, chosen: boolean): string =>
@@ -113,6 +121,9 @@ export class HudScene extends Phaser.Scene {
   /** The banner for a power-up just gained, and the badges of those working. */
   private power: Message | null = null;
   private badgeList: { id: PowerUpId; image: Phaser.GameObjects.Image }[] = [];
+  /** What is held for Maya from the treat shop: a small pill after the badges. Its name says what it shows. */
+  private heldPill: Phaser.GameObjects.Container | null = null;
+  private heldRight = 0;
 
   /** Maya mode's countdown: her face in a ring that empties, and the seconds left. */
   private ridePill: { box: Phaser.GameObjects.Container; ring: Phaser.GameObjects.Graphics; count: Phaser.GameObjects.Text } | null = null;
@@ -223,6 +234,11 @@ export class HudScene extends Phaser.Scene {
     return { index: this.menuIndex, status: this.menuStatus?.text ?? '' };
   }
 
+  /** The pause menu's line under "Paused", for the development test hooks. */
+  get pauseLine(): string {
+    return this.overlay && ui.paused ? (this.menuSub?.text ?? '') : '';
+  }
+
   /** The pause menu's secrets line, for the development test hooks. */
   get secretsLine(): { text: string; x: number; y: number; w: number; h: number } | null {
     const line = this.overlay?.getByName('secrets-line') as Phaser.GameObjects.Text | null | undefined;
@@ -257,6 +273,8 @@ export class HudScene extends Phaser.Scene {
     // The scene object is reused after leaving for a menu, so start from a clean slate.
     this.hint = this.toast = this.note = this.banner = this.power = null;
     this.badgeList = [];
+    this.heldPill = null;
+    this.heldRight = 0;
     this.overlay = null;
     this.portalPanel = null;
     this.elevatorPanel = null;
@@ -459,6 +477,7 @@ export class HudScene extends Phaser.Scene {
     this.score.setText(`${s.score} / ${CONFIG.points.worldTarget}`);
     this.lives.setText(`${s.lives}`);
     this.refreshBadges();
+    this.refreshHeld();
     this.refreshFloor();
     // Worlds announce the target with their own alert.
     const announces = ui.levelKind === 'practice';
@@ -513,6 +532,45 @@ export class HudScene extends Phaser.Scene {
       const b = image.getBounds();
       return { id, x: b.x, y: b.y, w: b.width, h: b.height };
     });
+  }
+
+  // ----- Treats for Maya -----
+
+  /** A treat and how many, and the cheese, in the top row after the score and the badges. */
+  private refreshHeld(): void {
+    const { treats, cheese } = session.state.shop;
+    const left = this.badgeList.length ? Math.max(...this.badges.map((b) => b.x + b.w)) + 8 : SCORE_PILL.right + 8;
+    const name = treats || cheese ? `${treats} ${cheese ? 1 : 0} ${left}` : '';
+    if ((this.heldPill?.name ?? '') === name) return;
+    this.heldPill?.destroy();
+    this.heldPill = null;
+    this.heldRight = 0;
+    if (!name) return;
+    const style = { fontFamily: FONT, fontSize: '24px', fontStyle: 'bold', color: '#1d2433' };
+    const parts: (Phaser.GameObjects.Image | Phaser.GameObjects.Text)[] = [];
+    let x = 8;
+    const icon = (key: string): void => {
+      parts.push(this.add.image(x + 18, 0, key));
+      x += 38;
+    };
+    if (treats) {
+      icon(treatTexture(this, 36));
+      const count = this.add.text(x, 0, `${treats}`, style).setOrigin(0, 0.5);
+      parts.push(count);
+      x += count.width + (cheese ? 10 : 4);
+    }
+    if (cheese) icon(cheeseTexture(this, 36));
+    const w = x + 8;
+    const back = bevel(this, 0, -22, w, 44, 22, 0xfff6e2, { alpha: 0.95, line: INK });
+    this.heldPill = this.add.container(left, 35, [back, ...parts]).setName(name).setDepth(5);
+    this.heldRight = left + w;
+  }
+
+  /** The held treats and cheese on screen, for the development test hooks. */
+  get heldView(): { treats: number; cheese: boolean; x: number; y: number; w: number; h: number } | null {
+    if (!this.heldPill) return null;
+    const { treats, cheese } = session.state.shop;
+    return { treats, cheese, x: this.heldPill.x, y: this.heldPill.y - 22, w: this.heldRight - this.heldPill.x, h: 44 };
   }
 
   private showPowerUp(id: PowerUpId): void {
@@ -577,7 +635,7 @@ export class HudScene extends Phaser.Scene {
     const pause = this.controls.button('pause');
     const right = this.pauseOnPanel ? this.cameras.main.width - 14 : pause.x - this.pictureLeft - pause.r - 12;
     const x = right - RIDE_W / 2;
-    const badges = this.badgeList.length ? Math.max(...this.badges.map((b) => b.x + b.w)) : 300;
+    const badges = Math.max(this.heldRight, ...(this.badgeList.length ? this.badges.map((b) => b.x + b.w) : [SCORE_PILL.right]));
     const y = x - RIDE_W / 2 < badges + 8 ? 58 + 10 + RIDE_H / 2 : 12 + RIDE_H / 2;
     box.setPosition(x, y).setAlpha(this.rideBlink(ride.msLeft));
   }
@@ -751,7 +809,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   private makePauseMenu(): Phaser.GameObjects.Container {
-    const menu = this.makeOverlay('Paused', 'Take a breather.');
+    const menu = this.makeOverlay('Paused', bagLine() ?? 'Take a breather.');
     this.menuSub = menu.list[2] as Phaser.GameObjects.Text;
     const { width, height } = this.cameras.main;
     this.menuFaces = this.menuItems().map((item, i) => {

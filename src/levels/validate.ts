@@ -8,6 +8,7 @@ import { escapeProblem, nearestDoor } from '../game/level/mansionPlan';
 import { Runner } from '../game/level/race/runner';
 import { arcAt, jumpArc, jumpProblem } from '../game/level/race/jumpArc';
 import { climbsMovingLadder, ledgeAtStop, riderSweep, slideStops, slideTimes, rollTimes, type LadderPose } from '../game/level/ladderPlan';
+import { hidingPlaces } from './hidingPlaces';
 import { allCoins, cubeRoomProblems, roomRect } from './cubeRoom';
 import type { LevelData, Rect, SecretData } from './types';
 import { POWER_UPS } from '../rules/powerUps';
@@ -204,7 +205,7 @@ function darkProblems(level: LevelData): string[] {
   if (level.stash) needs.push(['the stash', level.stash.x, level.stash.y]);
   for (const h of level.houses ?? []) needs.push(['the left house door', h.x, h.y], ['the right house door', h.x + h.w, h.y]);
   (level.portalSpots ?? []).forEach((s, i) => needs.push([`portal spot ${i + 1}`, s.x, s.y]));
-  if (level.companion) needs.push(['the waiting dog', level.companion.x, level.companion.y]);
+  for (const dog of hidingPlaces(level)) needs.push(['the waiting dog', dog.x, dog.y]);
   for (const [what, x, y] of needs) {
     if (!litFromStart(level, x, y)) problems.push(`${what} needs a light (a fixed light or a lit lantern)`);
   }
@@ -234,8 +235,12 @@ function ghostProblems(level: LevelData): string[] {
  * harmful. That the hero can walk there is for a playtest to show; see the plan's "after the thief's house".
  */
 function companionProblems(level: LevelData): string[] {
-  const dog = level.companion;
-  if (!dog) return [];
+  if (!level.companion && level.companionElsewhere) return ['the waiting dog has other places but no first one'];
+  // The same fault at two places is said once.
+  return [...new Set(hidingPlaces(level).flatMap((dog) => hidingPlaceProblems(level, dog)))];
+}
+
+function hidingPlaceProblems(level: LevelData, dog: { x: number; y: number }): string[] {
   const problems: string[] = [];
   const bad = (what: string): void => void problems.push(`the waiting dog ${what}`);
   const { standHalfWidth: half, standHeight } = CONFIG.companion;

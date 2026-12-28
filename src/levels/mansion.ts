@@ -169,6 +169,12 @@ const attic: LevelData = {
     { x1: 2720, x2: 2860, y: G, speed: 0.6 },
   ],
   companion: { x: 2570, y: 260 }, // Maya: up the second ladder, on the loft past the small house
+  // Her other hiding places, along the route before that one: each visit picks one of them all. All in the attic, so she is
+  // always passed on the way to its thief, before the roof race can be chosen.
+  companionElsewhere: [
+    { x: 960, y: G },
+    { x: 1270, y: G },
+  ],
   crumbling: [board('attic1', 1000), board('attic2', 1105), board('attic3', 1210), board('attic4', 2640), board('attic5', 2745)],
   coins: coins([
     ...row(560, LOW, 3),

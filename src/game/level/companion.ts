@@ -1,15 +1,18 @@
 /**
- * Maya mode in a level: Maya the shiba hides at `level.companion` behind a cover and barks; touching the
- * cover finds her and starts a ride (CONFIG.companion.rideMs). The ride pops enemies for coins, and
- * afterwards she barks and trots away. The rules (once a visit, the clock, the coins, what a bark sounds
- * like from afar) are in rules/companion.ts. What the ride lets off is asked here: `riding` and `protects`.
+ * Maya mode in a level: Maya the shiba hides behind one of the level's covers (levels/hidingPlaces.ts; each
+ * visit picks one) and barks; touching that cover finds her and starts a ride (CONFIG.companion.rideMs, longer
+ * for dog treats). The ride pops enemies for coins, and afterwards she barks and trots away, or, with wings
+ * from a cheese, flies the hero on (LevelScene). The rules (once a visit, the clock, the coins, what a bark
+ * sounds like from afar) are in rules/companion.ts. What the ride lets off is asked here: `riding` and `protects`.
  */
 import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
+import { hidingPlaces } from '../../levels/hidingPlaces';
 import type { Rect } from '../../levels/types';
-import { alertAwaitsMaya, barkGapMs, barkHeard, holdsThiefAlert, insideHouse, isPastCompanion, waitHintDue, type Bark, type HidingSpot } from '../../rules/companion';
+import { alertAwaitsMaya, barkGapMs, barkHeard, holdsThiefAlert, insideHouse, isPastCompanion, mayaPlace, rideTotalMs, waitHintDue, type Bark, type HidingSpot } from '../../rules/companion';
 import { coinBurst, MAYA, MayaView, rideAction, riderSeat, starPoof, type MayaAction } from '../art/companionArt';
 import { MAYA_COVER } from '../art/companionCovers';
+import { MayaWings } from '../art/wingArt';
 import { ensureHeroTextures } from '../art/heroArt';
 import { audio } from '../audio';
 import type { LevelScene } from '../scenes/LevelScene';
@@ -59,11 +62,13 @@ interface Leaving {
 export class Companion {
   /** Only world levels have Maya. */
   private readonly active: boolean;
-  /** Where she hides in this level, or null. Everything here takes her place from this field. */
+  /** Every place she can hide in this level, and the one of them she is in on this visit (or null). */
+  private readonly places: readonly HidingSpot[];
   private readonly spot: HidingSpot | null;
   /** She hides somewhere in this world: in this level, or (the Mansion) on one of its floors. */
   private readonly hasMaya: boolean;
   private view: MayaView | null = null;
+  private wings: MayaWings | null = null;
   /** Where her picture stands now, for the test hooks. */
   private at: { x: number; y: number } | null = null;
   /** Popped coins still on their way to the hero. */
@@ -78,8 +83,12 @@ export class Companion {
   private settling = false;
   private near = false;
   private popped = 0;
-  /** Where she hides (levels with a dog only). It stays as scenery once she has left it. */
+  /**
+   * A cover at every hiding place, all alike; only the one she is behind ever barks or shakes. They stay as
+   * scenery once she has left.
+   */
   private readonly cover: Cover | null = null;
+  private readonly coverCount: number = 0;
   private barkMs: number = K.bark.firstMs;
   private lastBark: Bark | null = null;
   /** Just found: the time left in her leap from the cover to under the hero. */
@@ -87,7 +96,8 @@ export class Companion {
 
   constructor(private level: LevelScene) {
     this.active = level.level.kind === 'world';
-    this.spot = level.level.companion ?? null;
+    this.places = hidingPlaces(level.level);
+    this.spot = this.places[mayaPlace(session.state, this.places.length)] ?? null;
     // The test Mansion's floors have no Maya; the real one has her in the attic.
     this.hasMaya = this.active && (!!this.spot || (!!level.level.mansion && manorSetOf(level.level) === 'real'));
     // A ride carried in (a loaded game, the Mansion's elevator) goes on without a fresh fanfare.
@@ -96,7 +106,11 @@ export class Companion {
     this.publish();
     // Her pictures are painted a few at a time from the first frame on (animate), not all as the level loads.
     if (this.waiting || this.riding) this.maya();
-    if (this.active && this.spot && K.hidden) this.cover = makeCover(level, level.level.theme, this.spot.x, this.spot.y, !!level.level.dark);
+    if (this.active && this.spot && K.hidden) {
+      const covers = this.places.map((p) => makeCover(level, level.level.theme, p.x, p.y, !!level.level.dark));
+      this.cover = covers[this.places.indexOf(this.spot)];
+      this.coverCount = covers.length;
+    }
     registerPrompt(level, (hero) => this.prompt(hero.x, hero.feetY));
   }
 
@@ -144,6 +158,11 @@ export class Companion {
     if (!waitHintDue(session.state, this.hasMaya)) return;
     session.markWaitHinted();
     this.level.game.events.emit(EVENTS.hint, this.level.level.mansion ? 'mayaManor' : 'maya');
+  }
+
+  /** True while popped coins are still on their way to the hero. */
+  get collecting(): boolean {
+    return this.flying > 0;
   }
 
   /** Where Maya is waiting, or null once she has been found (or where there is none). */
@@ -208,12 +227,14 @@ export class Companion {
     audio.sfx('bark');
     burst(this.level, 'spark', c.x, c.feetY - 24, 14, 56);
     this.level.game.events.emit(EVENTS.ride);
+    if (session.state.progress.companionWinged) this.level.game.events.emit(EVENTS.toast, 'Maya has wings! She will fly you on after the ride.');
   }
 
   /** The ride is over: a moment's grace, and Maya hops out from under the hero and leaves. */
   private finish(): void {
     this.mounted = false;
     this.held = false;
+    if (session.state.progress.companionWinged) return; // she stays under the hero: the level is about to fly off
     this.settling = true;
     this.graceMs = K.graceMs;
     this.level.invulnerableMs = Math.max(this.level.invulnerableMs, K.graceMs);
@@ -285,7 +306,7 @@ export class Companion {
   }
 
   private publish(): void {
-    ui.ride = this.riding ? { msLeft: session.rideMsLeft, totalMs: K.rideMs } : null;
+    ui.ride = this.riding ? { msLeft: session.rideMsLeft, totalMs: rideTotalMs(session.state) } : null;
   }
 
   private show(ms: number, action: MayaAction, x: number, y: number, facing: 1 | -1, more: { speed?: number; depth?: number; alpha?: number; riderLeg?: string } = {}): void {
@@ -296,10 +317,24 @@ export class Companion {
   private hide(): void {
     this.at = null;
     this.view?.hide();
+    this.wings?.hide();
+  }
+
+  /** The cheese's wings, following her while she carries the hero. */
+  private showWings(ms: number, action: MayaAction, hero: Hero): void {
+    if (!session.state.progress.companionWinged) {
+      this.wings?.hide();
+      return;
+    }
+    this.wings ??= new MayaWings(this.level, reducedMotion());
+    const ahead = action === 'climb' ? MAYA.climbAhead : MAYA.ahead;
+    const flying = action === 'jump' || action === 'fall';
+    this.wings.show(ms, { x: hero.x + ahead * hero.facing, y: hero.feetY, facing: hero.facing, flying, alpha: hero.alpha });
   }
 
   private draw(ms: number, hero: Hero): void {
     const found = this.spot;
+    if (!this.riding) this.wings?.hide();
     if (this.riding && this.emergeMs > 0 && found) {
       // She leaps out from her cover to the hero.
       const k = 1 - this.emergeMs / K.emergeMs;
@@ -312,6 +347,7 @@ export class Companion {
       const speed = action === 'climb' ? hero.vy : hero.vx;
       const riderLeg = ensureHeroTextures(this.level, session.state.hero).leg;
       this.show(ms, action, hero.x, hero.feetY, hero.facing, { speed, alpha: hero.alpha, riderLeg });
+      this.showWings(ms, action, hero);
       return;
     }
     const spot = this.waiting;
@@ -362,6 +398,11 @@ export class Companion {
       graceMs: this.graceMs,
       clockHeld: this.held,
       spot: this.waiting ? { ...this.waiting } : null,
+      /** Every hiding place here, which one this visit uses, the covers drawn and whether she has wings on. */
+      places: this.places.map((p) => ({ ...p })),
+      place: this.spot ? this.places.indexOf(this.spot) : null,
+      covers: this.coverCount,
+      wings: this.wings?.visible ?? false,
       dog: this.at ? { ...this.at } : null,
       frame: this.view?.visible ? this.view.frame : null,
       painted: this.view?.ready ?? false,

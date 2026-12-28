@@ -7,7 +7,8 @@ import type { LevelData, Rect, SurfaceKind } from '../../levels/types';
 import { NAMES } from '../../names';
 import { ensureLevelTextures } from '../art/levelArt';
 import { audio, levelTrack } from '../audio';
-import { go, raceStartStop, SCENE } from '../flow';
+import { go, LEVEL_ID, raceStartStop, SCENE } from '../flow';
+import { currentWorld, flightDue } from '../../rules';
 import { input } from '../input';
 import { framePicture, PICTURE_EVENT } from '../ui/picture';
 import { CAT_WINDOWS } from '../../levels/ladder';
@@ -498,6 +499,8 @@ export class LevelScene extends Phaser.Scene {
     this.coins.collectTouching(this.playerRect);
     this.secrets.update(dt, { rect: this.playerRect, onGround: c.onGround });
     this.companion.update(dt); // Maya: hopping on, popping and the ride's clock
+    if (this.flyIfDue()) return;
+    this.sayRefund();
     this.handleInteraction();
     if (this.portal.panelOpen || this.manor?.panelOpen) return;
     if (this.cubes.turning) return;
@@ -522,6 +525,24 @@ export class LevelScene extends Phaser.Scene {
       session.addPlayTime(this.playMs);
       this.playMs = 0;
     }
+  }
+
+  /** A ride with wings is over: Maya flies the hero to the next world, once a mini game and her coins are done. */
+  private flyIfDue(): boolean {
+    const from = currentWorld(session.state);
+    if (!from || this.levelId !== LEVEL_ID.world(from) || !flightDue(session.state)) return false;
+    if (this.secrets.holdsAlert || this.companion.collecting) return false;
+    session.flyOn();
+    this.leaving = true;
+    go(this, { scene: SCENE.flight, data: { from, to: currentWorld(session.state)! } });
+    return true;
+  }
+
+  /** In the Mansion, a cheese that came along has been turned back into coins: say so once, kindly. */
+  private sayRefund(): void {
+    if (!session.state.progress.cheeseRefunded || this.levelMs < CONFIG.world.alertGraceMs || !this.scene.isActive(SCENE.hud)) return;
+    this.game.events.emit(EVENTS.toast, `No flying from the last world: your cheese is ${CONFIG.companion.cheese.cost} coins again!`);
+    session.markRefundSaid();
   }
 
   private checkTarget(): void {

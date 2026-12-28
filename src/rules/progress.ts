@@ -15,5 +15,8 @@ export function freshProgress(): WorldProgress {
     companionMs: null,
     companionPassed: false,
     companionHinted: false,
+    companionTotalMs: null,
+    companionWinged: false,
+    cheeseRefunded: false,
   };
 }
