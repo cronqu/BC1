@@ -5,9 +5,9 @@ BC1 game few shot
 
 A 2D side-scrolling platform game for the browser, built with Phaser 3.90.0, TypeScript and Vite. The full design is in `coin-chase-game-prompt.md`.
 
-**Status: phase 6 of 7 (World 8, the Mansion, and the victory scene), including a round of feedback changes and a round of additions (Maya mode, hidden "cinnamon" things, action bubbles and real racer jumps).** The game plays from the title screen to the victory scene: title, save slots, your hero, the intro, the opening race, the waterslides, then the Ice world, the Desert (quicksand and sandstorms), the Normal world (a sunny town and countryside), the Falling world (gliding and scrolling drops), the Cube world (turning rooms), the Ladder world (a town built upward, with moving ladders), the Scary world (a cosy night walk with lanterns and shy ghosts) and the Mansion (five floors reached by elevator), each with a thief's house and a race against the thief. Worlds 1 to 7 each hide a time travel portal that can swap the order of the worlds for 59 points (the Mansion's portal is always asleep), and every world has two secret mini games, each of which gives a power-up for that world. Play is gentle for young players: a helper bump costs coins rather than a life, and long falls in the race towers and the tall parts of Worlds 6 and 7 are caught. The waterslides come in eight different shapes. There are short story scenes with music at the start and end of each level, a camera fly-over of a level before it starts, and sound settings. On a touch screen there is a four-way pad on the left and jump and use buttons on the right. Easy mode and reduced motion settings arrive in the next phase.
+**Status: phase 6 of 7 (World 8, the Mansion, and the victory scene), including a round of feedback changes and a round of additions (Maya mode, hidden "cinnamon" things, action bubbles and real racer jumps).** The game plays from the title screen to the victory scene: title, save slots, your hero, the intro, the opening race, the waterslides, then the Ice world, the Desert (quicksand and sandstorms), the Normal world (a sunny town and countryside), the Falling world (gliding and scrolling drops), the Cube world (turning rooms), the Ladder world (a town built upward, with moving ladders), the Scary world (a cosy night walk with lanterns and shy ghosts) and the Mansion (five floors reached by elevator), each with a thief's house and a race against the thief. Worlds 1 to 7 each hide a time travel portal that can swap the order of the worlds for 59 points (the Mansion's portal is always asleep), and every world has two secret mini games, each of which gives a power-up for that world. Play is gentle for young players: a helper bump costs coins rather than a life, and long falls in the race towers and the tall parts of Worlds 6 and 7 are caught. The waterslides come in eight different shapes. There are short story scenes with music at the start and end of each level, a camera fly-over of a level before it starts, and sound settings. On a touch screen there is a four-way pad on the left and jump and use buttons on the right. A settings panel holds the sound volumes, reduced motion and Easy mode.
 
-The flow: Title → Slots → Customize → Intro → opening race → end story → Slides → Ice world story and fly-over → Ice world (reach 100 points) → race story and fly-over → thief race → end story → the same steps in the Desert, Normal, Falling, Cube, Ladder and Scary worlds → Mansion story and fly-over → the Mansion (all five floors and 100 points) → roof race → ending story → victory scene → title. The game saves to the chosen slot by itself (save format version 4; older saves are upgraded when loaded).
+The flow: Title → Slots → Customize → Intro → opening race → end story → Slides → Ice world story and fly-over → Ice world (reach 100 points) → race story and fly-over → thief race → end story → the same steps in the Desert, Normal, Falling, Cube, Ladder and Scary worlds → Mansion story and fly-over → the Mansion (all five floors and 100 points) → roof race → ending story → victory scene → title. The game saves to the chosen slot by itself (save format version 5; older saves are upgraded when loaded).
 
 ### Bumps and lives
 
@@ -35,19 +35,19 @@ Next to something that can be used, a bubble says what to do, in words for keys 
 
 ### Real jumps and race timing
 
-The thief and the opening race rivals jump on the hero's own jump arc and run no faster than the hero. In the Falling world, two glide gaps have a cloud that only the thief uses. Each course sets how fast its thief may go (`thiefPace`). Times in seconds, for a playtest bot that makes no mistakes and for the thief at full speed:
+The thief and the opening race rivals jump on the hero's own jump arc and run no faster than the hero. In the Falling world, two glide gaps have a cloud that only the thief uses. Each course sets how fast its thief may go (`thiefPace`). Times in seconds, for a playtest bot that makes no mistakes and for the fastest the opponent can be (the thief of the last place in the world order, where a time portal can put any world; in the opening race, the quickest rival). Jumps are the same in Easy mode; only the running speed is lower.
 
-| Race | Bot | Thief at its fastest |
-|---|---|---|
-| Opening | 70 | 107 |
-| Ice | 78 | 118 |
-| Desert | 74 | 113 |
-| Normal | 55 | 84 |
-| Falling | 67 | 102 |
-| Cube | 66 | 101 |
-| Ladder | 60 | 94 |
-| Scary | 71 | 110 |
-| Mansion | 72 | 122 |
+| Race | Bot | Bot, Easy mode | Opponent | Opponent, Easy mode |
+|---|---|---|---|---|
+| Opening | 69 | 62 | 113 | 128 |
+| Ice | 78 | 79 | 118 | 136 |
+| Desert | 74 | 74 | 116 | 132 |
+| Normal | 47 | 47 | 85 | 98 |
+| Falling | 67 | 67 | 102 | 115 |
+| Cube | 67 | 67 | 104 | 119 |
+| Ladder | 58 | 58 | 92 | 108 |
+| Scary | 71 | 71 | 112 | 127 |
+| Mansion | 72 | 72 | 123 | 143 |
 
 ### Safe climbs
 
@@ -151,7 +151,30 @@ Every story can be skipped with the Skip button, or with any key or tap after a 
 
 ### Sound
 
-Music and effects are made with the Web Audio API and start after the first tap or key press. Music volume, effects volume and mute are under "Sound" on the title screen and along the bottom of the pause menu. They are stored apart from the save slots, under `coin-chase-settings`.
+Music and effects are made with the Web Audio API and start after the first tap or key press. Music and effects have their own volumes, and there is a mute. All three are in the settings panel. Each world has its own tune; the opening race and the practice yard use the town tune, and every thief race uses the race tune.
+
+### Settings
+
+"Settings" on the title screen and in the pause menu opens one panel, worked by keys or touch. The game stays paused behind it. It holds music volume, effects volume, mute, reduced motion and Easy mode. Each change applies at once.
+
+The settings are kept for the device (under `coin-chase-settings`) and also in each saved game. Opening a saved game brings its settings back, except for anything changed on the title screen just before.
+
+**Reduced motion** is on by default when the device asks for it (`prefers-reduced-motion`); once the player chooses, their choice wins. With it on, the far scenery and snow hold still, drifting clouds, smoke and motes are stilled or hidden, bobbing, wobbling and blinking decorations hold still, the cube rooms turn with a quick fade, the Falling world scrolls more slowly and the sandstorm dust is gentler. The numbers are `falling.reducedMotionSpeedFactor` and `desert.storm.calmDust` in `src/config.ts`; the switch itself is `src/game/motion.ts`.
+
+**Easy mode** gives 12 lives instead of 8. Turning it on adds 4 lives, once per world attempt; turning it off lowers them to 8 if there are more. A world restarted after the last life starts with 12. It also slows what comes after the player and lengthens every warning. All of these are in `src/config.ts`, and normal mode does not use them:
+
+| What | Setting | Easy mode |
+|---|---|---|
+| Lives | `lives.easyBonus` | 4 more |
+| Thief and opening race rivals | `race.easySpeedMultiplier` | 0.85 of their speed |
+| Helpers | `helper.easySpeedMultiplier` | 0.7 of their speed |
+| Traps (icicles, snow bursts and the like) | `trap.easyWarnMultiplier` | 1.5 times the warning |
+| Crumbling pieces (thin ice, planks, clouds) | `crumble.easyCrackMultiplier` | 1.5 times the time to break |
+| Sandstorms | `desert.storm.easyWarnMultiplier` | 1.4 times the warning |
+| Quicksand | `desert.quicksand.easySinkMultiplier` | sinking takes 1.5 times as long |
+| Rolling ladders | `ladders.easyWarnMultiplier` | 1.5 times the warning |
+| Ghosts | `ghosts.easyTellMultiplier` | 1.5 times the warning |
+| Falling world's scrolling view | `falling.easySpeedFactor` | 0.8 of its speed |
 
 ### Run
 
@@ -184,7 +207,7 @@ Open the address Vite prints (usually http://localhost:5173). To try it on a pho
 npm test
 ```
 
-Runs the rules tests (points, lives, slides, portal, world order, mansion, saving, bumps, power-ups, Maya mode), the racers' jump arcs, the action bubbles, the hidden things and hiding places, the level data checks, the victory scene's steps and stats, and the pure parts of the level mechanics (turning rooms, scrolling drops, safe climbs, moving ladders, the dark and ghosts, the elevator and the arrow) with Vitest. These modules do not import Phaser.
+Runs the rules tests (points, lives, slides, portal, world order, mansion, saving, bumps, power-ups, Maya mode, settings and Easy mode), the racers' jump arcs, the action bubbles, the hidden things and hiding places, the level data checks, the victory scene's steps and stats, and the pure parts of the level mechanics (turning rooms, scrolling drops, safe climbs, moving ladders, the dark and ghosts, the elevator and the arrow) with Vitest. These modules do not import Phaser.
 
 Browser playtests run with Playwright against a dev server that is already running on port 5173 (`npm run dev` in another terminal). Playwright is not a project dependency; install it yourself if it is not already on your machine.
 
@@ -192,7 +215,7 @@ Browser playtests run with Playwright against a dev server that is already runni
 npm run playtest:all
 ```
 
-Runs these twenty-nine in order and stops at the first failure. Screenshots go to `playtest-shots/`.
+Runs these thirty in order and stops at the first failure. Screenshots go to `playtest-shots/`.
 
 | Script (`scripts/`) | What it covers |
 |---|---|
@@ -224,6 +247,7 @@ Runs these twenty-nine in order and stops at the first failure. Screenshots go t
 | `playtest-companion.cjs` | Maya and the "cinnamon" things in the real worlds: the hunt, the ride, the thief's call, turning rooms, sand, storm and gliding |
 | `playtest-story.cjs` | Story scenes, the fly-over, skipping, sound and its settings |
 | `playtest-victory.cjs` | The victory scene, the final stats and finished save slots |
+| `playtest-settings.cjs` (also `npm run playtest:settings`) | The settings panel on keys and touch, saving the settings, Easy mode's lives, reduced motion, and every world and its race with both switched on (about an hour and a half) |
 | `playtest-full.cjs` | The whole loop, from the title through the Mansion to the victory scene and back: real keys into the Desert, shortcuts after that; saving and resuming, losing, and a touch pass |
 
 Development shortcuts (dev server only, not in builds): `?level=practice`, `?level=openingRace`, `?level=world:ice&score=64&lives=3`, `?level=race:ice`, `?level=floor:attic&floor=42&chased=2` (a Mansion floor, with two others already chased), add `&ride=1` to a world to start on Maya with the whole ride (`&ride=8` for 8 seconds), `?scene=Slides` (also `Intro`, `Customize`, `ComingSoon`, `VictoryScene`), `?scene=Story&story=world:ice:start`. Add `&peek=1` to a `?level=` shortcut to see its fly-over. Games started this way are not saved.
@@ -260,6 +284,8 @@ Packs the build into one file, `dist/coin-chase.html`, that opens straight from 
 | Names (title, town, thief, racers, helpers, worlds) | `src/names.ts` |
 | Level layouts (`ice.ts`, `openingRace.ts`, `iceRace.ts`, `mansion.ts`, `mansionRace.ts`) | `src/levels/` |
 | Art style (colours, outlines, world palettes) | `src/game/art/style.ts` |
+| Easy mode multipliers | the `...easy...` numbers in `src/config.ts` (table under Settings) |
+| The settings panel; what is stored and how it loads | `src/game/ui/SettingsPanel.ts`; `src/rules/settings.ts` |
 | Which screen comes next | `src/game/flow.ts` |
 | Story scenes (one entry per story: `world:<id>:start`, `race:<id>:start`, `world:<id>:end`) | `src/game/story/data.ts` |
 | Music (one entry per track) and which level plays which | `src/game/audio/tracks.ts`, `levelMusic.ts` |
@@ -294,6 +320,7 @@ A floor's ids are `floor:<style>`; the hall is `world:mansion`. The thief runs s
 - The bark and the other new sounds have not been judged by ear.
 - The latest round has not been tried on a real phone or tablet.
 - In the usual world order, the time travel portals in Worlds 6 and 7 stay asleep: only the Mansion, which never moves, follows the next world.
-- Easy mode and reduced motion have no settings yet. They are the next phase. The new race timing has no Easy mode version yet.
+- Easy mode and reduced motion have only been played by the playtest bots. The Easy mode numbers are first guesses that no child has tried.
+- With reduced motion on, the short red and white flashes on a lost life or a rescue, and the camera's glide in a fly-over, are as before. There is no screen shake in either setting.
 - "Time played" counts time in levels only (not menus, stories, the waterslides, pauses or the number pad), and each level left can drop up to a second.
 - The playtests emulate touch screens. They do not run on real phones or tablets.

@@ -3,13 +3,14 @@ import type Phaser from 'phaser';
 import { CONFIG } from '../config';
 import { showMayaArt } from './art/companionDemo';
 import { getLevel } from '../levels';
-import type { FloorStyle, PowerUpId, WorldId } from '../rules';
+import type { FloorStyle, PowerUpId, Preferences, WorldId } from '../rules';
 import { registerPrompt } from './level/actionPrompts';
 import { mansionLevelId } from './level/mansionPlan';
 import { audio } from './audio';
 import { devManorArrive, nextStop } from './flow';
 import { darkTuning } from './level/dark';
 import { fallTuning } from './level/falling';
+import { motion, reducedMotion } from './motion';
 import { ladderTuning } from './level/ladders';
 import type { WhenOccupied } from './level/ladderPlan';
 import { raceTuning } from './level/race/RaceController';
@@ -107,8 +108,15 @@ export function installDevHooks(game: Phaser.Game): void {
       fallTuning.topEdgeCostsLife = on;
     },
     forceReducedMotion: (on: boolean) => {
-      fallTuning.forceReducedMotion = on;
+      motion.forced = on;
     },
+    /** The settings in force, whether motion is calmed right now, and the panel if the pause menu has it open. */
+    settings: () => ({
+      ...session.settings,
+      calm: reducedMotion(),
+      panel: game.scene.isActive('Hud') ? hud().settingsView : null,
+    }),
+    changeSettings: (patch: Partial<Preferences>) => session.changeSettings(patch),
     /** The Cube world's turning rooms: orientation, cells as they stand, switches and coins left. */
     cube: () => level().cubes.states,
     startLevel,
@@ -189,6 +197,7 @@ export function installDevHooks(game: Phaser.Game): void {
       };
     },
     collectCoin: (id: string) => level().coins.collectById(id),
+    scenery: () => (level() as unknown as { background: { snapshot: unknown } }).background.snapshot,
     /** The Scary world's dark: on or off, the hero's circle of light, every light and the lanterns. */
     dark: () => ({
       ...(level().dark?.state ?? { on: false }),

@@ -12,6 +12,8 @@ import { overlaps, type LevelContext } from './context';
 import { calm, DARK_DEPTH } from './dark';
 import type { Light } from './darkPlan';
 import { ghostBox, lanternHolds, pathPoint, startClock, stepClock, type GhostClock, type GhostPhase } from './ghostPlan';
+import { eased } from '../../rules/easyMode';
+import { session } from '../session';
 
 interface Ghost {
   data: GhostData;
@@ -73,7 +75,7 @@ export class Ghosts {
       if (!live) continue;
       const at = this.at(g);
       const before = g.clock.phase;
-      g.clock = stepClock(g.clock, dt * 1000, g.data, lanternHolds(at.x, at.y, lanterns));
+      g.clock = stepClock(g.clock, dt * 1000, g.data, lanternHolds(at.x, at.y, lanterns), this.tellMs);
       if (g.clock.phase === 'tell' && before !== 'tell' && this.inView(at.x)) audio.sfx('ghostTell');
     }
   }
@@ -102,10 +104,15 @@ export class Ghosts {
       });
   }
 
+  /** The warning before a ghost turns solid: longer in Easy mode. */
+  private get tellMs(): number {
+    return eased(CONFIG.ghosts.tellMs, CONFIG.ghosts.easyTellMultiplier, session.state.easyMode);
+  }
+
   /** How much of its time in a phase is over, 0 to 1. */
   private progress(g: Ghost): number {
     const G = CONFIG.ghosts;
-    const total = g.clock.phase === 'tell' ? G.tellMs : g.clock.phase === 'fading' ? G.fadeMs : 0;
+    const total = g.clock.phase === 'tell' ? this.tellMs : g.clock.phase === 'fading' ? G.fadeMs : 0;
     return total ? Phaser.Math.Clamp(1 - g.clock.leftMs / total, 0, 1) : 0;
   }
 

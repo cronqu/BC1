@@ -81,7 +81,8 @@ export class Runner {
 
   constructor(
     private path: readonly PathPoint[],
-    private baseSpeed: number,
+    /** Running speed. The race changes it when Easy mode is switched. */
+    public baseSpeed: number,
     private profile: RacerProfile,
     private rng: () => number = Math.random,
   ) {

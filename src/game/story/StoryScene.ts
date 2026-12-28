@@ -11,6 +11,7 @@ import { MenuScene } from '../ui/MenuScene';
 import { BUTTON, panel, text } from '../ui/widgets';
 import { STAGE_WIDTH, captionAt, getStory, musicAt, stateAt, type Story } from './data';
 import { drawSet, house, prints, snow, speedLines } from './props';
+import { calm } from '../motion';
 
 type View =
   | { kind: 'hero'; hero: HeroPreview }
@@ -133,7 +134,7 @@ export class StoryScene extends MenuScene {
       this.marks.get(id)!.setPosition(s.x, s.y - 122).setVisible(s.alarm && s.visible);
       if (s.dashing && s.visible) speedLines(this.effects, s.x, s.y, Math.abs(s.x - 540) < 2, s.facing);
     }
-    if (this.flakes) snow(this.flakes, this.elapsed, this.scale.width);
+    if (this.flakes) snow(this.flakes, calm(this.elapsed), this.scale.width); // held still with reduced motion
     const caption = captionAt(this.story, this.elapsed);
     if (this.words.text !== caption) this.words.setText(caption);
     this.captionBox.setVisible(caption !== '');

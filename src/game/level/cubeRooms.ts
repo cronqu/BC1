@@ -18,7 +18,7 @@ import { STYLE } from '../art/style';
 import { audio } from '../audio';
 import type { Coins } from './coins';
 import { staticBox, type LevelContext, type PlayerRef } from './context';
-import { reducedMotion } from './falling'; // the one reduced motion switch for now (TODO phase 7)
+import { reducedMotion } from '../motion';
 
 const C = CONFIG.cube;
 const PANEL_DEPTH = 1.6;

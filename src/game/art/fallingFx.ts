@@ -6,6 +6,7 @@ import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import { canvasTexture, circle, css, ellipse, gradient, grain, random } from './canvas';
 import { edge, STYLE } from './style';
+import { calm } from '../motion';
 
 // Fresh leaf greens and pale sky air: no coin gold and no hazard colours.
 const LEAF = { lit: 0xa8e06a, mid: 0x55b556, deep: 0x23784e, vein: 0xd9f5a8, vine: 0x3f7a46 };
@@ -137,9 +138,9 @@ export function cloudEdge(scene: Phaser.Scene): {
       const step = ms / 300;
       band.alpha += Math.max(-step, Math.min(step, target - band.alpha));
       if (band.width !== width) band.width = width;
-      band.tilePositionX = clockMs / 45;
+      band.tilePositionX = calm(clockMs / 45); // with reduced motion on it does not drift or bob
       // Mostly out of sight until the hero is close.
-      band.setVisible(band.alpha > 0.01).setY(-30 + near * 24 + Math.sin(clockMs / 420) * 2);
+      band.setVisible(band.alpha > 0.01).setY(-30 + near * 24 + calm(Math.sin(clockMs / 420) * 2));
     },
   };
 }

@@ -4,6 +4,7 @@ import { startingLives } from './lives';
 import { createMansion } from './mansion';
 import { freshProgress } from './progress';
 import type { Rng } from './random';
+import type { GameSettings } from './settings';
 import { shuffleSlides } from './slides';
 import type { GameState, HeroLook } from './types';
 
@@ -18,7 +19,7 @@ export function defaultHero(): HeroLook {
   };
 }
 
-export function createNewGame(opts: { rng?: Rng; easyMode?: boolean } = {}): GameState {
+export function createNewGame(opts: { rng?: Rng; easyMode?: boolean; settings?: GameSettings } = {}): GameState {
   const rng = opts.rng ?? Math.random;
   const easyMode = opts.easyMode ?? false;
   return {
@@ -37,5 +38,6 @@ export function createNewGame(opts: { rng?: Rng; easyMode?: boolean } = {}): Gam
     progress: freshProgress(),
     mansion: createMansion(rng),
     stats: { playTimeMs: 0, coinsCollected: 0, livesLost: 0, foundSecretIds: [] },
+    settings: opts.settings ?? null,
   };
 }

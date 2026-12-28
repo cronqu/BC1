@@ -18,6 +18,7 @@ import { Brush, DEFAULT_THEME, inkOf, lightFor, paintCharacter } from './charact
 import { canvasTexture, circle, css, gradient, path, type C } from './canvas';
 import { paintName } from './lettering';
 import { edge, lighten, mix, shade, STYLE, type ThemeId } from './style';
+import { calm } from '../motion';
 
 const W = 148;
 const H = 132;
@@ -420,9 +421,6 @@ export function mayaPawTexture(scene: Phaser.Scene, size = 24, colour: number = 
 
 // ----- Motion -----
 
-/** TODO phase 7: every wag, bob and flourish goes through here, so reduced motion can make it 0. */
-const lively = (amount: number): number => amount;
-
 export type MayaAction = 'wait' | 'greet' | 'stand' | 'run' | 'jump' | 'fall' | 'climb' | 'bark' | 'trot';
 
 export interface MayaState {
@@ -505,7 +503,7 @@ export class MayaView {
     }
     // The leg swings a little with her stride, and leans back when she climbs.
     const rest = s.action === 'climb' ? -26 : -16;
-    const swing = s.action === 'run' ? lively(Math.sin(this.legs * TURN) * 7) : 0;
+    const swing = s.action === 'run' ? calm(Math.sin(this.legs * TURN) * 7) : 0;
     this.leg ??= this.scene.add.image(0, 0, s.riderLeg).setOrigin(0.5, 0.06);
     this.leg.setTexture(s.riderLeg).setScale(facing, 1).setAngle((rest + swing) * facing).setDepth(depth + 0.05).setAlpha(alpha).setVisible(true)
       .setPosition(s.x + 5 * facing, y - riderSeat(s.action) - 13);
@@ -537,7 +535,7 @@ export class MayaView {
     if (action === 'bark') return this.clock % 420 < 230 ? 'bark0' : 'bark1';
     const shut = this.clock % BLINK.everyMs < BLINK.forMs;
     if (shut && action !== 'greet') return action === 'stand' ? 'standBlink' : 'sitBlink';
-    const wag = lively(1) ? Math.floor(this.clock / IDLE_MS[action]) % WAG_FRAMES : 0;
+    const wag = calm(1) ? Math.floor(this.clock / IDLE_MS[action]) % WAG_FRAMES : 0;
     return `${action === 'wait' ? 'sit' : action === 'greet' ? 'happy' : 'stand'}${wag}`;
   }
 }
@@ -588,7 +586,7 @@ export function starPoof(scene: Phaser.Scene, x: number, y: number, depth = 21):
     const far = 40 + (i % 2) * 18;
     const star = scene.add.image(x, y, popStarTexture(scene, i)).setDepth(depth + 0.1).setScale(0.5);
     scene.tweens.add({
-      targets: star, x: x + Math.cos(a) * far, y: y + Math.sin(a) * far * 0.85 - 10, angle: lively(i % 2 ? 150 : -150), scale: 1.05 - (i % 3) * 0.16,
+      targets: star, x: x + Math.cos(a) * far, y: y + Math.sin(a) * far * 0.85 - 10, angle: calm(i % 2 ? 150 : -150), scale: 1.05 - (i % 3) * 0.16,
       duration: 380, ease: 'Quad.easeOut',
       onComplete: () => scene.tweens.add({ targets: star, alpha: 0, scale: 0.3, y: star.y + 12, duration: 220, onComplete: () => star.destroy() }),
     });

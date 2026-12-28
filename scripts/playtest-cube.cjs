@@ -7,7 +7,9 @@ const { chromium } = require('playwright');
 const { driver } = require('./playtest-ice.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
-const SHOTS = path.join(__dirname, '..', 'playtest-shots');
+// Hearts at the start. 8, except when the settings playtest runs these checks with Easy mode on.
+const FULL = Number(process.env.FULL_LIVES || 8);
+const SHOTS = path.join(__dirname, '..', 'playtest-shots', process.env.SHOTS_SUB || '');
 const WORLD = '?level=world:cube';
 const G = 420;
 const results = [];
@@ -266,7 +268,7 @@ async function effects(d) {
   await d.until((s) => s.x > 1400, 3000);
   await d.shot('02-note-blocks');
   await d.releaseAll();
-  check('walking over the note blocks is harmless', (await d.travel(1760)) && (await d.state()).y === G && (await d.state()).lives === 8 && (await d.state()).bumps === 0);
+  check('walking over the note blocks is harmless', (await d.travel(1760)) && (await d.state()).y === G && (await d.state()).lives === FULL && (await d.state()).bumps === 0);
   await d.tap('action');
   await d.wait(500);
   check('a switch does nothing from outside the room', (await d.room('first')).orientation === 0);
@@ -309,12 +311,12 @@ async function effects(d) {
   const prickle = await d.room('prickle');
   await d.teleport(prickle.rect.x + 52 * 2.5, G, 600);
   await d.press('right');
-  const hurt = await d.until((s) => s.lives === 7, 4000);
+  const hurt = await d.until((s) => s.lives === FULL - 1, 4000);
   await d.releaseAll();
   await d.wait(1800);
   const back = await d.state();
   const now = await d.room('prickle');
-  check('the prickly cube costs one life and the hero comes back safely in the room', hurt && back.lives === 7 && back.onGround && back.x > now.rect.x && back.x < now.rect.x + now.rect.w && !roomSafeProblem(now, back.safe), `${back.x.toFixed(0)},${back.y} ${roomSafeProblem(now, back.safe)}`);
+  check('the prickly cube costs one life and the hero comes back safely in the room', hurt && back.lives === FULL - 1 && back.onGround && back.x > now.rect.x && back.x < now.rect.x + now.rect.w && !roomSafeProblem(now, back.safe), `${back.x.toFixed(0)},${back.y} ${roomSafeProblem(now, back.safe)}`);
 }
 
 /** The main path, in parts that can be tried again. Each is [name, end x, how, picture]. */
@@ -377,7 +379,7 @@ async function walkParts(d, list, label, pictures) {
       console.log(`      retry ${name}: at ${s.x.toFixed(0)},${s.y.toFixed(0)} lives ${s.lives}`);
       await d.wait(1500);
     }
-    check(`${label}: ${name}`, s.x >= end - 30, `x ${s.x.toFixed(0)}${tries > 1 || s.lives < 8 ? `, ${tries} tries, ${8 - s.lives} lives lost` : ''}`);
+    check(`${label}: ${name}`, s.x >= end - 30, `x ${s.x.toFixed(0)}${tries > 1 || s.lives < FULL ? `, ${tries} tries, ${FULL - s.lives} lives lost` : ''}`);
   }
 }
 
@@ -390,7 +392,7 @@ async function route(d) {
 /** The coin budget: the stash is what usually reaches 100. */
 async function budget(d) {
   const run = async (score) => {
-    await d.go(`${WORLD}&score=${score}&lives=8`);
+    await d.go(`${WORLD}&score=${score}&lives=${FULL}`);
     await d.hook(() => {
       const api = window.__coinChase;
       for (const c of api.elements().coins) if (c.id.startsWith('o')) api.collectCoin(c.id);
@@ -436,7 +438,7 @@ async function forest(d, tag, name) {
   await d.shot(name.grove);
   await d.calm();
   const entered = await d.walk(7020, { tolerance: 20 });
-  check(`${tag}: the house can be entered`, entered && (await d.state()).lives === 8 && (await d.state()).bumps === 0, `x ${(await d.state()).x.toFixed(0)}`);
+  check(`${tag}: the house can be entered`, entered && (await d.state()).lives === FULL && (await d.state()).bumps === 0, `x ${(await d.state()).x.toFixed(0)}`);
   await d.calm();
   const before = (await d.state()).score;
   await d.tap('action');
@@ -451,10 +453,10 @@ async function forest(d, tag, name) {
   // Just past the house (it ends at 7100), well short of the next lookout, whose patrol starts at 7220.
   const on = await d.travel(7110);
   const there = await d.state();
-  check(`${tag}: the player can leave the house and carry on`, on && there.lives === 8 && there.bumps === 0, `x ${there.x.toFixed(0)}, lives ${there.lives}`);
+  check(`${tag}: the player can leave the house and carry on`, on && there.lives === FULL && there.bumps === 0, `x ${there.x.toFixed(0)}, lives ${there.lives}`);
   const back = await d.travel(6760);
   const home = await d.state();
-  check(`${tag}: and walk back out the way they came`, back && home.lives === 8 && home.bumps === 0, `x ${home.x.toFixed(0)}, lives ${home.lives}`);
+  check(`${tag}: and walk back out the way they came`, back && home.lives === FULL && home.bumps === 0, `x ${home.x.toFixed(0)}, lives ${home.lives}`);
 }
 
 async function portals(d) {
@@ -512,7 +514,7 @@ async function secrets(d) {
   }
   await d.releaseAll();
   let q = await secret('cube-catch');
-  check('the block shower starts and pays out', started && q.finished && q.paid === 3 && (await d.state()).lives === 8, `paid ${q.paid}, score ${score} to ${(await d.state()).score}`);
+  check('the block shower starts and pays out', started && q.finished && q.paid === 3 && (await d.state()).lives === FULL, `paid ${q.paid}, score ${score} to ${(await d.state()).score}`);
 
   // The toy chimes, on their ledge.
   await d.teleport(5470);
@@ -553,7 +555,7 @@ async function stuck(d, level) {
       await d.teleport(x, 478);
       const out = await d.travel(dir > 0 ? right : left, { ms: 9000 });
       const s = await d.state();
-      check(`out of the ${name}, ${dir > 0 ? 'forward' : 'back'}`, out && s.lives === 8 && s.bumps === 0 && s.y === G, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)}`);
+      check(`out of the ${name}, ${dir > 0 ? 'forward' : 'back'}`, out && s.lives === FULL && s.bumps === 0 && s.y === G, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)}`);
     }
   }
   const drop = async (name, from, to, wait) => {
@@ -563,11 +565,11 @@ async function stuck(d, level) {
     await d.teleport(from);
     if (wait) await wait();
     await d.teleport(to, G, 50);
-    const fell = await d.until((s) => s.lives < 8, 9000);
+    const fell = await d.until((s) => s.lives < FULL, 9000);
     await d.wait(1500);
     const s = await d.state();
     const problem = safeProblem(level, s);
-    check(`${name}: one life lost, back on safe ground`, fell && s.lives === 7 && s.onGround && !problem, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)} ${problem}`);
+    check(`${name}: one life lost, back on safe ground`, fell && s.lives === FULL - 1 && s.onGround && !problem, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)} ${problem}`);
   };
   await drop('ferry gap', 4230, 4560, () => d.waitMover('ferry', (x) => x < 4345)); // beside the ferry
   await drop('the far gap', 8250, 8461);
@@ -589,7 +591,7 @@ async function stuck(d, level) {
       ok = ok && (await d.leaveRoom(data.id, side));
       log.push(`o${(await d.room(data.id)).orientation} ${side} ${ok ? 'out' : 'STUCK'}`);
     }
-    check(`room "${data.id}": turned by hand, then out of either side`, ok && (await d.state()).lives === 8 && (await d.state()).bumps === 0, log.join(', '));
+    check(`room "${data.id}": turned by hand, then out of either side`, ok && (await d.state()).lives === FULL && (await d.state()).bumps === 0, log.join(', '));
   }
 }
 
@@ -684,7 +686,7 @@ async function race(d) {
   await d.shot('18-race-top');
   const over = await state();
   const lives = (await d.state()).lives;
-  check('the thief race can be won with real keys at the thief\'s true speed', over.phase === 'over' && over.banner?.good !== false && lives === 8, `reached part ${storey}, ${slips} slips, lives ${lives}`);
+  check('the thief race can be won with real keys at the thief\'s true speed', over.phase === 'over' && over.banner?.good !== false && lives === FULL, `reached part ${storey}, ${slips} slips, lives ${lives}`);
   console.log(`      bot ${seconds.toFixed(1)} s; thief at world position ${place}: fastest ${thief.fastest.toFixed(1)} s, mean ${thief.mean.toFixed(1)} s`);
   check('the thief needs at least 50% longer than the clean climb', place === 4 && slips === 0 && thief.fastest >= seconds * 1.5, `${((thief.fastest / seconds - 1) * 100).toFixed(0)}% longer at the thief's fastest`);
   await d.wait(900);
@@ -711,7 +713,7 @@ async function race(d) {
   await d.hook(() => window.__coinChase.race.setSpeedMultiplier(8));
   const lost = await d.poll(async () => (await state())?.phase === 'beat', 30000);
   const after = await d.state();
-  check('standing still loses the race: a life and 10 points, then again', lost && after.lives === 7 && after.score === 90 && (await d.poll(async () => (await state())?.phase === 'countdown', 8000)), `lives ${after.lives}, score ${after.score}`);
+  check('standing still loses the race: a life and 10 points, then again', lost && after.lives === FULL - 1 && after.score === 90 && (await d.poll(async () => (await state())?.phase === 'countdown', 8000)), `lives ${after.lives}, score ${after.score}`);
 }
 
 /** The real way in: win the Falling race, then the Cube story and fly-over, watched and skipped. */
@@ -790,42 +792,46 @@ async function phone(d) {
   check('phone: the pause menu opens and closes by touch', paused && !(await d.state()).paused);
 }
 
-(async () => {
-  fs.mkdirSync(SHOTS, { recursive: true });
-  const browser = await chromium.launch();
-  const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
-  const run = async (name, fn) => {
-    if (only && !only.includes(name)) return;
-    console.log(`--- ${name}`);
-    try {
-      await fn();
-    } catch (e) {
-      check(`${name} ran to the end`, false, e.message.split('\n')[0]);
-      if (process.env.DEBUG) console.log(e.stack);
-    }
-  };
+module.exports = { open, route, budget, race, phone, results, errors };
 
-  const desk = await open(browser, 'desktop', DESKTOP);
-  const level = await desk.info();
-  await run('data', () => data(desk));
-  await run('effects', () => effects(desk));
-  await run('forest', () => forest(desk, 'desktop', { grove: '24a-grove-house', stash: '25a-stash' }));
-  await run('portals', () => portals(desk));
-  await run('secrets', () => secrets(desk));
-  await run('route', () => route(desk));
-  await run('stuck', () => stuck(desk, level));
-  await run('budget', () => budget(desk));
-  await run('race', () => race(desk));
-  await run('arrival', () => arrival(desk));
-  await desk.context.close();
+if (require.main === module) {
+  (async () => {
+    fs.mkdirSync(SHOTS, { recursive: true });
+    const browser = await chromium.launch();
+    const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
+    const run = async (name, fn) => {
+      if (only && !only.includes(name)) return;
+      console.log(`--- ${name}`);
+      try {
+        await fn();
+      } catch (e) {
+        check(`${name} ran to the end`, false, e.message.split('\n')[0]);
+        if (process.env.DEBUG) console.log(e.stack);
+      }
+    };
 
-  const small = await open(browser, 'phone', PHONE, WORLD, true);
-  await run('phone', () => phone(small));
-  await small.context.close();
+    const desk = await open(browser, 'desktop', DESKTOP);
+    const level = await desk.info();
+    await run('data', () => data(desk));
+    await run('effects', () => effects(desk));
+    await run('forest', () => forest(desk, 'desktop', { grove: '24a-grove-house', stash: '25a-stash' }));
+    await run('portals', () => portals(desk));
+    await run('secrets', () => secrets(desk));
+    await run('route', () => route(desk));
+    await run('stuck', () => stuck(desk, level));
+    await run('budget', () => budget(desk));
+    await run('race', () => race(desk));
+    await run('arrival', () => arrival(desk));
+    await desk.context.close();
 
-  await browser.close();
-  check('no console or page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
-  const failed = results.filter((ok) => !ok).length;
-  console.log(`\n${results.length - failed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+    const small = await open(browser, 'phone', PHONE, WORLD, true);
+    await run('phone', () => phone(small));
+    await small.context.close();
+
+    await browser.close();
+    check('no console or page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
+    const failed = results.filter((ok) => !ok).length;
+    console.log(`\n${results.length - failed} passed, ${failed} failed`);
+    process.exit(failed ? 1 : 0);
+  })();
+}

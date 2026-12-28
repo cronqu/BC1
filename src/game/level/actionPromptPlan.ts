@@ -169,8 +169,9 @@ export function placeBubble(
   );
 }
 
-/** TODO phase 7: reduced motion shows and hides the bubble at once. Every fade goes through here. */
-export function fadeAlpha(alpha: number, show: boolean, ms: number): number {
+/** The bubble's fade, one frame on. `instant` (reduced motion) shows and hides it at once. */
+export function fadeAlpha(alpha: number, show: boolean, ms: number, instant = false): number {
+  if (instant) return show ? 1 : 0;
   const A = CONFIG.actionPrompts;
   return show ? Math.min(1, alpha + ms / A.fadeInMs) : Math.max(0, alpha - ms / A.fadeOutMs);
 }

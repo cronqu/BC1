@@ -1,5 +1,6 @@
 import { CONFIG } from '../config';
 import type { PowerUpId } from './powerUps';
+import type { GameSettings } from './settings';
 
 export type WorldId = (typeof CONFIG.worlds.defaultOrder)[number];
 export type FloorStyle = (typeof CONFIG.mansion.floorStyles)[number];
@@ -91,4 +92,6 @@ export interface GameState {
   progress: WorldProgress;
   mansion: MansionState;
   stats: Stats;
+  /** Sound and motion as they were for this game. Null in a save from before settings. */
+  settings: GameSettings | null;
 }

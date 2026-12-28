@@ -9,7 +9,7 @@ import { canvasTexture, css, ellipse, gradient, grain, litWindow, path, roundRec
 import { awning, bunting } from '../art/landmarks';
 import { largeCoin } from '../art/propArt';
 import { PALETTES, STYLE, lighten, shade } from '../art/style';
-import { reducedMotion } from '../level/falling'; // the one reduced motion switch for now (TODO phase 7)
+import { calm } from '../motion';
 import { ground, hills, sky } from '../ui/scenery';
 
 /** Where the townspeople stand, and where the hero and the thief stand in front of them. */
@@ -19,8 +19,8 @@ const STAGE = 720;
 /** Scenery carries on this far past the stage, for wide screens. */
 const EDGE = 280;
 
-/** TODO(phase 7): hops, sways, spins and confetti all pass through here, so reduced motion can still them. */
-export const calm = (amount: number): number => (reducedMotion() ? 0 : amount);
+/** Hops, sways, spins and confetti all pass through `calm`, so reduced motion stills them. */
+export { calm };
 
 /** The town square: sky, roofs, cottages and flags for the celebration. */
 export function drawSquare(scene: Phaser.Scene): void {

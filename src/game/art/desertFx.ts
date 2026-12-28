@@ -6,6 +6,7 @@ import type Phaser from 'phaser';
 import type { QuicksandData } from '../../levels/types';
 import { canvasTexture, circle, css, ellipse, gradient, grain, random, roundRect } from './canvas';
 import { STYLE } from './style';
+import { calm } from '../motion';
 
 // Sand tones for these effects: browner and duller than coin gold, with no hazard colours.
 const SAND = {
@@ -142,10 +143,11 @@ export function windsock(
   const sock = scene.add.image(x, groundY - POLE_H + 12, sockTexture(scene)).setOrigin(0, 0.5).setDepth(8.1);
   return {
     update(phase, ms): void {
+      // With reduced motion on the sock does not flap; its three poses still tell the three phases apart.
       const droop =
-        phase === 'idle' ? 72 + Math.sin(ms / 700 + x) * 4
-          : phase === 'warn' ? 28 + Math.sin(ms / 110 + x) * 26
-            : Math.sin(ms / 60 + x) * 6;
+        phase === 'idle' ? 72 + calm(Math.sin(ms / 700 + x) * 4)
+          : phase === 'warn' ? 28 + calm(Math.sin(ms / 110 + x) * 26)
+            : calm(Math.sin(ms / 60 + x) * 6);
       // Mirrored for wind to the left, so the sock always droops downwards.
       sock.setScale(direction, 1).setAngle(droop * direction);
     },

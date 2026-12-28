@@ -14,7 +14,7 @@ import type { LevelScene } from '../scenes/LevelScene';
 import { session } from '../session';
 import { EVENTS, type HintId } from '../shared';
 import { edgePoints, lanternLight, readableReach, type Light } from './darkPlan';
-import { reducedMotion } from './falling';
+import { calm } from '../motion';
 
 /** Everything in the level is under this; the alert, the fly-over's frame and the HUD are over it. */
 export const DARK_DEPTH = 30;
@@ -22,10 +22,8 @@ export const DARK_DEPTH = 30;
 /** A switch for the development hooks, to compare a level with and without the dark. */
 export const darkTuning = { enabled: true };
 
-/** TODO(phase 7): every light flicker and ghost wobble goes through here, so reduced motion can still them. */
-export function calm(amount: number): number {
-  return reducedMotion() ? 0 : amount;
-}
+/** Every light flicker and ghost wobble goes through `calm`, so reduced motion stills them. */
+export { calm };
 
 export type LightKind =
   | 'hero' | 'fixed' | 'lantern' | 'unlit' | 'coin' | 'stash' | 'door' | 'sign' | 'flag' | 'portal' | 'secret'

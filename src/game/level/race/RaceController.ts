@@ -14,6 +14,8 @@ import { EVENTS, FONT, ui, type RaceBanner, type RaceHud } from '../../shared';
 import { overlaps } from '../context';
 import { burst } from '../effects';
 import { heightProgress, Runner, thiefSpeed, type RunnerWorld } from './runner';
+import { reducedMotion } from '../../motion';
+import { eased } from '../../../rules/easyMode';
 
 /** Development only: set through the test hooks to make racers very slow or very fast. */
 export const raceTuning = { speedMultiplier: 1 };
@@ -38,6 +40,8 @@ interface Racer {
   tag: Phaser.GameObjects.Text;
   oops: Phaser.GameObjects.Text;
   stride: number;
+  /** Its speed without Easy mode. */
+  baseSpeed: number;
 }
 
 /** The thief's own cloud (RaceData.ferries). */
@@ -89,13 +93,15 @@ export class RaceController {
     const s = session.state;
     const thief = key === 'thief';
     let speed: number = thief ? thiefSpeed(this.race, s.worldIndex) : R.openingBaseSpeed;
-    if (s.easyMode) speed *= R.easySpeedMultiplier;
+    const baseSpeed = speed;
+    speed = eased(speed, R.easySpeedMultiplier, s.easyMode);
     const profile = thief ? R.thief : R.rivals[Number(key.slice(-1))];
     const look = LOOKS[key];
     const style = { fontFamily: FONT, fontStyle: 'bold', stroke: '#1d2433' };
     return {
       key,
       runner: new Runner(path, speed, profile),
+      baseSpeed,
       image: this.scene.add.image(path[0].x, path[0].y, look.texture).setOrigin(0.5, 1).setScale(R.racerScale).setDepth(14),
       tag: this.scene.add
         .text(path[0].x, path[0].y, shortName(look.name), { ...style, fontSize: '14px', color: '#ffffff', strokeThickness: 4 })
@@ -198,6 +204,7 @@ export class RaceController {
     const world = this.world();
     for (const r of this.racers) {
       if (r.runner.finished) continue;
+      r.runner.baseSpeed = eased(r.baseSpeed, CONFIG.race.easySpeedMultiplier, session.state.easyMode);
       r.runner.update(ms, raceTuning.speedMultiplier, world);
       if (!r.runner.finished) continue;
       this.order.push(r.key);
@@ -320,7 +327,7 @@ export class RaceController {
   }
 
   /** A racer's own cloud puffs in when they reach it, and fades once they have hopped off.
-   * TODO phase 7: reduced motion drops the puff and the fade. */
+   * With reduced motion on it simply appears and goes: no puff, no fade. */
   private drawFerries(ms: number): void {
     const inUse = new Set<string>();
     for (const r of this.racers) {
@@ -333,13 +340,13 @@ export class RaceController {
         const images = addPlatformImages(this.scene, this.scene.level.theme, { style: 'stone', surface: 'normal' }, 0, 0, w, FERRY_THICKNESS);
         view = this.scene.add.container(0, 0, images).setDepth(4);
         this.ferries.set(id, view);
-        burst(this.scene, 'dust', ferry.x + w / 2, ferry.y + 8, 10, w / 2, 0.3);
+        if (!reducedMotion()) burst(this.scene, 'dust', ferry.x + w / 2, ferry.y + 8, 10, w / 2, 0.3);
       }
-      view.setPosition(ferry.x, ferry.y).setAlpha(ferry.alpha).setVisible(true);
+      view.setPosition(ferry.x, ferry.y).setAlpha(reducedMotion() ? 1 : ferry.alpha).setVisible(true);
     }
     for (const [id, view] of this.ferries) {
       if (inUse.has(id) || !view.visible) continue;
-      view.setAlpha(Math.max(0, view.alpha - ms / FERRY_FADE_MS));
+      view.setAlpha(reducedMotion() ? 0 : Math.max(0, view.alpha - ms / FERRY_FADE_MS));
       if (view.alpha === 0) view.setVisible(false);
     }
   }

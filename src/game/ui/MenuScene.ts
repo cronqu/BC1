@@ -95,6 +95,11 @@ export abstract class MenuScene extends Phaser.Scene {
     if (!this.notice.showing() && !this.dialog) this.tick(delta);
   }
 
+  /** True while the "turn your phone" cover hides the screen. */
+  protected get covered(): boolean {
+    return this.notice.showing();
+  }
+
   /** Per-frame animation. */
   protected tick(_delta: number): void {}
 

@@ -22,6 +22,7 @@ import { DEEP, WHITE } from './sceneryKit';
 import { BLOSSOM, TURF } from './skyScenery';
 import { DUSKLEAF, MOONLIT, MOSS, pumpkin } from './spookyScenery';
 import { mix, STYLE, type ThemeId } from './style';
+import { calm } from '../motion';
 
 const W = 144;
 const H = 126;
@@ -369,14 +370,11 @@ export function woofMarkTexture(scene: Phaser.Scene): string {
 
 // ----- Motion -----
 
-/** TODO phase 7: every shake and rise goes through here, so reduced motion can make it 0. */
-const lively = (amount: number): number => amount;
-
 /** How the cover stands `ms` after a bark: three quick shakes that die away. At rest before 0 and after rustleMs. */
 export function mayaCoverRustle(ms: number): { x: number; angle: number; scaleX: number; scaleY: number } {
   const t = ms / MAYA_COVER.rustleMs;
   if (!(t > 0 && t < 1)) return { x: 0, angle: 0, scaleX: 1, scaleY: 1 };
-  const left = lively((1 - t) ** 1.5);
+  const left = calm((1 - t) ** 1.5);
   const swing = Math.sin(t * Math.PI * 6) * left;
   const puff = Math.sin(t * Math.PI * 3) * left;
   return { x: swing * 2.4, angle: swing * 1.6, scaleX: 1 + puff * 0.03, scaleY: 1 + Math.abs(puff) * 0.035 };
@@ -387,5 +385,5 @@ export function woofMarkRise(ms: number): { y: number; scale: number; alpha: num
   const t = ms / MAYA_COVER.markMs;
   if (!(t >= 0 && t < 1)) return { y: 0, scale: 1, alpha: 0 };
   const out = 1 - (1 - t) ** 2;
-  return { y: -lively(MAYA_COVER.markRise) * out, scale: 1 - lively(0.4) * Math.max(0, 1 - t * 7), alpha: Math.min(1, (1 - t) * 3.2) };
+  return { y: -calm(MAYA_COVER.markRise) * out, scale: 1 - calm(0.4) * Math.max(0, 1 - t * 7), alpha: Math.min(1, (1 - t) * 3.2) };
 }

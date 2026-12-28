@@ -1,6 +1,7 @@
 /** The rules of gliding levels' drops: where the view goes and what the top edge does. No Phaser here, so tests can read it. */
 import { CONFIG } from '../../config';
 import type { DropData, LevelData } from '../../levels/types';
+import { eased } from '../../rules/easyMode';
 
 const F = CONFIG.falling;
 
@@ -32,8 +33,8 @@ export function startScroll(cameraY: number, feetY: number, viewH: number, level
   return Math.min(Math.max(0, levelH - viewH), Math.max(0, Math.min(high, Math.max(low, cameraY))));
 }
 
-export function scrollSpeed(drop: DropData, reduced: boolean): number {
-  return F.scrollSpeed * (drop.speed ?? 1) * (reduced ? F.reducedMotionSpeedFactor : 1);
+export function scrollSpeed(drop: DropData, reduced: boolean, easy = false): number {
+  return eased(F.scrollSpeed * (drop.speed ?? 1) * (reduced ? F.reducedMotionSpeedFactor : 1), F.easySpeedFactor, easy);
 }
 
 export interface ScrollStep {

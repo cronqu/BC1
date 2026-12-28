@@ -4,7 +4,9 @@
  */
 import { CONFIG } from '../config';
 import * as R from '../rules';
-import type { GameState, HeroLook, LoadResult, Point, PowerUpId, SlotSummary, WorldId } from '../rules';
+import type { GameState, HeroLook, LoadResult, Point, PowerUpId, Preferences, SlotSummary, WorldId } from '../rules';
+import { audio } from './audio';
+import { preferences, storePreferences } from './preferences';
 
 /** "event" saves show a "Progress saved" note. "auto" saves stay silent. */
 export type SaveKind = 'manual' | 'event' | 'auto';
@@ -22,6 +24,8 @@ class Session {
   private listeners = new Set<Listener>();
   private savedListeners = new Set<SavedListener>();
   private store = R.createSaveStore(() => window.localStorage);
+  /** Settings changed with no game open (on the title screen): they win over those of the next game loaded. */
+  private chosen: Partial<Preferences> = {};
 
   /** True once a game was started or loaded. */
   hasGame = false;
@@ -54,9 +58,32 @@ class Session {
     return this.store.slotSummary(slot);
   }
 
+  // ----- Settings (rules/settings.ts) -----
+
+  /** The settings in force: the open game's Easy mode, or this device's choice on the title screen. */
+  get settings(): Readonly<Preferences> {
+    const device = preferences();
+    return this.hasGame ? { ...device, easyMode: this.current.easyMode } : device;
+  }
+
+  /** Every change goes through here: it applies at once, is remembered by the device and saved with the game. */
+  changeSettings(patch: Partial<Preferences>): void {
+    storePreferences(patch);
+    audio.refresh();
+    if (!this.hasGame) {
+      this.chosen = { ...this.chosen, ...patch };
+      return;
+    }
+    const next = patch.easyMode === undefined ? this.current : R.setEasyMode(this.current, patch.easyMode);
+    this.set({ ...next, settings: R.gameSettings(preferences()) });
+    this.save('auto');
+  }
+
   /** Starts a new game. Pass slot null to play without saving. Does not erase anything until the first save. */
   startNewGame(slot: number | null, hero?: HeroLook, opts: { easyMode?: boolean } = {}): void {
-    const fresh = R.createNewGame(opts);
+    const device = preferences();
+    const fresh = R.createNewGame({ easyMode: opts.easyMode ?? device.easyMode, settings: R.gameSettings(device) });
+    this.chosen = {};
     this.slot = slot;
     this.hasGame = true;
     this.lastSavedAt = null;
@@ -71,7 +98,14 @@ class Session {
       this.slot = slot;
       this.hasGame = true;
       this.lastSavedAt = result.savedAt;
-      this.set(result.state);
+      const { state } = result;
+      const applied = R.settingsOnLoad(state.settings, state.easyMode, preferences(), this.chosen);
+      storePreferences(applied);
+      audio.refresh();
+      const changed = Object.keys(this.chosen).length > 0;
+      this.chosen = {};
+      this.set({ ...R.setEasyMode(state, applied.easyMode), settings: R.gameSettings(applied) });
+      if (changed) this.save('auto');
     }
     return result;
   }
@@ -86,6 +120,7 @@ class Session {
     this.save('auto');
     this.hasGame = false;
     this.slot = null;
+    this.chosen = {};
   }
 
   save(kind: SaveKind): boolean {

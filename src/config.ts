@@ -4,7 +4,7 @@
  * Values marked ASSUMPTION are defaults the game's owner has not confirmed.
  */
 export const CONFIG = {
-  saveVersion: 4, // 2 added the secrets, 3 the power-ups, 4 Maya mode; older saves are upgraded on load (rules/save.ts)
+  saveVersion: 5, // 2 added the secrets, 3 the power-ups, 4 Maya mode, 5 the settings; older saves are upgraded on load (rules/save.ts)
 
   points: {
     perCoin: 1,
@@ -169,6 +169,7 @@ export const CONFIG = {
   crumble: {
     crackMs: 975, // from first step to breaking (30% longer than the first build's 750)
     brokenMs: 2600, // how long it stays broken
+    easyCrackMultiplier: 1.5, // on crackMs in Easy mode: longer to get off a cracking piece
     returnMargin: 70, // the player must be this far away before it comes back
     height: 18,
     shakePx: 2.5,
@@ -196,8 +197,8 @@ export const CONFIG = {
     openingBaseSpeed: 89, // rivals finish in about 117, 118 and 138 seconds (never under 105); a clean climb takes about 70
     // Each course may slow the thief further (RaceData.thiefPace): at their fastest they need half as long
     // again as a clean climb.
-    // TODO phase 7: Easy mode (easySpeedMultiplier) has not been timed again since racers began to jump as
-    // the hero does; measure each course with it on, and check the thief is still beatable and not idle.
+    // Easy mode (easySpeedMultiplier) has been timed on every course: a clean climb takes 47 to 80 seconds,
+    // the thief at its fastest 98 to 143 (the table in README.md).
     thiefBaseSpeed: 103,
     thiefStepPerPosition: 0.03, // thief speed up per world position
     easySpeedMultiplier: 0.85, // thief and rivals in Easy mode
@@ -371,7 +372,7 @@ export const CONFIG = {
     musicVolume: 0.6,
     effectsVolume: 0.8,
     volumeStep: 0.2,
-    storageKey: 'coin-chase-settings', // separate from the save slots
+    storageKey: 'coin-chase-settings', // the device's settings (sound, motion, Easy mode), separate from the save slots
     fadeMs: 700, // cross-fade between tracks
     lookAheadMs: 200, // notes are queued this far ahead on the audio clock
     schedulerMs: 25,
@@ -598,6 +599,7 @@ export const CONFIG = {
     glideSpeed: 110, // the fastest a gliding hero falls
     scrollSpeed: 70, // how fast the view goes down a drop when the hero does not fall faster
     reducedMotionSpeedFactor: 0.65, // of scrollSpeed, with reduced motion on
+    easySpeedFactor: 0.8, // of scrollSpeed, in Easy mode: longer at the top edge (both factors can apply)
     followFeetAt: 0.55, // in a drop, the view catches up once the feet are this far down it
     bottomMargin: 80, // the feet never come closer than this to the bottom of the view
     minDropHeight: 360,
@@ -684,6 +686,7 @@ export const CONFIG = {
   ghosts: {
     tellMs: 1400, // shimmer and silly sound before a ghost turns solid; never under 1200
     minTellMs: 1200,
+    easyTellMultiplier: 1.5, // on tellMs in Easy mode
     hiddenMs: 2200, // faded and harmless, before the tell (default)
     visibleMs: 2400, // solid (default)
     fadeMs: 600, // fading out, already harmless
@@ -719,6 +722,7 @@ export const CONFIG = {
     whenOccupied: 'wait' as 'wait' | 'drop', // with the hero on it: wait for them, or roll up and drop them
     wobblePx: 3,
     soundPx: 600, // the warning and the rattle are heard this close
+    easyWarnMultiplier: 1.5, // on every rolling ladder's warning in Easy mode
     hintPx: 190, // how close before the first-meeting hint
     topWidth: 36, // the top of a moving ladder can be stood on, this wide
     // Easy ladders (only in levels with easyLadders).
@@ -737,6 +741,7 @@ export const CONFIG = {
       speedMultiplier: 0.45, // walking in the sand (about 100 px/s)
       jumpMultiplier: 0.65, // jump speed from the sand: about 49 px high instead of 116
       sinkMs: 3700, // standing still, from the surface to the bottom
+      easySinkMultiplier: 1.5, // on sinkMs in Easy mode: slower sinking
       depth: 40, // default depth; the player is 44 tall
       climbPxPerSecond: 90, // rising while pushing against the pit's edge
       edgeReachPx: 6, // how close to the edge counts as pushing against it
@@ -752,6 +757,8 @@ export const CONFIG = {
       warnMultiplier: 1.3, // on every storm's warning, its level's own number included
       minWarnMs: 1500,
       easyWarnMultiplier: 1.4,
+      // With reduced motion on: every how many streaks is shown, how fast they drift and how strong they are.
+      calmDust: { everyWarn: 6, everyOn: 3, speedWarn: 60, speedOn: 200, alpha: 0.7 },
       activeMs: 3000,
       rampMs: 300, // the push builds up over this long
       gustEveryMs: 1100, // the wind sound repeats while it blows

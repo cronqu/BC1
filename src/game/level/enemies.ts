@@ -3,6 +3,8 @@ import Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import type { PatrolRoute, Rect } from '../../levels/types';
 import { overlaps, type LevelContext } from './context';
+import { eased } from '../../rules/easyMode';
+import { session } from '../session';
 
 interface Walker {
   route: PatrolRoute;
@@ -13,10 +15,8 @@ interface Walker {
 
 export class Helpers {
   private list: Walker[];
-  private speed: number;
 
-  constructor(ctx: LevelContext, easyMode: boolean) {
-    this.speed = CONFIG.helper.speed * (easyMode ? CONFIG.helper.easySpeedMultiplier : 1);
+  constructor(ctx: LevelContext) {
     this.list = ctx.level.helpers.map((route) => ({
       route,
       image: ctx.scene.add.image(route.x2, route.y, 'helper').setOrigin(0.5, 1).setDepth(15),
@@ -30,8 +30,9 @@ export class Helpers {
   }
 
   update(dt: number): void {
+    const speed = eased(CONFIG.helper.speed, CONFIG.helper.easySpeedMultiplier, session.state.easyMode);
     for (const h of this.list) {
-      h.x += h.dir * this.speed * (h.route.speed ?? 1) * dt;
+      h.x += h.dir * speed * (h.route.speed ?? 1) * dt;
       if (h.x >= h.route.x2) h.dir = -1;
       else if (h.x <= h.route.x1) h.dir = 1;
       h.x = Phaser.Math.Clamp(h.x, h.route.x1, h.route.x2);

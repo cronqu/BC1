@@ -9,6 +9,7 @@ import { quicksandView } from '../art/desertFx';
 import { session } from '../session';
 import type { Surface } from '../player/PlayerController';
 import type { LevelContext, PlayerRef } from './context';
+import { eased } from '../../rules/easyMode';
 
 export class Quicksand {
   private views: ReturnType<typeof quicksandView>[];
@@ -89,7 +90,8 @@ export class Quicksand {
     else {
       const climbing = (moveX < 0 && left <= Q.edgeReachPx) || (moveX > 0 && right <= Q.edgeReachPx);
       const shoes = session.hasPowerUp('sandShoes') ? CONFIG.powerUps.sandShoesSink : 1;
-      const rate = climbing ? -Q.climbPxPerSecond : ((pit.depth * 1000) / Q.sinkMs) * shoes;
+      const sinkMs = eased(Q.sinkMs, Q.easySinkMultiplier, session.state.easyMode);
+      const rate = climbing ? -Q.climbPxPerSecond : ((pit.depth * 1000) / sinkMs) * shoes;
       this.sink = Math.min(pit.depth, Math.max(0, this.sink + rate * dt));
     }
     const floor = pit.y + this.sink;

@@ -21,6 +21,7 @@ import {
 } from './actionPromptPlan';
 import { climbables } from './build';
 import type { LevelContext } from './context';
+import { reducedMotion } from '../motion';
 
 const A = CONFIG.actionPrompts;
 const M = CONFIG.manor;
@@ -110,7 +111,7 @@ export class ActionPrompts {
     if (this.muted && !items.some((i) => i.id === this.muted)) this.muted = null;
     const item = nearestItem(hero, items.filter((i) => i.id !== this.muted));
     if (!item) {
-      this.alpha = fadeAlpha(this.alpha, false, ms);
+      this.alpha = fadeAlpha(this.alpha, false, ms, reducedMotion());
       if (this.shown) this.box.setAlpha(this.alpha);
       if (this.alpha <= 0) this.box.setVisible(false);
       this.shown = null;
@@ -120,7 +121,7 @@ export class ActionPrompts {
     const prefer = this.shown?.item.id === item.id ? this.shown.place.side : undefined;
     const place = this.place(item, text, hero, prefer);
     this.shown = { item, text, place };
-    this.alpha = fadeAlpha(this.alpha, true, ms);
+    this.alpha = fadeAlpha(this.alpha, true, ms, reducedMotion());
     const cam = this.level.cameras.main;
     this.box
       .setPosition(Math.round(place.box.x + place.box.w / 2 + cam.scrollX), Math.round(place.box.y + place.box.h / 2 + cam.scrollY))

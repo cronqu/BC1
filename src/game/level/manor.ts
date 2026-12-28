@@ -26,6 +26,7 @@ import {
   type ArrowPlace,
   type EscapeGround,
 } from './mansionPlan';
+import { calm } from '../motion';
 
 const M = CONFIG.manor;
 const thiefName = NAMES.thief.split(' ')[0];
@@ -268,9 +269,9 @@ export class Manor {
     return this.place ? arrowBox(this.place) : null;
   }
 
-  /** TODO phase 7: reduced motion holds the arrow still. */
+  /** The arrow's gentle nod: none with reduced motion on. */
   private bob(): number {
-    return Math.sin((this.clockMs / M.arrow.bobMs) * Math.PI * 2) * M.arrow.bobPx;
+    return calm(Math.sin((this.clockMs / M.arrow.bobMs) * Math.PI * 2) * M.arrow.bobPx);
   }
 
   /** Once a frame: points to the thief, or to the nearest elevator once there is none. */

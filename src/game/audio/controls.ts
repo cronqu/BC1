@@ -1,22 +1,21 @@
-/** The sound settings as a list of controls, shared by the title screen and the pause menu. */
+/** The sound settings as a list of controls, for the settings panel. */
 import { CONFIG } from '../../config';
-import { audio } from './index';
+import type { Preferences } from '../../rules/settings';
 
 export type SoundControlId = 'music-down' | 'music-up' | 'effects-down' | 'effects-up' | 'mute';
 
 export const SOUND_CONTROLS: readonly SoundControlId[] = ['music-down', 'music-up', 'effects-down', 'effects-up', 'mute'];
 
-export function useSoundControl(id: SoundControlId): void {
+const volume = (value: number): number => Math.min(1, Math.max(0, Math.round(value * 100) / 100));
+
+/** What pressing a sound control changes. */
+export function soundPatch(id: SoundControlId, now: Preferences): Partial<Preferences> {
   const step = CONFIG.audio.volumeStep;
-  if (id === 'music-down') audio.musicVolume -= step;
-  else if (id === 'music-up') audio.musicVolume += step;
-  else if (id === 'effects-down') audio.effectsVolume -= step;
-  else if (id === 'effects-up') audio.effectsVolume += step;
-  else audio.muted = !audio.muted;
+  if (id === 'music-down') return { musicVolume: volume(now.musicVolume - step) };
+  if (id === 'music-up') return { musicVolume: volume(now.musicVolume + step) };
+  if (id === 'effects-down') return { effectsVolume: volume(now.effectsVolume - step) };
+  if (id === 'effects-up') return { effectsVolume: volume(now.effectsVolume + step) };
+  return { muted: !now.muted };
 }
 
-const percent = (v: number): string => `${Math.round(v * 100)}%`;
-
-export const musicLabel = (): string => `Music ${percent(audio.musicVolume)}`;
-export const effectsLabel = (): string => `Effects ${percent(audio.effectsVolume)}`;
-export const muteLabel = (): string => (audio.muted ? 'Muted' : 'Sound on');
+export const percent = (v: number): string => `${Math.round(v * 100)}%`;

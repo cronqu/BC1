@@ -3,6 +3,7 @@
  * Nothing here throws: if audio is missing or blocked, the game carries on in silence.
  */
 import { CONFIG } from '../../config';
+import { preferences } from '../preferences';
 import { STEPS_PER_BAR, TRACKS, notes, type Note, type Track, type TrackId } from './tracks';
 
 export type SfxId = 'ghostTell' | 'lantern' | 'coin' | 'jump' | 'land' | 'hurt' | 'click' | 'countdown' | 'go' | 'save' | 'portalHum' | 'portalOpen' | 'portalUse' | 'stormWarn' | 'stormBlow'
@@ -19,7 +20,9 @@ export type SfxId = 'ghostTell' | 'lantern' | 'coin' | 'jump' | 'land' | 'hurt' 
   // Ladder world: a rolling ladder's warning, and the rattle as it rolls
   | 'ladderWarn' | 'ladderRoll'
   // Maya mode: the dog's bark, an enemy popping and the ride's jingle
-  | 'bark' | 'poof' | 'rideStart';
+  | 'bark' | 'poof' | 'rideStart'
+  // The house's stash of coins, and the thief spotting the player
+  | 'stash' | 'alert';
 
 export interface Settings {
   musicVolume: number;
@@ -40,21 +43,7 @@ interface Playing {
 }
 
 const A = CONFIG.audio;
-const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 const hertz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
-
-function loadSettings(): Settings {
-  const settings: Settings = { musicVolume: A.musicVolume, effectsVolume: A.effectsVolume, muted: false };
-  try {
-    const saved = JSON.parse(window.localStorage.getItem(A.storageKey) ?? '{}') as Partial<Settings>;
-    if (typeof saved.musicVolume === 'number') settings.musicVolume = clamp01(saved.musicVolume);
-    if (typeof saved.effectsVolume === 'number') settings.effectsVolume = clamp01(saved.effectsVolume);
-    if (typeof saved.muted === 'boolean') settings.muted = saved.muted;
-  } catch {
-    // Unreadable or blocked storage: keep the defaults.
-  }
-  return settings;
-}
 
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -68,7 +57,6 @@ export class AudioEngine {
   /** The track that should be heard, even before audio is allowed to start. */
   private wanted: TrackId | null = null;
   private paused = false;
-  private settings = loadSettings();
   private scheduled = 0;
   private jingles: TrackId[] = [];
   private effects: Partial<Record<SfxId, number>> = {};
@@ -313,6 +301,16 @@ export class AudioEngine {
         case 'land':
           this.hiss(out, t, 300, 0.07, 0.06);
           break;
+        case 'stash': // a whole handful of coins, then a happy ring
+          [1319, 1568, 1976, 2349].forEach((hz, i) => play(hz, i * 0.06, 0.12, 0.11));
+          [72, 76, 79].forEach((n) => play(hertz(n), 0.28, 0.5, 0.08, undefined, 'triangle'));
+          this.hiss(out, t, 3200, 0.3, 0.03);
+          break;
+        case 'alert': // "uh-oh!": two low notes, then a quick rise
+          play(523, 0, 0.16, 0.16, undefined, 'triangle');
+          play(392, 0.18, 0.22, 0.16, undefined, 'triangle');
+          play(587, 0.46, 0.3, 0.12, 1175, 'triangle');
+          break;
         case 'hurt':
           play(440, 0, 0.3, 0.18, 180, 'triangle');
           break;
@@ -445,38 +443,14 @@ export class AudioEngine {
 
   // ----- Settings and pausing -----
 
-  get musicVolume(): number {
-    return this.settings.musicVolume;
+  private get settings(): Settings {
+    const { musicVolume, effectsVolume, muted } = preferences();
+    return { musicVolume, effectsVolume, muted };
   }
 
-  set musicVolume(value: number) {
-    this.change({ musicVolume: clamp01(Math.round(value * 100) / 100) });
-  }
-
-  get effectsVolume(): number {
-    return this.settings.effectsVolume;
-  }
-
-  set effectsVolume(value: number) {
-    this.change({ effectsVolume: clamp01(Math.round(value * 100) / 100) });
-  }
-
-  get muted(): boolean {
-    return this.settings.muted;
-  }
-
-  set muted(value: boolean) {
-    this.change({ muted: value });
-  }
-
-  private change(patch: Partial<Settings>): void {
-    this.settings = { ...this.settings, ...patch };
+  /** Puts the stored volumes and mute into effect, after something else changed them. */
+  refresh(): void {
     this.safely(() => this.applySettings());
-    try {
-      window.localStorage.setItem(A.storageKey, JSON.stringify(this.settings));
-    } catch {
-      // Blocked storage: the choice lasts until the page is closed.
-    }
   }
 
   private applySettings(): void {

@@ -6,7 +6,9 @@ const { chromium } = require('playwright');
 const { driver } = require('./playtest-ice.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
-const SHOTS = path.join(__dirname, '..', 'playtest-shots');
+// Hearts at the start. 8, except when the settings playtest runs these checks with Easy mode on.
+const FULL = Number(process.env.FULL_LIVES || 8);
+const SHOTS = path.join(__dirname, '..', 'playtest-shots', process.env.SHOTS_SUB || '');
 const G = 420;
 const results = [];
 const errors = [];
@@ -185,7 +187,7 @@ async function effects(d, level) {
   await d.wait(1200);
   await d.shot('sinking');
   const sank = (await d.desert()).quicksand;
-  const lost = await d.until((s) => s.lives === 7, 6000);
+  const lost = await d.until((s) => s.lives === FULL - 1, 6000);
   await d.wait(1200);
   let s = await d.state();
   check('standing still sinks, then costs a life and returns to firm ground', sank.depth > 5 && lost && !safeProblem(level, s), `depth ${sank.depth.toFixed(0)}, back at ${s.x.toFixed(0)} ${safeProblem(level, s)}`);
@@ -197,7 +199,7 @@ async function effects(d, level) {
   await d.shot('plank');
   const across = await d.travel(2060);
   s = await d.state();
-  check('the plank is a dry way over a pool', up && across && s.lives === 8 && s.bumps === 0);
+  check('the plank is a dry way over a pool', up && across && s.lives === FULL && s.bumps === 0);
 
   // The first storm: a warning, then a push; the rock shelters.
   await calm(d);
@@ -279,9 +281,9 @@ async function effects(d, level) {
     return { landed, out, lives: (await d.state()).lives };
   };
   const windy = await leap(true);
-  check('with the wind behind, one jump clears the long pool', windy.landed >= 8760 && windy.lives === 8, `landed at ${windy.landed.toFixed(0)}`);
+  check('with the wind behind, one jump clears the long pool', windy.landed >= 8760 && windy.lives === FULL, `landed at ${windy.landed.toFixed(0)}`);
   const still = await leap(false);
-  check('without it the jump lands in soft sand, and wading out is safe', still.landed < 8750 && still.out && still.lives === 8, `landed at ${still.landed.toFixed(0)}`);
+  check('without it the jump lands in soft sand, and wading out is safe', still.landed < 8750 && still.out && still.lives === FULL, `landed at ${still.landed.toFixed(0)}`);
 
   // Across the last pool, against the wind, by wading.
   await calm(d);
@@ -293,7 +295,7 @@ async function effects(d, level) {
   await d.shot('storm-over-sand');
   await d.releaseAll();
   const waded = await d.travel(9920, { ms: 9000 });
-  check('the last pool can be waded in a storm', waded && (await d.state()).lives === 8, `x ${(await d.state()).x.toFixed(0)}`);
+  check('the last pool can be waded in a storm', waded && (await d.state()).lives === FULL, `x ${(await d.state()).x.toFixed(0)}`);
 }
 
 /** The main path, in parts that can be tried again. Each is [name, end x, how]. */
@@ -362,7 +364,7 @@ async function route(d) {
 /** The coin budget: the stash is what usually reaches 100. */
 async function budget(d) {
   const run = async (score) => {
-    await d.go(`?level=world:desert&score=${score}&lives=8`);
+    await d.go(`?level=world:desert&score=${score}&lives=${FULL}`);
     await d.hook(() => {
       const api = window.__coinChase;
       for (const c of api.elements().coins) if (c.id.startsWith('o')) api.collectCoin(c.id);
@@ -405,7 +407,7 @@ async function forest(d, tag) {
   await d.teleport(6920);
   await d.shot(`${tag}-grove-house`);
   const sneaked = await d.walk(7280);
-  check(`${tag}: the house can be entered`, sneaked && (await d.state()).lives === 8 && (await d.state()).bumps === 0, `x ${(await d.state()).x.toFixed(0)}`);
+  check(`${tag}: the house can be entered`, sneaked && (await d.state()).lives === FULL && (await d.state()).bumps === 0, `x ${(await d.state()).x.toFixed(0)}`);
   await d.calm();
   const before = (await d.state()).score;
   await d.tap('action');
@@ -414,10 +416,12 @@ async function forest(d, tag) {
   const took = await d.state();
   check(`${tag}: the stash pays exactly 50`, took.stashTaken && took.score === before + 50, `${before} to ${took.score}`);
   await d.calm();
-  const left = await d.walk(7460);
-  check(`${tag}: the player can leave the house and carry on`, left && (await d.state()).x > 7430);
-  const back = await d.walk(6980);
-  check(`${tag}: and walk back out the way they came`, back && (await d.state()).lives === 8 && (await d.state()).bumps === 0, `x ${(await d.state()).x.toFixed(0)}`);
+  // Both stops are 100 px short of a helper's beat, so neither walk may leap at the helper beyond its stop.
+  const left = await d.walk(7460, { shortOfHelper: true });
+  const after = await d.state();
+  check(`${tag}: the player can leave the house and carry on`, left && after.x > 7430, `x ${after.x.toFixed(0)}, lives ${after.lives}, bumps ${after.bumps}`);
+  const back = await d.walk(6980, { shortOfHelper: true });
+  check(`${tag}: and walk back out the way they came`, back && (await d.state()).lives === FULL && (await d.state()).bumps === 0, `x ${(await d.state()).x.toFixed(0)}`);
 }
 
 async function portals(d) {
@@ -526,12 +530,12 @@ async function stuck(d, level) {
         await d.press('jump');
         out = await d.until((s) => (s.x - goal) * dir > 0, 250);
         await d.release('jump');
-        if ((await d.state()).lives < 8) break;
+        if ((await d.state()).lives < FULL) break;
       }
       // Stop as soon as the far side is reached, and come down on it.
       await d.releaseAll();
       out = out && (await d.until((s) => s.onGround && s.y <= G, 2000));
-      check(`out of the "${q.id}" pool from the middle, ${dir > 0 ? 'forward' : 'back'}`, out && (await d.state()).lives === 8, `after sinking ${depth.toFixed(0)} px`);
+      check(`out of the "${q.id}" pool from the middle, ${dir > 0 ? 'forward' : 'back'}`, out && (await d.state()).lives === FULL, `after sinking ${depth.toFixed(0)} px`);
     }
   }
   // The shallow dip and the hollow are floors to jump out of.
@@ -542,7 +546,7 @@ async function stuck(d, level) {
       // Past the edge the hero may still be coming down: look once they have landed.
       const out = (await d.travel(dir > 0 ? right + 30 : left - 30, { ms: 8000 })) && (await d.until((q) => q.onGround && q.y === G, 2000));
       const s = await d.state();
-      check(`out of the ${name}, ${dir > 0 ? 'forward' : 'back'}`, out && s.lives === 8 && s.y === G, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)}`);
+      check(`out of the ${name}, ${dir > 0 ? 'forward' : 'back'}`, out && s.lives === FULL && s.y === G, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)}`);
     }
   }
   const drop = async (name, setup) => {
@@ -550,12 +554,12 @@ async function stuck(d, level) {
     await d.releaseAll();
     await d.wait(2300);
     await setup();
-    const fell = await d.until((s) => s.lives < 8, 9000);
+    const fell = await d.until((s) => s.lives < FULL, 9000);
     await d.releaseAll();
     await d.wait(1200);
     const s = await d.state();
     const problem = safeProblem(level, s);
-    check(`${name}: one life lost, back on safe ground`, fell && s.lives === 7 && s.onGround && !problem, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)} ${problem}`);
+    check(`${name}: one life lost, back on safe ground`, fell && s.lives === FULL - 1 && s.onGround && !problem, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)} ${problem}`);
   };
   await drop('gully pit', async () => {
     await d.teleport(4880);
@@ -576,7 +580,7 @@ async function stuck(d, level) {
   await d.until((s) => s.x > level.width - 20, 4000);
   await d.releaseAll();
   await d.shot('far-end');
-  check('the far end can be reached and walked back from', (await d.travel(10100)) && (await d.state()).lives === 8 && (await d.state()).bumps === 0);
+  check('the far end can be reached and walked back from', (await d.travel(10100)) && (await d.state()).lives === FULL && (await d.state()).bumps === 0);
 }
 
 async function extras(d) {
@@ -667,7 +671,7 @@ async function race(d) {
   const over = await state();
   const won = await d.poll(async () => (await state())?.phase === 'over', 3000);
   const lives = (await d.state()).lives;
-  check('the thief race can be won with real keys at the thief\'s true speed', won && lives >= 7, `${((Date.now() - began) / 1000).toFixed(0)} s, reached part ${storey}, ${slips} slips, lives ${lives}, phase ${over.phase}`);
+  check('the thief race can be won with real keys at the thief\'s true speed', won && lives >= FULL - 1, `${((Date.now() - began) / 1000).toFixed(0)} s, reached part ${storey}, ${slips} slips, lives ${lives}, phase ${over.phase}`);
   await d.wait(900);
   await d.page.keyboard.press('Enter');
   const story = await d.poll(async () => (await d.menu())?.storyId === 'world:desert:end', 4000);
@@ -685,7 +689,7 @@ async function race(d) {
   await d.hook(() => window.__coinChase.race.setSpeedMultiplier(8));
   const lost = await d.poll(async () => (await state())?.phase === 'beat', 30000);
   const after = await d.state();
-  check('standing still loses the race: a life and 10 points, then again', lost && after.lives === 7 && after.score === 90 && (await d.poll(async () => (await state())?.phase === 'countdown', 8000)), `lives ${after.lives}, score ${after.score}`);
+  check('standing still loses the race: a life and 10 points, then again', lost && after.lives === FULL - 1 && after.score === 90 && (await d.poll(async () => (await state())?.phase === 'countdown', 8000)), `lives ${after.lives}, score ${after.score}`);
 
   await d.go('?level=race:desert&score=100');
   await d.hook(() => window.__coinChase.race.skipCountdown());
@@ -694,7 +698,7 @@ async function race(d) {
   await d.poll(async () => (await gust()).phase === 'on', 14000);
   await d.wait(3000);
   const s = await d.state();
-  check('the storm on the tower cannot blow anyone off its storey', s.y === at(4) && s.lives === 8 && s.x > 200, `x ${s.x.toFixed(0)}`);
+  check('the storm on the tower cannot blow anyone off its storey', s.y === at(4) && s.lives === FULL && s.x > 200, `x ${s.x.toFixed(0)}`);
 }
 
 /** The real way in: win the Ice race, then the Desert's story and fly-over, watched and skipped. */
@@ -748,7 +752,7 @@ async function phone(d) {
   const buttons = (boxes.buttons ?? []).filter((b) => b.visible);
   const overlap = buttons.flatMap((a, i) => buttons.slice(i + 1).filter((b) => Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r - 1).map((b) => `${a.name}/${b.name}`));
   check('phone: no buttons overlap, each at least 48 CSS px', overlap.length === 0 && buttons.every((b) => b.r * 2 * scale >= 47.9), `${buttons.map((b) => `${b.name} ${(b.r * 2 * scale).toFixed(0)}`).join(', ')} ${overlap.join(' ')}`);
-  let lives = 8;
+  let lives = FULL;
   for (const [name, end, run] of parts(d).slice(0, 6)) {
     for (let tries = 0; tries < 3; tries++) {
       await run();
@@ -762,6 +766,8 @@ async function phone(d) {
   }
   await forest(d, 'phone');
 }
+
+module.exports = { open, route, budget, race, phone, results, errors };
 
 if (require.main === module) {
   (async () => {

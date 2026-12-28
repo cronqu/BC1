@@ -166,7 +166,6 @@ export class LevelScene extends Phaser.Scene {
 
   create(): void {
     const level = this.level;
-    const easy = session.state.easyMode;
     this.stepHooks = [];
     this.hurtHandler = null;
     this.controlEnabled = true;
@@ -216,10 +215,10 @@ export class LevelScene extends Phaser.Scene {
     buildSpikes(ctx);
     this.crumbling = new Crumbling(ctx);
     this.movers = new MovingPlatforms(ctx);
-    this.traps = new Traps(ctx, easy);
+    this.traps = new Traps(ctx);
     this.quicksand = new Quicksand(ctx);
-    this.storms = new Sandstorms(ctx, easy);
-    this.helpers = new Helpers(ctx, easy);
+    this.storms = new Sandstorms(ctx);
+    this.helpers = new Helpers(ctx);
     this.stash = new Stash(ctx);
     this.portal = new Portal(ctx);
     this.ghosts = new Ghosts(ctx);
@@ -554,7 +553,7 @@ export class LevelScene extends Phaser.Scene {
     if (use === 'stash') {
       this.stash.open();
       this.prompts.mute('stash'); // the coins fly first; "empty" waits for the next visit
-      audio.sfx('coin');
+      audio.sfx('stash');
       ui.canInteract = false;
     } else if (use === 'lever' && this.levers.pull(lever!.id, lever!.opens)) {
       ui.canInteract = false;

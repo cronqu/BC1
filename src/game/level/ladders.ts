@@ -21,7 +21,8 @@ import {
 import { audio } from '../audio';
 import type { Climbable } from '../player/PlayerController';
 import type { LevelContext, PlayerRef } from './context';
-import { reducedMotion } from './falling';
+import { reducedMotion } from '../motion';
+import { session } from '../session';
 import {
   ledgeUnderFoot,
   rollStart,
@@ -188,7 +189,7 @@ export class Ladders {
     const data = m.roll!;
     const occupied = carry && (controller.onLadder === m.climb || this.top === m || this.standsOnTop(m, controller));
     const mode = ladderTuning.whenOccupied ?? data.whenOccupied ?? CONFIG.ladders.whenOccupied;
-    const { state, event } = rollStep(m.state, ms, rollTimes(data), occupied, mode);
+    const { state, event } = rollStep(m.state, ms, rollTimes(data, session.state.easyMode), occupied, mode);
     m.state = state;
     m.climb.away = state.phase === 'away';
     if (event === 'drop') {
@@ -204,7 +205,7 @@ export class Ladders {
   private hanging(m: Moving): number {
     if (m.state.phase !== 'away') return 1;
     const { rollMs } = CONFIG.ladders;
-    const left = rollTimes(m.roll!).away - m.state.ms;
+    const left = rollTimes(m.roll!, session.state.easyMode).away - m.state.ms;
     return Math.max(0, 1 - m.state.ms / rollMs, 1 - left / rollMs);
   }
 
@@ -218,13 +219,13 @@ export class Ladders {
     }
     if (!m.roll) return;
     const { phase, ms } = m.state;
-    const times = rollTimes(m.roll);
+    const times = rollTimes(m.roll, session.state.easyMode);
     const length = climb.bottomY - climb.topY;
     // The warning: the foot curls up a little and the ladder wobbles.
     const curl = phase === 'warn' ? 6 + 16 * (ms / times.warn) : phase === 'waiting' ? 22 : 0;
     const shown = curl ? length - curl : length * this.hanging(m);
     image.setCrop(0, 0, image.width, LADDER_OVER + shown + (shown === length ? 4 : 0));
-    const wobble = phase === 'warn' && !reducedMotion() ? Math.sin(this.timeMs / 55) : 0; // TODO phase 7: reduced motion
+    const wobble = phase === 'warn' && !reducedMotion() ? Math.sin(this.timeMs / 55) : 0;
     box.setRotation((wobble * CONFIG.ladders.wobblePx) / Math.max(60, length));
     const rolled = phase === 'away' || curl > 0;
     const size = curl ? curl / ROLL_H : 1 - 0.35 * this.hanging(m);
@@ -252,7 +253,7 @@ export class Ladders {
         const pose = slidePose(m.slide, this.timeMs);
         return { ...base, kind: 'slide' as const, state: pose.moving ? 'moving' : 'resting', msToNext: pose.msToNext };
       }
-      const times = rollTimes(m.roll!);
+      const times = rollTimes(m.roll!, session.state.easyMode);
       const { phase, ms } = m.state;
       return {
         ...base,

@@ -5,6 +5,7 @@
 import { CUCKOO } from '../../levels/mansion';
 import { canvasTexture, circle, css, ellipse, path, type C } from '../art/canvas';
 import { audio } from '../audio';
+import { reducedMotion } from '../motion';
 import { FONT } from '../shared';
 import type { LevelContext } from './context';
 
@@ -47,7 +48,10 @@ export function addCuckoo(ctx: LevelContext, heroX: () => number): void {
     words.setVisible(now);
     if (!now) return;
     audio.sfx('chime2');
-    // TODO phase 7: reduced motion shows the bird still.
+    if (reducedMotion()) {
+      image.setPosition(home.x + 26, home.y - 14).setScale(1.3).setAngle(0);
+      return;
+    }
     scene.tweens.add({ targets: image, x: home.x + 26, y: home.y - 14, scale: 1.3, duration: 280, ease: 'Back.easeOut' });
     scene.tweens.add({ targets: image, angle: { from: -10, to: 10 }, duration: 240, delay: 300, yoyo: true, repeat: -1 });
   };

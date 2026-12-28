@@ -9,7 +9,9 @@ const { chromium } = require('playwright');
 const { driver } = require('./playtest-ice.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
-const SHOTS = path.join(__dirname, '..', 'playtest-shots');
+// Hearts at the start. 8, except when the settings playtest runs these checks with Easy mode on.
+const FULL = Number(process.env.FULL_LIVES || 8);
+const SHOTS = path.join(__dirname, '..', 'playtest-shots', process.env.SHOTS_SUB || '');
 const G = 420;
 const DIP = 478;
 const NUMBERS = [42, 7, 1000, 13, 500];
@@ -343,8 +345,8 @@ async function wall(d) {
 }
 
 /** The whole world with keys: hall, five floors by number, secrets, gate, reloads, race and the ending. */
-async function journey(browser) {
-  const d = await open(browser, 'journey', DESKTOP);
+async function journey(browser, size = DESKTOP) {
+  const d = await open(browser, 'journey', size);
   await d.hook(() => window.__coinChase.useSlot(1));
   await d.arrived('world:mansion');
 
@@ -629,7 +631,7 @@ async function stuck(browser) {
     await d.releaseAll();
     await d.hook((s) => window.__coinChase.gotoFloor(s, 8, 0, 'real'), style);
     await d.arrived(`floor:${style}`);
-    await d.hook(() => window.__coinChase.setLives(8));
+    await d.hook((full) => window.__coinChase.setLives(full), FULL);
   };
   for (const [style, width, inward] of [['clockTower', 3500, 3300], ['attic', 3500, 3200], ['basement', 3300, 3050], ['kitchen', 3500, 3250], ['ballroom', 3400, 3150]]) {
     await go(style);
@@ -654,17 +656,17 @@ async function stuck(browser) {
       // The raft pauses over the dip's left side: stand clear of it.
       const out = await d.travel(to, { ms: 12000 });
       const s = await d.state();
-      check(`${style}: out of the ${name}, ${dir}`, out && s.lives === 8 && Math.abs(s.y - G) < 3, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)}`);
+      check(`${style}: out of the ${name}, ${dir}`, out && s.lives === FULL && Math.abs(s.y - G) < 3, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)}`);
     }
   }
   await go('clockTower');
   await d.teleport(2120);
   await d.waitMover('clock-ferry', (m) => m.x > 2320);
   await d.hook(() => window.__coinChase.teleport(2250, 420));
-  const fell = await d.until((s) => s.lives < 8, 9000);
+  const fell = await d.until((s) => s.lives < FULL, 9000);
   await d.wait(1800);
   const s = await d.state();
-  check('clockTower: the gear pit costs one life and puts you back on safe ground', fell && s.lives === 7 && s.onGround && (s.x < 2200 || s.x >= 2480), `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)}`);
+  check('clockTower: the gear pit costs one life and puts you back on safe ground', fell && s.lives === FULL - 1 && s.onGround && (s.x < 2200 || s.x >= 2480), `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)}`);
 
   // The arrow and the sign boards, with each board near either edge of the screen, where the arrow waits.
   for (const style of [null, 'clockTower', 'attic', 'basement', 'kitchen', 'ballroom']) {
@@ -807,25 +809,29 @@ async function phone(browser) {
   await d.context.close();
 }
 
-(async () => {
-  fs.mkdirSync(SHOTS, { recursive: true });
-  const browser = await chromium.launch();
-  const parts = { journey, stuck, arrival, phone };
-  const only = (process.env.ONLY || Object.keys(parts).join()).split(',');
-  try {
-    for (const name of only) {
-      console.log(`--- ${name}`);
-      try {
-        await parts[name](browser);
-      } catch (e) {
-        check(`${name} ran to the end`, false, e.message.split('\n')[0]);
+module.exports = { journey, phone, results, errors };
+
+if (require.main === module) {
+  (async () => {
+    fs.mkdirSync(SHOTS, { recursive: true });
+    const browser = await chromium.launch();
+    const parts = { journey, stuck, arrival, phone };
+    const only = (process.env.ONLY || Object.keys(parts).join()).split(',');
+    try {
+      for (const name of only) {
+        console.log(`--- ${name}`);
+        try {
+          await parts[name](browser);
+        } catch (e) {
+          check(`${name} ran to the end`, false, e.message.split('\n')[0]);
+        }
+        for (const context of browser.contexts()) await context.close();
       }
-      for (const context of browser.contexts()) await context.close();
+    } finally {
+      await browser.close();
     }
-  } finally {
-    await browser.close();
-  }
-  check('no console errors', errors.length === 0, errors.slice(0, 5).join(' | '));
-  console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);
-  process.exit(results.every(Boolean) ? 0 : 1);
-})();
+    check('no console errors', errors.length === 0, errors.slice(0, 5).join(' | '));
+    console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);
+    process.exit(results.every(Boolean) ? 0 : 1);
+  })();
+}

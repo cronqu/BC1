@@ -4,6 +4,7 @@
  */
 import { CONFIG } from '../../config';
 import type { LadderData, Rect, RetractingLadderData, SlidingLadderData } from '../../levels/types';
+import { eased } from '../../rules/easyMode';
 
 export type WhenOccupied = 'wait' | 'drop';
 
@@ -62,9 +63,9 @@ export interface RollState {
   ms: number; // time spent in this phase
 }
 
-export const rollTimes = (d: RetractingLadderData) => ({
+export const rollTimes = (d: RetractingLadderData, easy = false) => ({
   out: d.outMs ?? CONFIG.ladders.outMs,
-  warn: d.warnMs ?? CONFIG.ladders.warnMs,
+  warn: eased(d.warnMs ?? CONFIG.ladders.warnMs, CONFIG.ladders.easyWarnMultiplier, easy),
   away: d.awayMs ?? CONFIG.ladders.awayMs,
 });
 

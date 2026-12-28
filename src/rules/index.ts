@@ -1,4 +1,5 @@
 export * from './types';
+export * from './settings';
 export * from './random';
 export * from './progress';
 export * from './points';

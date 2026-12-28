@@ -4,13 +4,13 @@ import Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import { STYLE } from '../art/style';
 import { audio } from '../audio';
-import { SOUND_CONTROLS, effectsLabel, muteLabel, musicLabel, useSoundControl } from '../audio/controls';
 import { go, SCENE } from '../flow';
 import { input, touchSource } from '../input';
 import { session, type SavedInfo } from '../session';
 import { EVENTS, FONT, ui, type HintId } from '../shared';
 import { RaceOverlay } from '../level/race/RaceOverlay';
 import { PortalPanel } from '../ui/PortalPanel';
+import { SettingsPanel } from '../ui/SettingsPanel';
 import { ElevatorPanel } from '../ui/ElevatorPanel';
 import type { ElevatorChoice } from '../level/manor';
 import { manorSecrets } from '../level/manorLevels';
@@ -21,6 +21,7 @@ import { badgeTexture } from '../art/powerUpArt';
 import { POWER_UP_WORDS } from '../level/powerUps';
 import type { PowerUpId } from '../../rules/powerUps';
 import type { LevelScene } from './LevelScene';
+import { reducedMotion } from '../motion';
 
 const INK = 0x1d2433;
 /** The size of Maya mode's countdown. */
@@ -69,8 +70,8 @@ interface Message {
 
 const MENU_FACE = { plain: 0x3a4474, chosen: 0x2f9e55 } as const;
 
-const menuFace = (scene: Phaser.Scene, w: number, chosen: boolean): string =>
-  faceTexture(scene, w, 68, 16, chosen ? MENU_FACE.chosen : MENU_FACE.plain, { gloss: true, line: chosen ? 0xffffff : 0xa9b0d6, lineWidth: chosen ? 4 : 2 });
+const menuFace = (scene: Phaser.Scene, w: number, h: number, chosen: boolean): string =>
+  faceTexture(scene, w, h, 16, chosen ? MENU_FACE.chosen : MENU_FACE.plain, { gloss: true, line: chosen ? 0xffffff : 0xa9b0d6, lineWidth: chosen ? 4 : 2 });
 
 export class HudScene extends Phaser.Scene {
   isTouch = false;
@@ -93,14 +94,13 @@ export class HudScene extends Phaser.Scene {
   private menuIndex = 0;
   private menuFaces: ((selected: boolean) => void)[] = [];
   private menuSub: Phaser.GameObjects.Text | null = null;
-  private soundFaces: ((selected: boolean) => void)[] = [];
-  private soundIndex = 0;
-  private soundLabels: () => void = () => {};
   private menuStatus: Phaser.GameObjects.Text | null = null;
   private race!: RaceOverlay;
   private portalPanel: PortalPanel | null = null;
   /** The Mansion: the elevator's number pad, and the floor the hero is on. */
   private elevatorPanel: ElevatorPanel | null = null;
+  /** Opened from the pause menu: the game stays paused behind it. */
+  private settingsPanel: SettingsPanel | null = null;
   private floorPill: Phaser.GameObjects.Container | null = null;
   /** The banner for a power-up just gained, and the badges of those working. */
   private power: Message | null = null;
@@ -223,6 +223,30 @@ export class HudScene extends Phaser.Scene {
     return { text: line.text, x: b.x, y: b.y, w: b.width, h: b.height };
   }
 
+  // ----- Settings -----
+
+  private openSettings(): void {
+    if (!ui.paused || this.settingsPanel) return;
+    this.overlay?.setVisible(false);
+    this.settingsPanel = new SettingsPanel(this, () => this.closeSettings(), () => this.portrait);
+  }
+
+  private closeSettings(): void {
+    this.dropSettingsPanel();
+    this.overlay?.setVisible(true);
+    input.clearEdges(); // the key that closed the panel does nothing else
+  }
+
+  private dropSettingsPanel(): void {
+    this.settingsPanel?.destroy();
+    this.settingsPanel = null;
+  }
+
+  /** What the settings panel shows, for the development test hooks. */
+  get settingsView() {
+    return this.settingsPanel?.snapshot() ?? null;
+  }
+
   /** Race HUD placement, for the development test hooks. */
   get raceBoxes() {
     return this.race.boxes;
@@ -252,6 +276,7 @@ export class HudScene extends Phaser.Scene {
     this.overlay = null;
     this.portalPanel = null;
     this.elevatorPanel = null;
+    this.settingsPanel = null;
     this.floorPill = null;
     this.ridePill = null;
     this.menuStatus = null;
@@ -312,6 +337,7 @@ export class HudScene extends Phaser.Scene {
       stop();
       this.dropPortalPanel();
       this.dropElevatorPanel();
+      this.dropSettingsPanel();
       this.removeGameListeners();
       this.race.destroy();
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
@@ -348,6 +374,12 @@ export class HudScene extends Phaser.Scene {
       // Like the portal panel: Escape belongs to the pad, and messages wait.
       input.pausePressed();
       this.elevatorPanel.update();
+      this.updateButtons();
+      return;
+    }
+    if (this.settingsPanel) {
+      input.pausePressed();
+      this.settingsPanel.update();
       this.updateButtons();
       return;
     }
@@ -523,10 +555,10 @@ export class HudScene extends Phaser.Scene {
     this.banner = { box, msLeft: CONFIG.hud.bannerMs };
   }
 
-  /** TODO phase 7: reduced motion holds the countdown steady (it already turns yellow) instead of blinking. */
+  /** The last seconds of the ride blink. With reduced motion on they only turn yellow, and hold steady. */
   private rideBlink(msLeft: number): number {
     const K = CONFIG.companion;
-    return msLeft <= K.warnMs && Math.floor(msLeft / K.blinkMs) % 2 === 0 ? 0.35 : 1;
+    return !reducedMotion() && msLeft <= K.warnMs && Math.floor(msLeft / K.blinkMs) % 2 === 0 ? 0.35 : 1;
   }
 
   private buildRidePill(): NonNullable<HudScene['ridePill']> {
@@ -628,13 +660,13 @@ export class HudScene extends Phaser.Scene {
     if (ui.paused === paused) return;
     ui.paused = paused;
     audio.setPaused(paused);
+    this.dropSettingsPanel();
     this.overlay?.destroy();
     this.overlay = null;
     this.menuStatus = null;
     if (paused) {
       this.scene.pause(SCENE.level);
       this.menuIndex = 0;
-      this.soundIndex = 0;
       this.overlay = this.makePauseMenu();
     } else {
       if (!this.portrait) this.scene.resume(SCENE.level);
@@ -648,6 +680,7 @@ export class HudScene extends Phaser.Scene {
       { label: 'Resume', run: () => this.setPaused(false) },
       { label: 'Save now', run: () => this.saveNow() },
       { label: 'Quit to title', run: () => this.quit() },
+      { label: 'Settings', run: () => this.openSettings() },
     ];
   }
 
@@ -668,69 +701,21 @@ export class HudScene extends Phaser.Scene {
   }
 
   private menuKey(e: KeyboardEvent): void {
-    if (!ui.paused || this.portrait) return;
-    // The buttons, then the sound row as one more line.
+    if (!ui.paused || this.portrait || this.settingsPanel) return;
     const items = this.menuItems();
-    const lines = items.length + 1;
-    const onSound = this.menuIndex === items.length;
-    const across = e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : 0;
     const step = e.code === 'ArrowUp' || e.code === 'KeyW' ? -1 : e.code === 'ArrowDown' || e.code === 'KeyS' ? 1 : 0;
     if (step !== 0) {
-      this.menuIndex = (this.menuIndex + step + lines) % lines;
-      this.drawMenuFocus();
-    } else if (across !== 0 && onSound) {
-      this.soundIndex = (this.soundIndex + across + SOUND_CONTROLS.length) % SOUND_CONTROLS.length;
+      this.menuIndex = (this.menuIndex + step + items.length) % items.length;
       this.drawMenuFocus();
     } else if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') && !e.repeat) {
       e.preventDefault();
       audio.sfx('click');
-      if (onSound) this.useSound(this.soundIndex);
-      else items[this.menuIndex].run();
+      items[this.menuIndex].run();
     }
   }
 
   private drawMenuFocus(): void {
     this.menuFaces.forEach((draw, i) => draw(i === this.menuIndex));
-    this.soundFaces.forEach((draw, i) => draw(this.menuIndex === this.menuFaces.length && i === this.soundIndex));
-  }
-
-  private useSound(index: number): void {
-    useSoundControl(SOUND_CONTROLS[index]);
-    this.soundLabels();
-  }
-
-  /** The bottom line of the pause menu: music, effects and mute. */
-  private makeSoundRow(menu: Phaser.GameObjects.Container): void {
-    const { width, height } = this.scale;
-    const y = height / 2 + 222;
-    const style = { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#ffffff' };
-    // Centres from the middle of the screen, and widths. 68 stays at least 48 CSS px on a phone.
-    const spots: [number, number][] = [[-305, 68], [-125, 68], [-45, 68], [159, 68], [275, 132]];
-    const texts = [-215, 57, 275].map((dx) => this.add.text(width / 2 + dx, y, '', { ...style, fontSize: '18px' }).setOrigin(0.5));
-    this.soundLabels = () => [musicLabel(), effectsLabel(), muteLabel()].forEach((value, i) => texts[i].setText(value));
-    this.soundFaces = spots.map(([dx, w], i) => {
-      const x = width / 2 + dx;
-      const face = bevel(this, x - w / 2, y - 34, w, 68, 16, MENU_FACE.plain);
-      const sign = i < 4 ? this.add.text(x, y - 2, i % 2 === 0 ? '-' : '+', { ...style, fontSize: '36px' }).setOrigin(0.5) : null;
-      const hit = this.add.zone(x, y, w, 68).setInteractive({ useHandCursor: true });
-      hit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
-        audio.sfx('click');
-        this.useSound(i);
-      });
-      hit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => {
-        this.menuIndex = this.menuFaces.length;
-        this.soundIndex = i;
-        this.drawMenuFocus();
-      });
-      menu.add(sign ? [face, sign, hit] : [face, hit]);
-      return (selected: boolean): void => {
-        face.setTexture(menuFace(this, w, selected));
-      };
-    });
-    menu.add(texts);
-    for (const label of texts) menu.bringToTop(label);
-    this.soundLabels();
-    this.drawMenuFocus();
   }
 
   private makePauseMenu(): Phaser.GameObjects.Container {
@@ -738,13 +723,14 @@ export class HudScene extends Phaser.Scene {
     this.menuSub = menu.list[2] as Phaser.GameObjects.Text;
     const { width, height } = this.scale;
     this.menuFaces = this.menuItems().map((item, i) => {
-      // 68 tall stays at least 48 CSS px on an 844 by 390 phone.
-      const y = height / 2 - 6 + i * 76;
-      const face = bevel(this, width / 2 - 130, y - 34, 260, 68, 16, MENU_FACE.plain);
+      // On an 844 by 390 phone 68 tall is at least 48 CSS px, and 78 (the settings) at least 56.
+      const tall = item.label === 'Settings' ? 78 : 68;
+      const y = height / 2 - 14 + i * 76 + (tall - 68) / 2;
+      const face = bevel(this, width / 2 - 130, y - tall / 2, 260, tall, 16, MENU_FACE.plain);
       const label = this.add
         .text(width / 2, y, item.label, { fontFamily: FONT, fontSize: '28px', fontStyle: 'bold', color: '#ffffff' })
         .setOrigin(0.5);
-      const hit = this.add.zone(width / 2, y, 260, 68).setInteractive({ useHandCursor: true });
+      const hit = this.add.zone(width / 2, y, 260, tall).setInteractive({ useHandCursor: true });
       hit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
         audio.sfx('click');
         item.run();
@@ -755,7 +741,7 @@ export class HudScene extends Phaser.Scene {
       });
       menu.add([face, label, hit]);
       const draw = (selected: boolean): void => {
-        face.setTexture(menuFace(this, 260, selected));
+        face.setTexture(menuFace(this, 260, tall, selected));
       };
       draw(i === this.menuIndex);
       return draw;
@@ -764,7 +750,6 @@ export class HudScene extends Phaser.Scene {
       .text(width / 2, height / 2 - 74, '', { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#ffe27a' })
       .setOrigin(0.5);
     menu.add(this.menuStatus);
-    this.makeSoundRow(menu);
     this.makeSecretsLine(menu);
     return menu;
   }
@@ -802,9 +787,11 @@ export class HudScene extends Phaser.Scene {
     this.race.layout();
     this.portalPanel?.redraw();
     this.elevatorPanel?.redraw();
+    this.settingsPanel?.redraw();
     if (this.overlay) {
       this.overlay.destroy();
       this.overlay = ui.paused ? this.makePauseMenu() : null;
+      if (this.settingsPanel) this.overlay?.setVisible(false);
     }
     this.checkOrientation();
   }

@@ -8,8 +8,11 @@ import { CONFIG } from '../../config';
 import type { LevelData, StormData } from '../../levels/types';
 import { dustStreakTexture, windsock } from '../art/desertFx';
 import { audio } from '../audio';
+import { reducedMotion } from '../motion';
 import { EVENTS } from '../shared';
 import type { LevelContext } from './context';
+import { eased } from '../../rules/easyMode';
+import { session } from '../session';
 
 export type StormPhase = 'idle' | 'warn' | 'on';
 
@@ -18,6 +21,8 @@ interface Storm {
   top: number;
   height: number;
   idle: number;
+  /** The warning without Easy mode, and as it is now. */
+  baseWarn: number;
   warn: number;
   active: number;
   timeMs: number; // below zero during the extra first rest
@@ -49,7 +54,7 @@ export class Sandstorms {
   push = 0;
   sheltered = false;
 
-  constructor(ctx: LevelContext, easyMode: boolean) {
+  constructor(ctx: LevelContext) {
     const S = CONFIG.desert.storm;
     const { scene, level } = ctx;
     this.scene = scene;
@@ -65,7 +70,8 @@ export class Sandstorms {
         top,
         height,
         idle: data.idleMs ?? S.idleMs,
-        warn: (data.warnMs ?? S.warnMs) * S.warnMultiplier * (easyMode ? S.easyWarnMultiplier : 1),
+        baseWarn: (data.warnMs ?? S.warnMs) * S.warnMultiplier,
+        warn: eased((data.warnMs ?? S.warnMs) * S.warnMultiplier, S.easyWarnMultiplier, session.state.easyMode),
         active: data.activeMs ?? S.activeMs,
         timeMs: -(data.offsetMs ?? 0),
         phase: 'idle',
@@ -104,6 +110,7 @@ export class Sandstorms {
   advance(dt: number): void {
     const S = CONFIG.desert.storm;
     for (const s of this.list) {
+      this.followEasyMode(s);
       const before = s.phase;
       s.timeMs += dt * 1000;
       const at = this.at(s);
@@ -119,6 +126,16 @@ export class Sandstorms {
     }
   }
 
+  /** As for the traps: after a switch, a storm that was warning or blowing rests and then warns afresh. */
+  private followEasyMode(s: Storm): void {
+    const warn = eased(s.baseWarn, CONFIG.desert.storm.easyWarnMultiplier, session.state.easyMode);
+    if (warn === s.warn) return;
+    const at = this.at(s);
+    if (at >= 0) s.timeMs = at < s.idle ? at : 0;
+    s.warn = warn;
+    s.phase = 'idle';
+  }
+
   /** Flags and dust. Keeps going while the player is held still. */
   animate(dt: number): void {
     this.animMs += dt * 1000;
@@ -126,11 +143,14 @@ export class Sandstorms {
 
     const view = this.scene.cameras.main;
     const blowing = this.list.filter((s) => s.phase !== 'idle' && this.inView(s));
+    // With reduced motion on there is less dust and it drifts gently. The push itself is the same.
+    const gentle = reducedMotion() ? CONFIG.desert.storm.calmDust : null;
     this.streaks.forEach((streak, i) => {
       const s = blowing[i % Math.max(1, blowing.length)];
       // A warning sends only a few thin streaks drifting; the storm sends them all, fast.
       const on = s?.phase === 'on';
-      if (!s || (!on && i % 3 !== 0)) {
+      const every = gentle ? (on ? gentle.everyOn : gentle.everyWarn) : on ? 1 : 3;
+      if (!s || i % every !== 0) {
         streak.setVisible(false);
         return;
       }
@@ -140,12 +160,13 @@ export class Sandstorms {
       // The dust hugs the ground, where the player is.
       const top = Math.max(s.top, view.scrollY, bottom - 260);
       const span = Math.max(1, right - left);
-      const travelled = (this.animMs / 1000) * (on ? 520 : 130) * (0.75 + (i % 5) * 0.12) + i * 137;
+      const pace = gentle ? (on ? gentle.speedOn : gentle.speedWarn) : on ? 520 : 130;
+      const travelled = (this.animMs / 1000) * pace * (0.75 + (i % 5) * 0.12) + i * 137;
       const along = travelled % span;
       streak
         .setPosition(s.data.direction > 0 ? left + along : right - along, top + ((i * 0.618) % 1) * (bottom - top - 12))
         .setScale((on ? 1.2 : 0.8) * (0.7 + (i % 4) * 0.2), on ? 1.6 : 1)
-        .setAlpha((on ? 1 : 0.85) * Math.min(1, along / 40, (span - along) / 40))
+        .setAlpha((on ? 1 : 0.85) * (gentle?.alpha ?? 1) * Math.min(1, along / 40, (span - along) / 40))
         .setVisible(true);
     });
   }

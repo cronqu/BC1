@@ -413,7 +413,7 @@ async function sound(browser) {
   check('the title track is playing and notes keep being queued', later.track === 'title' && later.sounding === 'title' && later.scheduled > first.scheduled, `${later.scheduled} notes`);
   check('default volumes', later.musicVolume === 0.6 && later.effectsVolume === 0.8 && later.muted === false);
 
-  await t.press('sound');
+  await t.press('settings');
   const panel = await t.menu();
   check('the title has sound settings', ['music-down', 'music-up', 'effects-down', 'effects-up', 'mute'].every((id) => panel.buttons.some((b) => b.id === id)));
   await t.press('music-down');
@@ -428,10 +428,10 @@ async function sound(browser) {
   await t.scene('Title');
   const after = await t.sound();
   check('they persist across a reload, apart from the saves', after.musicVolume === 0.4 && after.effectsVolume === 0.4 && after.muted, stored);
-  await t.press('sound');
+  await t.press('settings');
   await t.page.keyboard.press('Escape');
   await t.page.waitForTimeout(150);
-  check('Escape closes the sound panel', (await t.menu()).buttons.some((b) => b.id === 'play'));
+  check('Escape closes the settings panel', (await t.menu()).buttons.some((b) => b.id === 'play'));
 
   // Pause menu, by keyboard.
   await t.page.goto(`${BASE}/?level=world:ice`);
@@ -442,15 +442,22 @@ async function sound(browser) {
   await t.page.keyboard.press('Escape');
   await t.page.waitForTimeout(250);
   check('pausing lowers the music', (await t.sound()).paused);
-  await t.page.keyboard.press('ArrowUp'); // wraps round to the sound row
-  await t.page.keyboard.press('ArrowRight');
-  await t.page.keyboard.press('Enter'); // music up
-  await t.page.keyboard.press('ArrowLeft');
-  await t.page.keyboard.press('ArrowLeft'); // wraps round to mute
-  await t.page.keyboard.press('Enter');
+  const key = async (code) => {
+    await t.page.keyboard.press(code);
+    await t.page.waitForTimeout(80);
+  };
+  await key('ArrowUp'); // wraps round to Settings, the last line of the pause menu
+  await key('Enter');
+  await key('Enter'); // the panel starts on "music up"
+  await key('ArrowDown'); // effects up
+  await key('ArrowDown'); // mute
+  await key('Enter');
   const row = await t.sound();
-  check('the pause menu sound row works by keyboard', row.musicVolume === 0.6 && !row.muted, `${row.musicVolume} ${row.muted}`);
+  check('the pause menu settings work for sound by keyboard', row.musicVolume === 0.6 && !row.muted, `${row.musicVolume} ${row.muted}`);
   await t.shot('story-sound-pause');
+  await t.page.keyboard.press('Escape'); // closes the panel
+  await t.page.waitForTimeout(150);
+  check('closing the panel leaves the game paused', (await t.sound()).paused && (await t.hook(() => window.__coinChase.settings().panel)) === null);
   await t.page.keyboard.press('Escape');
   await t.page.waitForTimeout(150);
   check('resuming brings the music back', !(await t.sound()).paused);
@@ -459,9 +466,9 @@ async function sound(browser) {
   // Phone, by touch.
   t = await open(browser, 'phone');
   await t.scene('Title');
-  await t.press('sound');
-  const small = (await t.menu()).buttons.filter((b) => b.w < 47.9 || b.h < 47.9);
-  check('phone: the sound buttons are at least 48 CSS px', small.length === 0);
+  await t.press('settings');
+  const small = (await t.menu()).buttons.filter((b) => b.w < 55.9 || b.h < 55.9);
+  check('phone: the settings buttons are at least 56 CSS px', small.length === 0, small.map((b) => `${b.id} ${b.w.toFixed(0)}x${b.h.toFixed(0)}`).join());
   await t.press('music-up');
   check('phone: the title sound panel works by touch', (await t.sound()).musicVolume === 0.8);
   check('phone: a tap starts the sound', await t.until(async () => (await t.sound()).context === 'running', 3000));
@@ -480,15 +487,21 @@ async function sound(browser) {
   await t.page.touchscreen.tap(p.x, p.y);
   await t.page.waitForTimeout(300);
   await t.shot('story-sound-pause-phone');
-  p = await spot(-125, 222); // music up
+  p = await spot(0, 219); // the Settings line of the pause menu
   await t.page.touchscreen.tap(p.x, p.y);
-  await t.page.waitForTimeout(150);
+  await t.page.waitForTimeout(200);
+  const inPause = (await t.hook(() => window.__coinChase.settings().panel))?.buttons ?? [];
+  const tap = async (id) => {
+    const at = inPause.find((q) => q.id === id);
+    await t.page.touchscreen.tap(at.x, at.y);
+    await t.page.waitForTimeout(150);
+  };
+  await t.shot('story-sound-settings-phone');
+  await tap('music-up');
   const up = await t.sound();
-  p = await spot(275, 222); // mute
-  await t.page.touchscreen.tap(p.x, p.y);
-  await t.page.waitForTimeout(150);
-  check('phone: the pause sound row works by touch', up.musicVolume === 1 && (await t.sound()).muted, `${up.musicVolume}`);
-  check('phone: its buttons are at least 48 CSS px', 68 * p.k >= 47.9, `${(68 * p.k).toFixed(1)}`);
+  await tap('mute');
+  check('phone: the pause menu settings work for sound by touch', up.musicVolume === 1 && (await t.sound()).muted, `${up.musicVolume}`);
+  check('phone: their buttons are at least 56 CSS px', inPause.length > 0 && inPause.every((q) => q.w >= 55.9 && q.h >= 55.9) && 78 * p.k >= 55.9, `${(78 * p.k).toFixed(1)}`);
   await t.context.close();
 
   // No Web Audio at all.

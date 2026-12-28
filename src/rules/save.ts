@@ -1,5 +1,6 @@
 import { CONFIG } from '../config';
 import { POWER_UPS } from './powerUps';
+import { gameSettings, readPreferences, type GameSettings } from './settings';
 import type { GameState, HeroLook, WorldId } from './types';
 import { currentWorld } from './worldOrder';
 
@@ -96,6 +97,22 @@ const shape =
     return out as T;
   };
 
+const present: Check<unknown> = (v) => (v === undefined ? fail() : v);
+
+/**
+ * The settings block must be there with its four entries, but a damaged value in one of them falls back
+ * to its default: no setting is worth losing a game over.
+ */
+const settingsBlock: Check<GameSettings> = (v) => {
+  const entries = shape<Record<keyof GameSettings, unknown>>({
+    musicVolume: present,
+    effectsVolume: present,
+    muted: present,
+    reducedMotion: present,
+  })(v);
+  return gameSettings(readPreferences(entries));
+};
+
 const world = oneOf<WorldId>(CONFIG.worlds.defaultOrder);
 const style = oneOf(CONFIG.mansion.floorStyles);
 const floor = whole(CONFIG.mansion.minFloor, CONFIG.mansion.maxFloor);
@@ -145,6 +162,7 @@ const gameState = shape<GameState>({
     currentStyle: nullable(style),
   }),
   stats: shape({ playTimeMs: amount, coinsCollected: amount, livesLost: whole(0), foundSecretIds: list(text) }),
+  settings: nullable(settingsBlock),
 });
 
 type Loose = Record<string, unknown>;
@@ -191,6 +209,13 @@ function fromVersion3(data: Loose): Loose {
   };
 }
 
+/** Version 4 had no settings in the save: the device's own are used until the player changes one. */
+function fromVersion4(data: Loose): Loose {
+  const state = data.state as Loose | null | undefined;
+  if (state?.version !== 4) return fail();
+  return { ...data, version: 5, state: { ...state, version: 5, settings: null } };
+}
+
 export function deserialize(saved: string | null | undefined): LoadResult {
   if (saved === null || saved === undefined || saved === '') return { ok: false, reason: 'missing' };
   try {
@@ -199,6 +224,7 @@ export function deserialize(saved: string | null | undefined): LoadResult {
     if (data.version === 1) data = fromVersion1(data);
     if (data.version === 2) data = fromVersion2(data);
     if (data.version === 3) data = fromVersion3(data);
+    if (data.version === 4) data = fromVersion4(data);
     if (data.version !== CONFIG.saveVersion) return { ok: false, reason: 'version' };
     const savedAt = amount(data.savedAt);
     const state = gameState(data.state);

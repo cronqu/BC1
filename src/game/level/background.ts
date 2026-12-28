@@ -6,6 +6,7 @@ import { ensureBackdropTextures, flakeTexture, LAYER_H, LAYERS, layerSpan, MID, 
 import { random } from '../art/canvas';
 import { Atmosphere } from './atmosphere';
 import { mix } from '../art/style';
+import { reducedMotion } from '../motion';
 import { SetPieces } from './setPieces';
 
 const BLEED = 4;
@@ -21,6 +22,7 @@ interface Flake {
   y: number;
   factor: number;
   speed: number;
+  alpha: number;
 }
 
 export class Background {
@@ -80,6 +82,7 @@ export class Background {
           y: rand() * V.height,
           factor: 0.2 + near * 0.6,
           speed: CONFIG.effects.snowSpeed * (0.6 + near * 0.8),
+          alpha: 0.55 + near * 0.35,
         });
       }
     }
@@ -139,7 +142,17 @@ export class Background {
     const room = level.height - CONFIG.view.height;
     if (level.theme !== 'rung' || level.race || room <= 0) return;
     const { rungSink, rungSinkMax } = CONFIG.newWorlds;
+    if (reducedMotion()) return void (this.mid.y = this.midTop);
     this.mid.y = this.midTop + Math.min(rungSinkMax, Math.max(0, room - scrollY) * rungSink);
+  }
+
+  /** For the playtests: the parts of the scenery that may move with the view or with time. */
+  get snapshot() {
+    return {
+      mid: this.mid.tilePositionX - this.shown.x,
+      far: this.setPieces.farPieces,
+      flakes: this.flakes.slice(0, 6).map((f) => ({ x: f.image.x, y: f.image.y })),
+    };
   }
 
   update(deltaMs: number): void {
@@ -149,13 +162,21 @@ export class Background {
     this.uncover();
     this.deepen(cam.scrollY);
     this.sink(cam.scrollY);
-    this.mid.tilePositionX = MID_OFFSET + cam.scrollX * MID.parallax + this.shown.x;
+    const still = reducedMotion(); // the far scenery and the snow then stay where they are on screen
+    this.mid.tilePositionX = MID_OFFSET + (still ? 0 : cam.scrollX * MID.parallax) + this.shown.x;
     this.setPieces.update(this.shown.w < cam.width, deltaMs);
     const span = cam.width + 24;
     const fall = CONFIG.view.height + 24;
     for (const f of this.flakes) {
+      if (still) {
+        // Frost that hangs in the air and twinkles.
+        f.image.setPosition(((f.x % span) + span) % span - 12, (f.y % fall) - 12);
+        f.image.setAlpha(0.3 + 0.3 * Math.sin(this.fallen * 2 + f.x));
+        continue;
+      }
       const x = f.x - cam.scrollX * f.factor + Math.sin(this.fallen * 0.8 + f.y) * 14;
       f.image.setPosition((((x % span) + span) % span) - 12, ((f.y + this.fallen * f.speed) % fall) - 12);
+      f.image.setAlpha(f.alpha);
     }
     this.atmosphere.update(deltaMs);
   }

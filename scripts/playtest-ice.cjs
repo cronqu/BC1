@@ -4,7 +4,9 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
-const SHOTS = path.join(__dirname, '..', 'playtest-shots');
+// Hearts at the start. 8, except when the settings playtest runs these checks with Easy mode on.
+const FULL = Number(process.env.FULL_LIVES || 8);
+const SHOTS = path.join(__dirname, '..', 'playtest-shots', process.env.SHOTS_SUB || '');
 const G = 420;
 const results = [];
 const errors = [];
@@ -110,10 +112,10 @@ async function driver(page, context, touch) {
     await wait(500);
   };
   const calm = () =>
-    page.evaluate(() => {
+    page.evaluate((full) => {
       window.__coinChase.setScore(0);
-      window.__coinChase.setLives(8);
-    });
+      window.__coinChase.setLives(full);
+    }, FULL);
 
   /** State and level elements in one round trip, to keep the reaction time short. */
   // "e" is null once the level has closed (the thief has been called and the scene has changed).
@@ -133,7 +135,7 @@ async function driver(page, context, touch) {
    * Walks to x with real input, like a careful player: waits for traps, jumps over helpers,
    * jumps at the listed places, and brakes in time to stop.
    */
-  const walk = async (target, { jumps = [], ms = 30000, stop = true, tolerance = 22 } = {}) => {
+  const walk = async (target, { jumps = [], ms = 30000, stop = true, tolerance = 22, leapFree = false, shortOfHelper = false } = {}) => {
     const first = await state();
     const dir = Math.sign(target - first.x) || 1;
     const todo = [...jumps];
@@ -162,9 +164,17 @@ async function driver(page, context, touch) {
       });
       const helperAhead = e.helpers.some((h) => {
         const a = (h.x - s.x) * dir;
-        return a > 30 && a < 120 && Math.abs(h.y - s.y) < 10;
+        // A walk that stops short of a helper's beat must not leap at that helper, or it comes down on it.
+        return a > 30 && a < 120 && Math.abs(h.y - s.y) < 10 && !(shortOfHelper && a > gap + 40);
       });
-      const listed = todo.length && (s.x - todo[0]) * dir >= -20;
+      let listed = todo.length && (s.x - todo[0]) * dir >= -20;
+      // Look before leaping: a listed jump that would come down on a helper is left out (where the helper
+      // stands at that moment depends on its speed), and the helper is hopped over when it is near.
+      const landingTaken = leapFree && e.helpers.some((h) => (h.x - s.x) * dir >= 120 && (h.x - s.x) * dir < 260 && Math.abs(h.y - s.y) < 10);
+      if (listed && landingTaken) {
+        todo.shift();
+        listed = false;
+      }
       if (s.onGround && (listed || helperAhead) && Date.now() > jumpUntil) {
         if (listed) todo.shift();
         hopping = !listed;
@@ -319,7 +329,7 @@ async function basics(d, tag) {
   await d.release('left');
   await d.until((s) => Math.abs(s.vx) < 1, 3000);
   const stopped = await d.state();
-  check(`${tag}: letting go early stops before an ice edge`, stopped.x > 9250 && stopped.lives === 8, `x ${stopped.x.toFixed(0)}`);
+  check(`${tag}: letting go early stops before an ice edge`, stopped.x > 9250 && stopped.lives === FULL, `x ${stopped.x.toFixed(0)}`);
 
   await d.calm();
   await d.teleport(2060);
@@ -337,7 +347,7 @@ async function basics(d, tag) {
   await d.teleport(2150, G, 100);
   const broke = await d.until((s) => s.y > 470 && s.onGround, 3000);
   await d.shot(`${tag}-bridge-broken`);
-  check(`${tag}: standing still breaks the bridge and lands safely in the dip`, broke && (await d.state()).lives === 8);
+  check(`${tag}: standing still breaks the bridge and lands safely in the dip`, broke && (await d.state()).lives === FULL);
   await d.wait(400);
   // A jump taken too early can drop back in: like a player, walk up to the side and jump again.
   await d.press('right');
@@ -354,7 +364,7 @@ async function basics(d, tag) {
   await d.teleport(4380);
   const passed = await d.walk(4940, { stop: false });
   const after = await d.state();
-  check(`${tag}: the first helper can be jumped over`, passed && after.lives === 8 && after.bumps === 0, `x ${after.x.toFixed(0)}, lives ${after.lives}`);
+  check(`${tag}: the first helper can be jumped over`, passed && after.lives === FULL && after.bumps === 0, `x ${after.x.toFixed(0)}, lives ${after.lives}`);
   await d.teleport(4560);
   await d.shot(`${tag}-helper`);
   await d.calm();
@@ -367,7 +377,7 @@ async function forest(d, tag) {
   await d.shot(`${tag}-forest-entrance`);
   const sneaked = await d.walk(7480);
   const inside = await d.state();
-  check(`${tag}: the forest can be crossed into the house`, sneaked && inside.lives === 8 && inside.bumps === 0, `x ${inside.x.toFixed(0)}, lives ${inside.lives}`);
+  check(`${tag}: the forest can be crossed into the house`, sneaked && inside.lives === FULL && inside.bumps === 0, `x ${inside.x.toFixed(0)}, lives ${inside.lives}`);
   await d.calm();
   await d.wait(100);
   const before = (await d.state()).score;
@@ -382,12 +392,16 @@ async function forest(d, tag) {
     check(`${tag}: the stash pays only once`, (await d.state()).score === took.score);
   }
   await d.calm();
-  const left = await d.walk(8120);
+  // Walk on past 8120 without trying to stop there. It is the far end of a helper's beat, and a bot that
+  // nudges to and fro to settle on the spot (seen on touch) is still there when the helper comes back.
+  const left = await d.walk(8120, { stop: false });
   const after = await d.state();
-  check(`${tag}: the player can leave the house and carry on`, left && after.lives === 8 && after.bumps === 0 && after.x > 8090, `x ${after.x.toFixed(0)}`);
+  check(`${tag}: the player can leave the house and carry on`, left && after.lives === FULL && after.bumps === 0 && after.x > 8090, `x ${after.x.toFixed(0)}, lives ${after.lives}, bumps ${after.bumps}`);
   await d.calm();
-  const back = await d.walk(7090, { ms: 30000 });
-  check(`${tag}: the player can also walk back out the way they came`, back && (await d.state()).lives === 8 && (await d.state()).bumps === 0, `x ${(await d.state()).x.toFixed(0)}`);
+  // All the way back out of the forest, past the snow burst and the lookout helper, to stop on clear ground.
+  const back = await d.walk(6650, { ms: 30000 });
+  const home = await d.state();
+  check(`${tag}: the player can also walk back out the way they came`, back && home.lives === FULL && home.bumps === 0 && home.x < 6700, `x ${home.x.toFixed(0)}, lives ${home.lives}, bumps ${home.bumps}`);
 }
 
 async function mover(d) {
@@ -410,7 +424,7 @@ async function mover(d) {
   await d.wait(100);
   const off = await d.walk(3800, { stop: false });
   const s = await d.state();
-  check('the moving platform carries the player across', on && riding === 'ferry' && off && s.lives === 8 && s.bumps === 0 && s.y === G, `x ${s.x.toFixed(0)}`);
+  check('the moving platform carries the player across', on && riding === 'ferry' && off && s.lives === FULL && s.bumps === 0 && s.y === G, `x ${s.x.toFixed(0)}`);
 }
 
 async function icicle(d) {
@@ -422,12 +436,12 @@ async function icicle(d) {
   for (let i = 0; i < 600 && (await phase()) !== 'idle'; i++) await d.wait(16);
   await d.wait(350);
   const through = await d.walk(5750, { stop: false });
-  check('an icicle can be waited out and passed', through && (await d.state()).lives === 8);
+  check('an icicle can be waited out and passed', through && (await d.state()).lives === FULL);
   await d.calm();
   await d.teleport(5640, G, 0);
-  const hit = await d.until((s) => s.lives === 7, 7000);
+  const hit = await d.until((s) => s.lives === FULL - 1, 7000);
   await d.wait(900);
-  check('standing under an icicle costs one life, then returns safely', hit && (await d.state()).lives === 7);
+  check('standing under an icicle costs one life, then returns safely', hit && (await d.state()).lives === FULL - 1);
 }
 
 /** The last stretch: the chain of bridges, the swinging platform, then icicles and a helper. */
@@ -436,7 +450,7 @@ async function combinations(d) {
   await d.teleport(8390);
   const chain = await d.walk(8850);
   let s = await d.state();
-  check('the chain of ice bridges can be crossed', chain && s.lives === 8 && s.bumps === 0 && s.y === G, `x ${s.x.toFixed(0)}`);
+  check('the chain of ice bridges can be crossed', chain && s.lives === FULL && s.bumps === 0 && s.y === G, `x ${s.x.toFixed(0)}`);
 
   const swing = async () => (await d.elements()).movers.find((m) => m.id === 'swing1').x;
   const waitSwing = async (test) => {
@@ -464,11 +478,11 @@ async function combinations(d) {
   const off = await d.until((q) => q.onGround && q.y === G && q.x > 9250, 3000);
   await d.releaseAll();
   s = await d.state();
-  check('the swinging platform carries the player onto the ice', riding === 'swing1' && off && s.lives === 8 && s.bumps === 0, `boarded ${on}, x ${s.x.toFixed(0)}`);
+  check('the swinging platform carries the player onto the ice', riding === 'swing1' && off && s.lives === FULL && s.bumps === 0, `boarded ${on}, x ${s.x.toFixed(0)}`);
 
   const end = await d.walk(10400, { stop: false });
   s = await d.state();
-  check('the icicles and helper on the last ice can be passed', end && s.lives === 8 && s.bumps === 0, `x ${s.x.toFixed(0)}, lives ${s.lives}`);
+  check('the icicles and helper on the last ice can be passed', end && s.lives === FULL && s.bumps === 0, `x ${s.x.toFixed(0)}, lives ${s.lives}`);
 }
 
 /** The optional places, climbed with real jumps. */
@@ -488,7 +502,7 @@ async function highPlaces(d) {
   await d.walk(3598);
   ok = ok && (await d.hop(3710, 228));
   await d.shot('desktop-high-route');
-  check('the high route past the moving platform can be climbed', ok && (await d.state()).lives === 8 && (await d.state()).bumps === 0, `coins ${await collected()}`);
+  check('the high route past the moving platform can be climbed', ok && (await d.state()).lives === FULL && (await d.state()).bumps === 0, `coins ${await collected()}`);
 
   await d.calm();
   await d.teleport(7110);
@@ -500,7 +514,7 @@ async function highPlaces(d) {
   await d.shot('desktop-roof');
   ok = ok && (await d.hop(7690, 192));
   await d.walk(7755);
-  check('the house roof and the lookout can be reached', ok && (await d.state()).lives === 8 && (await d.state()).bumps === 0, `coins ${await collected()}`);
+  check('the house roof and the lookout can be reached', ok && (await d.state()).lives === FULL && (await d.state()).bumps === 0, `coins ${await collected()}`);
 
   await d.calm();
   await d.teleport(8395);
@@ -510,7 +524,7 @@ async function highPlaces(d) {
   ok = ok && (await d.hop(8535, 288));
   await d.walk(8665);
   await d.shot('desktop-over-chain');
-  check('the ledge above the bridge chain can be reached', ok && (await d.state()).lives === 8 && (await d.state()).bumps === 0);
+  check('the ledge above the bridge chain can be reached', ok && (await d.state()).lives === FULL && (await d.state()).bumps === 0);
 }
 
 async function portalSpots(d, level) {
@@ -560,12 +574,12 @@ async function neverStuck(d, level) {
     await d.releaseAll();
     await d.wait(2300); // past any protection and broken bridges
     await setup();
-    const fell = await d.until((s) => s.lives < 8, 8000);
+    const fell = await d.until((s) => s.lives < FULL, 8000);
     await d.releaseAll();
     await d.wait(1200);
     const s = await d.state();
     const problem = safeProblem(level, s);
-    check(`${name}: one life lost, back on safe ground`, fell && s.lives === 7 && s.onGround && !problem, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)} ${problem}`);
+    check(`${name}: one life lost, back on safe ground`, fell && s.lives === FULL - 1 && s.onGround && !problem, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)} ${problem}`);
   };
   // Stand on still ground first, so the return point is the one a player would have.
   const waitOn = (safeX, x) => async () => {
@@ -594,7 +608,7 @@ async function neverStuck(d, level) {
   await d.shot('desktop-far-end');
   const end = await d.state();
   const back = await d.walk(10200, { ms: 8000 });
-  check('the far end can be reached and walked back from', end.x > level.width - 20 && back && end.lives === 8 && end.bumps === 0, `end x ${end.x.toFixed(0)}`);
+  check('the far end can be reached and walked back from', end.x > level.width - 20 && back && end.lives === FULL && end.bumps === 0, `end x ${end.x.toFixed(0)}`);
 }
 
 /** Real input from the start through sections 1 to 4, then 5 to 6, collecting on the way. */
@@ -607,7 +621,7 @@ async function route(d) {
       spotted ??= `${name}, x ${s.x.toFixed(0)}, score ${s.score}`;
       return;
     }
-    check(`route: ${name}`, ok && s.lives === 8 && s.bumps === 0 && !s.alerting, `x ${s.x.toFixed(0)}, score ${s.score}, lives ${s.lives}`);
+    check(`route: ${name}`, ok && s.lives === FULL && s.bumps === 0 && !s.alerting, `x ${s.x.toFixed(0)}, score ${s.score}, lives ${s.lives}`);
   };
   await d.wait(900);
   await step('arrival', await d.walk(880, { jumps: [480], stop: false }));
@@ -621,7 +635,7 @@ async function route(d) {
   await step('the moving platform', await d.walk(3900, { stop: false }));
   const four = (await d.state()).score;
   check('route: the first four sections give a good start', four >= 15, `${four} points`);
-  await step('helpers on ice', await d.walk(5360, { jumps: [4420], stop: false }));
+  await step('helpers on ice', await d.walk(5360, { jumps: [4420], stop: false, leapFree: true }));
   await step('icicles', await d.walk(6480, { stop: false }));
   console.log(`      real-input score at the forest: ${(await d.state()).score}`);
 
@@ -668,7 +682,7 @@ function mainParts(d, stopped) {
       if (!(await waitFor('ferry', (x) => x > 3586))) return;
       await d.walk(3900, { stop: false });
     }),
-    to(5360, 'helpers', () => d.walk(5360, { jumps: [4420], stop: false })),
+    to(5360, 'helpers', () => d.walk(5360, { jumps: [4420], stop: false, leapFree: true })),
     to(6480, 'icicles', () => d.walk(6480, { stop: false })),
     to(6600, 'forest edge', () => d.walk(6600, { stop: false })),
     ['house', (s) => !s.stashTaken && s.x < 7600, () => d.walk(7480)],
@@ -702,7 +716,7 @@ async function budget(d, page) {
   /** Start at a chosen score, with every optional coin already gone, so only main-path coins count. */
   const enter = async (score) => {
     await d.releaseAll();
-    await page.goto(`${BASE}/?level=world:ice&score=${score}&lives=8`);
+    await page.goto(`${BASE}/?level=world:ice&score=${score}&lives=${FULL}`);
     await page.waitForFunction(() => window.__coinChase?.getState()?.levelId === 'world:ice');
     await d.wait(900);
     await hook((n) => {
@@ -742,7 +756,7 @@ async function budget(d, page) {
   const inside = await d.state();
   check(
     'entering with 60: inside the house, before the stash, the score is still under 100',
-    inside.x > 7306 && inside.lives === 8 && inside.score < 100 && !inside.alerting && !inside.stashTaken,
+    inside.x > 7306 && inside.lives === FULL && inside.score < 100 && !inside.alerting && !inside.stashTaken,
     `walked to ${walked.score}, with every main coin ${inside.score}, x ${inside.x.toFixed(0)}`,
   );
   await d.walk(7480);
@@ -768,7 +782,7 @@ async function budget(d, page) {
   // lost life or a bump from a helper took. The detail line says how much that was.
   let missed = 0;
   let refunded = 0;
-  let lives = 8;
+  let lives = FULL;
   let bumps = 0;
   const tidy = async () => {
     const s = await d.state();
@@ -842,7 +856,7 @@ async function strip(d, level, tag, step) {
   }
 }
 
-module.exports = { driver, mainParts };
+module.exports = { driver, mainParts, open, dataChecks, basics, route, budget, results, errors };
 
 if (require.main === module) {
   (async () => {

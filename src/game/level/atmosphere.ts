@@ -13,6 +13,7 @@ import { isManor, isRoom } from '../art/manorKit';
 import { ensureManorAir, MANOR_GLOW } from '../art/sceneManor';
 import { STYLE } from '../art/style';
 import type { LevelScene } from '../scenes/LevelScene';
+import { reducedMotion } from '../motion';
 
 interface Drifter {
   image: Phaser.GameObjects.Image;
@@ -22,6 +23,9 @@ interface Drifter {
   vy: number;
   phase: number;
 }
+
+/** Drifters that only hang or glimmer: these stay, held still, when motion is reduced. */
+const STILL_AIR = new Set(['cloud-shadow', 'wisp', 'hollow-mist', 'mote', 'sand-mote', 'firefly', 'manor-mote']);
 
 export class Atmosphere {
   private shadows: Phaser.GameObjects.Image[] = [];
@@ -33,6 +37,7 @@ export class Atmosphere {
   /** One bird circling high over the desert. */
   private hawk: Phaser.GameObjects.Image | null = null;
   private rand = random(4242);
+  private puffs: Phaser.GameObjects.Image[] = [];
 
   constructor(
     private scene: Phaser.Scene,
@@ -197,6 +202,7 @@ export class Atmosphere {
     for (let i = 0; i < CONFIG.effects.smokeCount; i++) {
       const x = width * (0.18 + 0.3 * (i % 3));
       const puff = this.scene.add.image(x, 280, 'smoke').setScrollFactor(0).setDepth(-25.5).setAlpha(0);
+      this.puffs.push(puff);
       this.scene.tweens.add({
         targets: puff,
         y: { from: 282, to: 190 },
@@ -271,17 +277,26 @@ export class Atmosphere {
     const dt = deltaMs / 1000;
     this.clock += dt;
     const cam = this.scene.cameras.main;
+    // With reduced motion on, nothing crosses the view: what flies or falls is put away, and what
+    // hangs in the air stays where it is (the motes go on twinkling).
+    const still = reducedMotion();
+    for (const puff of this.puffs) puff.setVisible(!still);
     for (const d of this.drifters) {
-      d.x += d.vx * dt;
-      d.y += d.vy * dt + Math.sin(this.clock * 1.7 + d.phase) * 8 * dt;
       const key = d.image.texture.key;
+      const hangs = STILL_AIR.has(key);
+      d.image.setVisible(!still || hangs);
+      if (still && !hangs) continue;
+      if (!still) {
+        d.x += d.vx * dt;
+        d.y += d.vy * dt + Math.sin(this.clock * 1.7 + d.phase) * 8 * dt;
+      }
       const margin = key === 'cloud-shadow' || key === 'wisp' || key === 'hollow-mist' ? 300 : 30;
       const span = cam.width + margin * 2;
-      const screenX = ((((d.x - cam.scrollX * 0.3) % span) + span) % span) - margin;
+      const screenX = ((((d.x - (still ? 0 : cam.scrollX * 0.3)) % span) + span) % span) - margin;
       if (d.y > 440) d.y = 100;
       if (d.y < 60) d.y = 420;
       d.image.setPosition(screenX, d.y);
-      if (this.falls) {
+      if (this.falls && !still) {
         const tall = cam.height + 120;
         const y = d.y - cam.scrollY * CONFIG.themes.skyWispDrift;
         d.image.y = (((y % tall) + tall) % tall) - 60;
@@ -309,7 +324,8 @@ export class Atmosphere {
         d.image.setAlpha(0.45 + 0.45 * Math.sin(this.clock * 2.2 + d.phase));
       }
     }
-    if (this.hawk) {
+    this.hawk?.setVisible(!still);
+    if (this.hawk && !still) {
       const turn = this.clock * 0.34;
       this.hawk
         .setPosition(cam.width * 0.44 + Math.cos(turn) * 150, 128 + Math.sin(turn) * 34)

@@ -7,22 +7,14 @@ import { CONFIG } from '../../config';
 import type { DropData, LevelData } from '../../levels/types';
 import { cloudEdge, gliderView, gustPuff } from '../art/fallingFx';
 import { audio } from '../audio';
+import { reducedMotion } from '../motion';
 import { session } from '../session';
 import { dropEntered, dropHolding, endScroll, headRoom, nextScroll, scrollSpeed, startScroll, stillInView } from './fallingPlan';
 
 /** Switches for the development hooks. */
 export const fallTuning = {
   topEdgeCostsLife: CONFIG.falling.topEdgeCostsLife as boolean,
-  forceReducedMotion: false,
 };
-
-/**
- * TODO(phase 7): return the reduced motion setting here once there is one.
- * Until then it is off, unless a test forces it.
- */
-export function reducedMotion(): boolean {
-  return fallTuning.forceReducedMotion;
-}
 
 interface Who {
   x: number;
@@ -122,7 +114,7 @@ export class Falling {
     this.scroll = nextScroll({
       scroll: this.scroll,
       dt,
-      speed: scrollSpeed(this.active!, reducedMotion()) * this.leafScale,
+      speed: scrollSpeed(this.active!, reducedMotion(), session.state.easyMode) * this.leafScale,
       end: this.end,
       feetY: who.feetY,
       viewH: this.viewH,
@@ -193,7 +185,7 @@ export class Falling {
       scrolling: this.scrolling,
       scrollY: this.scroll,
       end: this.end,
-      speed: this.active ? scrollSpeed(this.active, reducedMotion()) * this.leafScale : 0,
+      speed: this.active ? scrollSpeed(this.active, reducedMotion(), session.state.easyMode) * this.leafScale : 0,
       topEdge: this.active ? this.scroll + CONFIG.falling.topEdgePx : null,
       done: [...this.done],
       costsLife: fallTuning.topEdgeCostsLife,

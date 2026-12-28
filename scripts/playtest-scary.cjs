@@ -7,7 +7,11 @@ const { chromium } = require('playwright');
 const { driver } = require('./playtest-ice.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
-const SHOTS = path.join(__dirname, '..', 'playtest-shots');
+// Hearts at the start. 8, except when the settings playtest runs these checks with Easy mode on.
+const FULL = Number(process.env.FULL_LIVES || 8);
+// What shows a rescue is under way: the bubble, or with reduced motion on the quick fade that stands in for it.
+const rescue = async (d) => ((await d.hook(() => window.__coinChase.settings().calm)) ? 'fading' : 'bubble');
+const SHOTS = path.join(__dirname, '..', 'playtest-shots', process.env.SHOTS_SUB || '');
 const WORLD = '?level=world:scary';
 const G = 420;
 const T = 5700; // the old lookout
@@ -252,7 +256,7 @@ async function effects(d) {
   await d.releaseAll();
   await d.wait(1200);
   const after = await d.state();
-  check('a bump by a glowing ghost costs 10 coins and no life', bumped && after.lives === 8 && after.score === 20, `score ${after.score}, lives ${after.lives}`);
+  check('a bump by a glowing ghost costs 10 coins and no life', bumped && after.lives === FULL && after.score === 20, `score ${after.score}, lives ${after.lives}`);
 
   // Waiting in the lantern light is always safe.
   await d.walk(1900, { tolerance: 16 });
@@ -308,7 +312,7 @@ async function ghosts(d) {
     await d.pass(id, run);
     const r = d.spares.at(-1);
     const there = await d.state();
-    check(`ghost "${id}" is passed with at least 0.8 s to spare`, !r.bumped && r.left >= 0.8 && there.lives === 8 && there.bumps === 0, `${r.left === Infinity ? 'held by the lantern' : `${r.left.toFixed(1)} s spare`}, bumps ${there.bumps}`);
+    check(`ghost "${id}" is passed with at least 0.8 s to spare`, !r.bumped && r.left >= 0.8 && there.lives === FULL && there.bumps === 0, `${r.left === Infinity ? 'held by the lantern' : `${r.left.toFixed(1)} s spare`}, bumps ${there.bumps}`);
   }
 }
 
@@ -398,7 +402,7 @@ async function walkParts(d, list, label, pictures) {
       await d.wait(1500);
     }
     if (pictures && picture) await d.shot(picture);
-    check(`${label}: ${name}`, s.x >= end - 30, `x ${s.x.toFixed(0)}${tries > 1 || s.lives < 8 ? `, ${tries} tries, ${8 - s.lives} lives lost` : ''}`);
+    check(`${label}: ${name}`, s.x >= end - 30, `x ${s.x.toFixed(0)}${tries > 1 || s.lives < FULL ? `, ${tries} tries, ${FULL - s.lives} lives lost` : ''}`);
   }
 }
 
@@ -431,7 +435,8 @@ async function climb(d) {
   const before = { score: s.score, lives: s.lives };
   await d.press('left');
   await d.press('jump');
-  const caught = await d.poll(async () => (await d.state()).climb.bubble, 4000);
+  const sign = await rescue(d);
+  const caught = await d.poll(async () => (await d.state()).climb[sign], 4000);
   await d.releaseAll();
   await d.wait(250);
   await d.shot('17-lookout-bubble');
@@ -443,22 +448,22 @@ async function climb(d) {
   // Down the ladders again, without a rescue.
   if (s.y === 132) await d.climbDown(T + 180, 276);
   const down = await d.climbDown(T + 34, G);
-  check('and the ladders lead back down, with no rescue on the way', down && (await rescues()) === 1 && (await d.state()).lives === 8, `${(await d.state()).x.toFixed(0)},${(await d.state()).y}`);
+  check('and the ladders lead back down, with no rescue on the way', down && (await rescues()) === 1 && (await d.state()).lives === FULL, `${(await d.state()).x.toFixed(0)},${(await d.state()).y}`);
 
   // Over the other way: up the stone steps from the far side.
   await d.teleport(6300);
   await d.travel(T + 300 - 20);
   s = await d.state();
-  check('from the far side the stone steps lead back up onto the lookout', s.y === 132 && s.lives === 8, `${s.x.toFixed(0)},${s.y}`);
+  check('from the far side the stone steps lead back up onto the lookout', s.y === 132 && s.lives === FULL, `${s.x.toFixed(0)},${s.y}`);
   const off = (await d.climbDown(T + 180, 276)) && (await d.climbDown(T + 34, G));
   await d.travel(5600);
-  check('and it can be crossed back to the start side', off && (await d.state()).x <= 5620 && (await d.state()).lives === 8);
+  check('and it can be crossed back to the start side', off && (await d.state()).x <= 5620 && (await d.state()).lives === FULL);
 }
 
 /** The coin budget: the stash is what usually reaches 100. */
 async function budget(d) {
   const run = async (score) => {
-    await d.go(`${WORLD}&score=${score}&lives=8`);
+    await d.go(`${WORLD}&score=${score}&lives=${FULL}`);
     await d.hook((n) => window.__coinChase.setScore(n), score);
   };
   /** Gives the player the main coins behind x, as if none had been missed. */
@@ -499,7 +504,7 @@ async function forest(d, tag, name) {
   await d.shot(name.grove);
   await d.calm();
   const entered = await d.walk(7160, { tolerance: 20 });
-  check(`${tag}: the house can be entered`, entered && (await d.state()).lives === 8 && (await d.state()).bumps === 0, `x ${(await d.state()).x.toFixed(0)}`);
+  check(`${tag}: the house can be entered`, entered && (await d.state()).lives === FULL && (await d.state()).bumps === 0, `x ${(await d.state()).x.toFixed(0)}`);
   await d.calm();
   const before = (await d.state()).score;
   await d.tap('action');
@@ -513,10 +518,10 @@ async function forest(d, tag, name) {
   await d.calm();
   const on = await d.travel(7420);
   const there = await d.state();
-  check(`${tag}: the player can leave the house and carry on`, on && there.lives === 8 && there.bumps === 0, `x ${there.x.toFixed(0)}, lives ${there.lives}`);
+  check(`${tag}: the player can leave the house and carry on`, on && there.lives === FULL && there.bumps === 0, `x ${there.x.toFixed(0)}, lives ${there.lives}`);
   const back = await d.travel(6860);
   const home = await d.state();
-  check(`${tag}: and walk back out the way they came`, back && home.lives === 8 && home.bumps === 0, `x ${home.x.toFixed(0)}, lives ${home.lives}`);
+  check(`${tag}: and walk back out the way they came`, back && home.lives === FULL && home.bumps === 0, `x ${home.x.toFixed(0)}, lives ${home.lives}`);
 }
 
 /**
@@ -571,7 +576,7 @@ async function secrets(d) {
   await d.travel(2730);
   await d.wait(1500);
   let q = await secret('scary-trail');
-  check('the moonbeam path is reached, played and pays out', onPad && started && q.finished && q.paid === 4 && (await d.state()).lives === 8, `paid ${q.paid}`);
+  check('the moonbeam path is reached, played and pays out', onPad && started && q.finished && q.paid === 4 && (await d.state()).lives === FULL, `paid ${q.paid}`);
   await d.wait(600);
   let p = await powers();
   const wide = await circle();
@@ -634,7 +639,7 @@ async function secrets(d) {
   await d.releaseAll();
   await d.wait(600);
   const s = await d.state();
-  check('the shield pops instead of the bump costing coins', s.score === 30 && s.lives === 8 && !(await powers()).active.includes('shield'), `score ${s.score}`);
+  check('the shield pops instead of the bump costing coins', s.score === 30 && s.lives === FULL && !(await powers()).active.includes('shield'), `score ${s.score}`);
 }
 
 /** Nothing traps the player: every dip has a way out, and every pit puts them back on safe ground. */
@@ -647,7 +652,7 @@ async function stuck(d, level) {
       await d.teleport(x, 478);
       const out = await d.travel(dir > 0 ? right : left, { ms: 9000 });
       const s = await d.state();
-      check(`out of the ${name}, ${dir > 0 ? 'forward' : 'back'}`, out && s.lives === 8 && s.y === G, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)}`);
+      check(`out of the ${name}, ${dir > 0 ? 'forward' : 'back'}`, out && s.lives === FULL && s.y === G, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)}`);
     }
   }
   for (const [name, from, to] of [['the gap after the puff', 5320, 5425], ['the ferry gap', 8690, 8960]]) {
@@ -656,11 +661,11 @@ async function stuck(d, level) {
     await d.teleport(from);
     if (name === 'the ferry gap') await d.waitMover('ferry', (m) => m.x < 8753);
     await d.teleport(to, G, 50);
-    const fell = await d.until((s) => s.lives < 8, 9000);
+    const fell = await d.until((s) => s.lives < FULL, 9000);
     await d.wait(1800);
     const s = await d.state();
     const problem = safeProblem(level, s);
-    check(`${name}: one life lost, back on safe ground`, fell && s.lives === 7 && s.onGround && !problem, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)} ${problem}`);
+    check(`${name}: one life lost, back on safe ground`, fell && s.lives === FULL - 1 && s.onGround && !problem, `x ${s.x.toFixed(0)} y ${s.y.toFixed(0)} ${problem}`);
   }
 }
 
@@ -674,13 +679,17 @@ async function tower(d) {
     async () => (await d.travel(190, { jumps: [965] })) && ladder(170, 4),
     async () => {
       await d.walk(435, { tolerance: 14 });
+      // Board and step off as the raft arrives, never as it leaves: a late step would be into the gap.
+      await d.waitMover('raft', (m) => m.x > 600);
       await d.waitMover('raft', (m) => m.x < 470);
       await d.walk(525, { tolerance: 20 });
+      await d.waitMover('raft', (m) => m.x < 700);
       await d.waitMover('raft', (m) => m.x > 760);
       return (await d.travel(1320)) && ladder(1340, 5);
     },
     async () => {
       await d.travel(240);
+      await d.waitMover('lift', (m) => m.y < at(5) - 60);
       await d.waitMover('lift', (m) => m.y > at(5) - 6);
       await d.walk(170, { tolerance: 20 });
       return d.until((s) => s.y === at(6) && s.onGround, 14000);
@@ -733,7 +742,8 @@ async function race(d) {
   const before = { score: s.score, lives: s.lives };
   await d.press('left');
   await d.press('jump');
-  const caught = await d.poll(async () => (await d.state()).climb.bubble, 5000);
+  const sign = await rescue(d);
+  const caught = await d.poll(async () => (await d.state()).climb[sign], 5000);
   await d.releaseAll();
   await d.wait(250);
   await d.shot('24-race-bubble');
@@ -775,7 +785,7 @@ async function race(d) {
   await d.shot('26-race-top');
   const over = await state();
   const lives = (await d.state()).lives;
-  check('the thief race can be won with real keys at the thief\'s true speed', over.phase === 'over' && over.banner?.good !== false && lives === 8, `reached part ${storey}, ${slips} slips, lives ${lives}`);
+  check('the thief race can be won with real keys at the thief\'s true speed', over.phase === 'over' && over.banner?.good !== false && lives === FULL, `reached part ${storey}, ${slips} slips, lives ${lives}`);
   console.log(`      bot ${seconds.toFixed(1)} s; thief at world position ${place}: fastest ${thief.fastest.toFixed(1)} s, mean ${thief.mean.toFixed(1)} s`);
   check('the thief needs at least 50% longer than the clean climb', place === 6 && slips === 0 && thief.fastest >= seconds * 1.5, `${((thief.fastest / seconds - 1) * 100).toFixed(0)}% longer at the thief's fastest`);
   await d.wait(900);
@@ -802,7 +812,7 @@ async function race(d) {
   await d.hook(() => window.__coinChase.race.setSpeedMultiplier(8));
   const lost = await d.poll(async () => (await state())?.phase === 'beat', 30000);
   const after = await d.state();
-  check('standing still loses the race: a life and 10 points, then again', lost && after.lives === 7 && after.score === 90 && (await d.poll(async () => (await state())?.phase === 'countdown', 8000)), `lives ${after.lives}, score ${after.score}`);
+  check('standing still loses the race: a life and 10 points, then again', lost && after.lives === FULL - 1 && after.score === 90 && (await d.poll(async () => (await state())?.phase === 'countdown', 8000)), `lives ${after.lives}, score ${after.score}`);
   await d.hook(() => window.__coinChase.race.setSpeedMultiplier(1));
 }
 
@@ -913,44 +923,48 @@ async function frames(d, label) {
   check(`${label}: frames are measured, and the dark adds under 6 ms`, on.work - off.work < 6, `${(on.work - off.work).toFixed(1)} ms`);
 }
 
-(async () => {
-  fs.mkdirSync(SHOTS, { recursive: true });
-  const browser = await chromium.launch();
-  const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
-  const run = async (name, fn) => {
-    if (only && !only.includes(name)) return;
-    console.log(`--- ${name}`);
-    try {
-      await fn();
-    } catch (e) {
-      check(`${name} ran to the end`, false, e.message.split('\n')[0]);
-    }
-  };
-  const d = await open(browser, 'desktop', DESKTOP);
-  const level = await d.info();
-  await run('data', () => data(d));
-  await run('effects', () => effects(d));
-  await run('ghosts', () => ghosts(d));
-  await run('route', () => route(d));
-  await run('climb', () => climb(d));
-  await run('budget', () => budget(d));
-  await run('house', () => forest(d, 'desktop', { grove: '36-grove', stash: '37-stash' }));
-  await run('secrets', () => secrets(d));
-  await run('portals', () => portals(d));
-  await run('stuck', () => stuck(d, level));
-  await run('race', () => race(d));
-  await run('arrival', () => arrival(d));
-  await run('frames', () => frames(d, '1280x720'));
-  await d.context.close();
-  await run('phone', async () => {
-    const phonePage = await open(browser, 'phone', PHONE, WORLD, true);
-    await phone(phonePage);
-    await frames(phonePage, '844x390');
-    await phonePage.context.close();
-  });
-  check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
-  await browser.close();
-  const failed = results.filter((r) => !r).length;
-  console.log(`\n${results.length - failed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+module.exports = { open, route, budget, race, phone, results, errors };
+
+if (require.main === module) {
+  (async () => {
+    fs.mkdirSync(SHOTS, { recursive: true });
+    const browser = await chromium.launch();
+    const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
+    const run = async (name, fn) => {
+      if (only && !only.includes(name)) return;
+      console.log(`--- ${name}`);
+      try {
+        await fn();
+      } catch (e) {
+        check(`${name} ran to the end`, false, e.message.split('\n')[0]);
+      }
+    };
+    const d = await open(browser, 'desktop', DESKTOP);
+    const level = await d.info();
+    await run('data', () => data(d));
+    await run('effects', () => effects(d));
+    await run('ghosts', () => ghosts(d));
+    await run('route', () => route(d));
+    await run('climb', () => climb(d));
+    await run('budget', () => budget(d));
+    await run('house', () => forest(d, 'desktop', { grove: '36-grove', stash: '37-stash' }));
+    await run('secrets', () => secrets(d));
+    await run('portals', () => portals(d));
+    await run('stuck', () => stuck(d, level));
+    await run('race', () => race(d));
+    await run('arrival', () => arrival(d));
+    await run('frames', () => frames(d, '1280x720'));
+    await d.context.close();
+    await run('phone', async () => {
+      const phonePage = await open(browser, 'phone', PHONE, WORLD, true);
+      await phone(phonePage);
+      await frames(phonePage, '844x390');
+      await phonePage.context.close();
+    });
+    check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+    await browser.close();
+    const failed = results.filter((r) => !r).length;
+    console.log(`\n${results.length - failed} passed, ${failed} failed`);
+    process.exit(failed ? 1 : 0);
+  })();
+}

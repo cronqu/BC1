@@ -22,13 +22,13 @@ export function startClock(g: GhostData): GhostClock {
  * Moves a ghost's round on. `held` is true while a lantern's light is on it. Every way into "solid"
  * goes through a whole tell, also after leaving a light.
  */
-export function stepClock(clock: GhostClock, ms: number, g: GhostData, held: boolean): GhostClock {
+export function stepClock(clock: GhostClock, ms: number, g: GhostData, held: boolean, tellMs: number = CONFIG.ghosts.tellMs): GhostClock {
   const G = CONFIG.ghosts;
   if (held) return { phase: 'held', leftMs: 0 };
   if (clock.phase === 'held') return { phase: 'hidden', leftMs: G.releaseMs };
   const leftMs = clock.leftMs - ms;
   if (leftMs > 0) return { phase: clock.phase, leftMs };
-  if (clock.phase === 'hidden') return { phase: 'tell', leftMs: G.tellMs };
+  if (clock.phase === 'hidden') return { phase: 'tell', leftMs: tellMs };
   if (clock.phase === 'tell') return { phase: 'solid', leftMs: g.visibleMs ?? G.visibleMs };
   if (clock.phase === 'solid') return { phase: 'fading', leftMs: G.fadeMs };
   return { phase: 'hidden', leftMs: g.hiddenMs ?? G.hiddenMs };

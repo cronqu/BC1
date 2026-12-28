@@ -6,7 +6,7 @@ import { SLIDES, SLIDE_PAD, alcoveTexture, alongSlide, planSlide, slideLayers, s
 import { STYLE, edge } from '../art/style';
 import { audio, type TrackId } from '../audio';
 import { SCENE } from '../flow';
-import { reducedMotion } from '../level/falling'; // the one reduced motion switch for now (TODO phase 7)
+import { reducedMotion } from '../motion';
 import { drawHeroPreview, type HeroPreview } from '../player/HeroView';
 import { session } from '../session';
 import { MenuScene } from '../ui/MenuScene';

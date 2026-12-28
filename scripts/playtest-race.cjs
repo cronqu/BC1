@@ -4,8 +4,10 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
+// Hearts at the start. 8, except when the settings playtest runs these checks with Easy mode on.
+const FULL = Number(process.env.FULL_LIVES || 8);
 const ONLY = process.argv[3] || 'all';
-const SHOTS = path.join(__dirname, '..', 'playtest-shots');
+const SHOTS = path.join(__dirname, '..', 'playtest-shots', process.env.SHOTS_SUB || '');
 const results = [];
 const errors = [];
 
@@ -490,7 +492,7 @@ async function thief(browser, tag) {
   const where = (await t.state())?.levelId;
   ok(
     'the last life gives the out-of-lives flow and leaves the race',
-    flagged && end.lives === 8 && !end.progress.raceActive && where === 'world:ice',
+    flagged && end.lives === FULL && !end.progress.raceActive && where === 'world:ice',
     `${where}, lives ${end.lives}`,
   );
   await t.context.close();
@@ -510,7 +512,7 @@ async function pictures(browser, tag, query, name, storeys) {
   await t.context.close();
 }
 
-module.exports = { helpers, bot, openingSteps, iceSteps };
+module.exports = { helpers, bot, openingSteps, iceSteps, fullRun, thief, results, errors };
 
 if (require.main === module) {
   (async () => {

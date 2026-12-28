@@ -19,17 +19,12 @@ import { registerPrompt } from './actionPrompts';
 import { makeCover, type Cover } from './companionCover';
 import type { PromptItem } from './actionPromptPlan';
 import { burst } from './effects';
-import { reducedMotion } from './falling';
+import { calm } from '../motion';
 
 const K = CONFIG.companion;
 
 /** The bubble at her cover: it does not say who until the hero is right there. No key: the ride starts on touch. */
 const WORDS = K.hidden ? 'Woof! Who is hiding here? Walk in to find Maya!' : 'Touch Maya to start Maya mode!';
-
-/** TODO(phase 7): the hop goes through here, so reduced motion can still it (her wags are in companionArt.ts). */
-function wiggle(amount: number): number {
-  return reducedMotion() ? 0 : amount;
-}
 
 interface Hero {
   x: number;
@@ -284,7 +279,7 @@ export class Companion {
     if (this.riding && this.emergeMs > 0 && found) {
       // She leaps out from her cover to the hero.
       const k = 1 - this.emergeMs / K.emergeMs;
-      const y = found.y + (hero.feetY - found.y) * k - wiggle(Math.sin(k * Math.PI) * K.emergeHopPx);
+      const y = found.y + (hero.feetY - found.y) * k - calm(Math.sin(k * Math.PI) * K.emergeHopPx);
       this.show(ms, 'jump', found.x + (hero.x - found.x) * k, y, hero.facing);
       return;
     }
@@ -324,7 +319,7 @@ export class Companion {
     gone.words.setVisible(trot < 0 && gone.ms >= K.wagMs);
     if (trot < 0) {
       const k = Math.min(1, gone.ms / K.hopMs);
-      const hop = wiggle(Math.sin(k * Math.PI) * K.hopPx);
+      const hop = calm(Math.sin(k * Math.PI) * K.hopPx);
       this.show(ms, gone.ms < K.wagMs ? 'greet' : 'bark', gone.x + (gone.land - gone.x) * k, gone.y - hop, back, { depth: 15 });
       gone.words.setPosition(gone.land, gone.y - MAYA.tallSitting - 4);
       return;

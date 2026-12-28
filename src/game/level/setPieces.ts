@@ -15,6 +15,7 @@ import { BLOSSOM, cloudHeap, TURF } from '../art/skyScenery';
 import { isManor } from '../art/manorKit';
 import { MANOR_AIR, paintManorDepths, paintManorFrame } from '../art/manorScenery';
 import { mix, PALETTES, type ThemeId } from '../art/style';
+import { reducedMotion } from '../motion';
 
 const HORIZON = 420;
 const DEEP = 0x0e1038;
@@ -192,15 +193,26 @@ export class SetPieces {
     }
   }
 
-  /** `covered` is true while something solid hides everything far away. */
+  /** Where the far pieces are on screen (null while out of view), for the playtests. */
+  get farPieces(): (number | null)[] {
+    return this.sliders.filter((s) => s.factor < 1).map((s) => (s.image.visible ? s.image.x : null));
+  }
+
+  /**
+   * `covered` is true while something solid hides everything far away. With reduced motion on, the far
+   * pieces hold still where they stood at the start, and the frame moves with the ground, not faster.
+   */
   update(covered: boolean, deltaMs = 0): void {
     const cam = this.scene.cameras.main;
+    const still = reducedMotion();
+    // Where the view starts in a tall level: at the bottom of a climb, at the top of a way down.
+    const startY = this.climbs() ? this.level.height - CONFIG.view.height : 0;
     for (const s of this.sliders) {
-      const x = s.x - cam.scrollX * s.factor;
-      if (s.spin) s.image.rotation += (s.spin * deltaMs) / 1000;
+      const x = s.x - cam.scrollX * (still ? (s.factor > 1 ? 1 : 0) : s.factor);
+      if (s.spin && !still) s.image.rotation += (s.spin * deltaMs) / 1000;
       let seen = x - (s.spin ? s.w : 0) < cam.width && x + s.w > 0 && !(covered && s.factor < 1);
       if (s.y !== undefined) {
-        const y = s.y - cam.scrollY * (s.drift ?? CONFIG.themes.skyPieceDrift);
+        const y = s.y - (still ? startY : cam.scrollY) * (s.drift ?? CONFIG.themes.skyPieceDrift);
         seen &&= y > 0 && y - s.image.displayHeight < cam.height;
         if (seen) s.image.y = y;
       }

@@ -6,6 +6,8 @@ import { burstTexture, burstVentTexture, icicleTexture } from '../art/levelArt';
 import { edge, PALETTES, STYLE } from '../art/style';
 import { FONT } from '../shared';
 import type { LevelContext } from './context';
+import { eased } from '../../rules/easyMode';
+import { session } from '../session';
 
 export type TrapPhase = 'idle' | 'warn' | 'on';
 
@@ -23,10 +25,10 @@ export class Traps {
   private list: Trap[] = [];
   private warnMs: number;
 
-  constructor(ctx: LevelContext, easyMode: boolean) {
+  constructor(ctx: LevelContext) {
     const T = CONFIG.trap;
     const { scene, level } = ctx;
-    this.warnMs = T.warnMs * (easyMode ? T.easyWarnMultiplier : 1);
+    this.warnMs = eased(T.warnMs, T.easyWarnMultiplier, session.state.easyMode);
     for (const data of level.traps ?? []) {
       let image: Phaser.GameObjects.Image;
       let alarmY: number;
@@ -76,6 +78,7 @@ export class Traps {
 
   update(dt: number): void {
     const T = CONFIG.trap;
+    this.followEasyMode();
     for (const t of this.list) {
       t.timeMs += dt * 1000;
       const at = t.timeMs % (t.idle + this.warnMs + t.active);
@@ -102,6 +105,20 @@ export class Traps {
         t.image.setScale(t.phase === 'on' ? 1 : 0.6, rise);
       }
     }
+  }
+
+  /**
+   * Easy mode can be switched at any time. A trap that was warning or working then goes back to rest, so
+   * that what comes next is a whole warning of the new length.
+   */
+  private followEasyMode(): void {
+    const warnMs = eased(CONFIG.trap.warnMs, CONFIG.trap.easyWarnMultiplier, session.state.easyMode);
+    if (warnMs === this.warnMs) return;
+    for (const t of this.list) {
+      const at = t.timeMs % (t.idle + this.warnMs + t.active);
+      t.timeMs = at < t.idle ? at : 0;
+    }
+    this.warnMs = warnMs;
   }
 
   /** The areas that hurt right now. */

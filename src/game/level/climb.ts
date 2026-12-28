@@ -7,7 +7,7 @@ import { CONFIG } from '../../config';
 import type { LevelData } from '../../levels/types';
 import { railTexture, rescueBubbleTexture } from '../art/climbArt';
 import { audio } from '../audio';
-import { reducedMotion } from './falling';
+import { reducedMotion } from '../motion';
 import { climbOf, floatPoint, follow, freshClimber, returnSpot, shouldRescue, type Climber, type ClimbStep, type Spot } from './climbPlan';
 import { staticBox, type LevelContext } from './context';
 

@@ -19,6 +19,7 @@ import { edge, lighten, PALETTES, shade, STYLE } from '../art/style';
 import type { Climbable } from '../player/PlayerController';
 import { FONT } from '../shared';
 import { staticBox, type LevelContext } from './context';
+import { ambientTween } from './stillness';
 
 export function buildPlatforms(ctx: LevelContext): void {
   const add = (p: Platform, group: Phaser.Physics.Arcade.StaticGroup): void => {
@@ -232,15 +233,15 @@ function addSails({ scene }: LevelContext, mill: Phaser.GameObjects.Image): void
   const key = canvasTexture(scene, 'decor-windmill-sails', sails, sails, (c) => paintSails(c, sails));
   const k = mill.scale;
   const image = scene.add.image(mill.x, mill.y - (h - hubY) * k, key).setScale(k).setDepth(mill.depth + 0.1);
-  scene.tweens.add({ targets: image, angle: 360, duration: 21_000, repeat: -1 });
+  ambientTween(scene, { targets: image, angle: 360, duration: 21_000, repeat: -1 }, () => void image.setAngle(0));
 }
 
 /** Balloons rise and sink a little on their rope, and kites lean with the wind. */
 function sway({ scene }: LevelContext, image: Phaser.GameObjects.Image, kind: 'balloon' | 'skyKite'): void {
   const { balloonBobPx, kiteSwayDeg } = CONFIG.themes;
   const [{ y }, slow] = [image, (image.x % 700) + 2400];
-  if (kind === 'balloon') scene.tweens.add({ targets: image, y: y + balloonBobPx, duration: slow, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-  else scene.tweens.add({ targets: image, angle: { from: -kiteSwayDeg, to: kiteSwayDeg }, duration: slow, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  if (kind === 'balloon') ambientTween(scene, { targets: image, y: y + balloonBobPx, duration: slow, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }, () => void image.setY(y));
+  else ambientTween(scene, { targets: image, angle: { from: -kiteSwayDeg, to: kiteSwayDeg }, duration: slow, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' }, () => void image.setAngle(0));
 }
 
 /** Moving streaks over a waterfall. One small picture slides down for ever. */
@@ -265,7 +266,8 @@ function addWater({ scene }: LevelContext, fall: Phaser.GameObjects.Image): void
   const k = fall.scale;
   const water = scene.add.tileSprite(fall.x, fall.y - (h - top) * k, wide * 0.86, reach, key).setOrigin(0.5, 0).setScale(k).setDepth(fall.depth + 0.1);
   water.setAlpha(0.8, 0.8, 0, 0);
-  scene.tweens.add({ targets: water, tilePositionY: { from: 0, to: -tall }, duration: (tall / CONFIG.themes.waterPxPerSecond) * 1000, repeat: -1 });
+  const flow = { targets: water, tilePositionY: { from: 0, to: -tall }, duration: (tall / CONFIG.themes.waterPxPerSecond) * 1000, repeat: -1 };
+  ambientTween(scene, flow, () => void (water.tilePositionY = 0));
 }
 
 /** A readable board floating above a sign post. */

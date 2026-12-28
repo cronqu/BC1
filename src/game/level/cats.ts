@@ -5,7 +5,7 @@
 import { canvasTexture, circle, css, ellipse, roundRect, type C } from '../art/canvas';
 import { FONT } from '../shared';
 import type { LevelContext } from './context';
-import { reducedMotion } from './falling';
+import { reducedMotion } from '../motion';
 
 const W = 64;
 const H = 62;
@@ -119,7 +119,7 @@ export function addCats(ctx: LevelContext, windows: readonly { x: number; y: num
       cat.view.setTexture(near ? awake : asleep);
       cat.snore.setVisible(!near);
       cat.call.setVisible(near);
-      if (near && !reducedMotion()) scene.tweens.add({ targets: cat.view, scaleY: 1.08, duration: 260, yoyo: true, ease: 'Sine.easeInOut' }); // TODO phase 7: reduced motion
+      if (near && !reducedMotion()) scene.tweens.add({ targets: cat.view, scaleY: 1.08, duration: 260, yoyo: true, ease: 'Sine.easeInOut' });
     }
   };
   scene.events.on('update', watch);
