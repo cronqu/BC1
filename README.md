@@ -9,6 +9,20 @@ A 2D side-scrolling platform game for the browser, built with Phaser 3.90.0, Typ
 
 The flow: Title → Slots → Customize → Intro → opening race → end story → Slides → Ice world story and fly-over → Ice world (reach 100 points, and Maya) → race story and fly-over → thief race → end story → the same steps in the Desert, Normal, Falling, Cube, Ladder and Scary worlds → Mansion story and fly-over → the Mansion (all five floors and 100 points) → roof race → ending story → victory scene → title. The game saves to the chosen slot by itself (save format version 6; older saves are upgraded when loaded).
 
+### Get ready for the race, and Maya's tennis ball
+
+When a world is completed and its thief race is about to start, the hero asks the player to get ready first. This break comes before the race story, once for each of the eight worlds. It does not come before the opening race, in the practice yard or when a lost race is run again, and it cannot be skipped. Until it is finished it stays owed: a reload, or Quit and Continue, comes back to it.
+
+- **Four choices:** Move, Water, Bathroom or Fresh air, with keys, mouse or touch. The hero leads each one.
+- **Move** is four moves, one each for eyes, neck and shoulders, hands, and the whole body. They are different each time: never one from the session before, and all of a group are used before any comes back.
+- **Water, Bathroom and Fresh air** start with one whole-body move, then pictures, then "See you soon!" for a set time before "I'm back!" appears.
+- Every session opens with "Go slowly. Stop if it hurts or you feel dizzy."
+- **Hands off.** The session's clock runs only while the game is left alone. A touch, click, mouse movement, wheel or key stops it, and it starts again after 1.5 seconds of quiet. The game cannot see what is done in another window or app, or on another device.
+- **The grown-up's question** ends the break: "Did the player take the break?" "Yes" is held for 2 seconds; "Not yet" goes back to the four choices with new moves. There is no switch for it in the game yet.
+- **The tennis ball.** Finishing gives one ball, shown in the HUD. It is used by the Maya ride in the next world, where Maya's jumps are three times as high. At most one is held. The ball given after the Mansion has no next world to be used in.
+
+The moves and their words are in `src/data/breakMoves.ts`, their poses in `src/game/art/breakPoses.ts`, the times and switches in the `breaks` and `companion.ball` blocks of `src/config.ts`, and the rules in `src/rules/breaks.ts` and `src/rules/handsOff.ts`.
+
 ### Bumps and lives
 
 - Touching a helper, or a solid ghost, drops 10 coins (10 points) and costs no life. The score never goes below 0. The hero hops back, blinks and is safe for about 2 seconds.
@@ -296,9 +310,12 @@ Runs these thirty in order and stops at the first failure. Screenshots go to `pl
 | `playtest-story.cjs` | Story scenes, the fly-over, skipping, sound and its settings |
 | `playtest-victory.cjs` | The victory scene, the final stats and finished save slots |
 | `playtest-settings.cjs` (also `npm run playtest:settings`) | The settings panel on keys and touch, saving the settings, Easy mode's lives, reduced motion, and every world and its race with both switched on (about an hour and a half) |
+| `playtest-break.cjs` (also `npm run playtest:break`) | The get-ready break and the tennis ball, on keys and touch |
 | `playtest-full.cjs` | The whole loop, from the title through the Mansion to the victory scene and back: real keys into the Desert, shortcuts after that; saving and resuming, losing, and a touch pass |
 
 Development shortcuts (dev server only, not in builds): `?level=practice`, `?level=openingRace`, `?level=world:ice&score=64&lives=3`, `?level=race:ice`, `?level=floor:attic&floor=42&chased=2` (a Mansion floor, with two others already chased), add `&maya=2` to fix her hiding place (0 is the one up the ledge), add `&ride=1` to a world to start on Maya with the whole ride (`&ride=8` for 8 seconds), `?scene=Slides` (also `Intro`, `Customize`, `ComingSoon`, `VictoryScene`), `?scene=Story&story=world:ice:start`. Add `&peek=1` to a `?level=` shortcut to see its fly-over. Games started this way are not saved.
+
+On the dev server only, the get-ready break can be switched off or shortened for testing: set sessionStorage `coin-chase-dev-break` to `off`, or to a share of its real times such as `0.1` (`src/game/devBreak.ts`).
 
 A score set by a shortcut also ends the thief's wait for Maya, so `score=100` (or `__coinChase.setScore(100)`) calls the race at once. To keep her to be reached first, add `&wait=1`, or call `__coinChase.setScore(100, { keepWait: true })`.
 
@@ -340,6 +357,7 @@ Packs the build into one file, `dist/coin-chase.html`, that opens straight from 
 | Story scenes (one entry per story: `world:<id>:start`, `race:<id>:start`, `world:<id>:end`) | `src/game/story/data.ts` |
 | Music (one entry per track) and which level plays which | `src/game/audio/tracks.ts`, `levelMusic.ts` |
 | Fly-over stops and captions (the `peek` list of a level) | `src/levels/` |
+| Get-ready break moves and words | `src/data/breakMoves.ts` |
 | Rules (points, lives, world order, portal, saving), no Phaser | `src/rules/` |
 | Game scenes, input and player movement | `src/game/` |
 

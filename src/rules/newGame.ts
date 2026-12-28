@@ -43,5 +43,7 @@ export function createNewGame(opts: { rng?: Rng; easyMode?: boolean; settings?: 
     mansion: createMansion(rng),
     stats: { playTimeMs: 0, coinsCollected: 0, livesLost: 0, foundSecretIds: [] },
     settings: opts.settings ?? null,
+    ball: null,
+    breaks: { last: [], used: [] },
   };
 }

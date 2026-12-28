@@ -7,6 +7,7 @@ import { CONFIG } from '../config';
 import { getLevel } from '../levels';
 import { currentWorld, isGameComplete, type FloorStyle, type FloorVisit, type GameState, type WorldId } from '../rules';
 import { mansionLevelId, mansionRaceId, type ManorSet } from './level/mansionPlan';
+import { devBreak } from './devBreak';
 import { session } from './session';
 
 export const SCENE = {
@@ -23,6 +24,7 @@ export const SCENE = {
   flight: 'Flight',
   story: 'Story',
   victory: 'VictoryScene',
+  break: 'Break',
 } as const;
 
 export const LEVEL_ID = {
@@ -77,6 +79,8 @@ export function nextStop(): Stop {
 
   const world = currentWorld(s);
   if (!world) return { scene: SCENE.comingSoon };
+  // The get-ready break comes before the race, also after a reload or "Continue" from the title.
+  if (s.progress.breakOwed && !devBreak().off) return { scene: SCENE.break };
   const id = world === 'mansion' ? manorLevelNow(s) : s.progress.raceActive ? LEVEL_ID.race(world) : LEVEL_ID.world(world);
   if (!getLevel(id)) return { scene: SCENE.comingSoon };
   // Read before entering: the world's story and fly-over play on the first visit only.
@@ -167,7 +171,7 @@ export function start(from: Phaser.Scene): void {
         // ?level=floor:attic&floor=42&chased=2 (chased: other floors already done)
         const manor = getLevel(id!)?.mansion;
         if (manor) devManorArrive(manor.floor ?? null, Number(params.get('floor') ?? 1), Number(params.get('chased') ?? 0));
-        if (kind === 'thiefRace') session.startRace();
+        if (kind === 'thiefRace') session.startRace(false); // a shortcut owes no break
       }
       if (params.has('portalSpot')) session.forcePortalSpot(Number(params.get('portalSpot')));
       // ?ride=1 starts on Maya with the whole ride; ?ride=8 with 8 seconds left (world levels).

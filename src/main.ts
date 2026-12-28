@@ -4,6 +4,7 @@ import { installAudio } from './game/audio';
 import { installAutosave } from './game/autosave';
 import { installDevHooks } from './game/devHooks';
 import { BootScene } from './game/scenes/BootScene';
+import { BreakScene } from './game/scenes/BreakScene';
 import { ComingSoonScene } from './game/scenes/ComingSoonScene';
 import { CustomizeScene } from './game/scenes/CustomizeScene';
 import { HudScene } from './game/scenes/HudScene';
@@ -48,7 +49,7 @@ const game = new Phaser.Game({
     arcade: { fps: CONFIG.physics.stepsPerSecond, fixedStep: true, customUpdate: true },
   },
   // The first scene starts by itself. Keys match SCENE in game/flow.ts.
-  scene: [BootScene, TitleScene, SlotsScene, CustomizeScene, IntroScene, StoryScene, SlidesScene, ComingSoonScene, LevelScene, HudScene, PadsScene, VictoryScene, FlightScene],
+  scene: [BootScene, TitleScene, SlotsScene, CustomizeScene, IntroScene, StoryScene, SlidesScene, ComingSoonScene, LevelScene, HudScene, PadsScene, VictoryScene, FlightScene, BreakScene],
 });
 
 function fit(): void {

@@ -4,7 +4,7 @@
  * Values marked ASSUMPTION are defaults the game's owner has not confirmed.
  */
 export const CONFIG = {
-  saveVersion: 6, // 2 secrets, 3 power-ups, 4 Maya mode, 5 the settings and the wait for Maya, 6 treats and hiding places; older saves are upgraded on load (rules/save.ts)
+  saveVersion: 6, // 2 secrets, 3 power-ups, 4 Maya mode, 5 the settings and the wait for Maya, 6 treats, hiding places and the get-ready break; older saves are upgraded on load (rules/save.ts)
 
   points: {
     perCoin: 1,
@@ -170,6 +170,38 @@ export const CONFIG = {
     arfMs: 900, // "Arf!",
     trotMs: 1600, // then the dog trots away and fades
     trotSpeed: 150,
+    // The tennis ball from the get-ready break: the ride's jump is this many times as high (rules/breaks.ts).
+    ball: {
+      jumpHeightTimes: 3,
+      // With the ball the view may rise this far above the level's top, only as far as keeps Maya in sight.
+      skyPx: 320,
+      // Maya's ears and the rider stand this far above her paws. Inside a drop, where the view cannot rise,
+      // the jump stops this far under its top.
+      riderPx: 110,
+      // The view rises a little further than that, so the HUD does not cover her at the top of a jump.
+      clearHudPx: 55,
+    },
+  },
+
+  // ----- The get-ready break before each thief race (rules/breaks.ts, game/scenes/BreakScene.ts). Times in ms. -----
+  breaks: {
+    safetyMs: 3_000, // ASSUMPTION: "Go slowly..." before the first move of every session
+    moveMs: 13_000, // ASSUMPTION: how long a move is led, unless its own record says (data/breakMoves.ts)
+    awayMs: { water: 30_000, bathroom: 45_000, air: 45_000 }, // ASSUMPTION: the shortest time away
+    showMs: { water: 10_000, bathroom: 14_000, air: 25_000 }, // ASSUMPTION: the how-to pictures, then "See you soon!"
+    breathMs: 5_000, // ASSUMPTION: one slow breath, in and out; five fit in showMs.air, then a count of 20 to look far
+    guardMs: 600, // presses this soon after a new screen are ignored, so mashing keys chooses nothing
+    // Hands off: while a session is timed, the clock runs only while the device is left alone (rules/handsOff.ts).
+    handsOff: {
+      enabled: true, // ASSUMPTION
+      resumeAfterMs: 1500, // ASSUMPTION: the quiet needed after the last touch, press or movement
+      mouseMovePx: 12, // ASSUMPTION: the mouse may stir this far without counting
+    },
+    // The grown-up check, the last step before the tennis ball. TODO: a settings switch (settings are not on this branch).
+    grownUp: {
+      enabled: true, // ASSUMPTION; false ends the break at the plain Done step
+      holdMs: 2000, // ASSUMPTION: how long "Yes" must be held
+    },
   },
 
   save: {

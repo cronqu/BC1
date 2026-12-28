@@ -159,6 +159,8 @@ const gameState = shape<GameState>({
     companionTotalMs: nullable(amount),
     companionWinged: bool,
     cheeseRefunded: bool,
+    breakOwed: bool,
+    ballRide: bool,
   }),
   shop: shape({ treats: whole(0), cheese: bool }), // "Treats for Maya"
   shopAtWorldEntry: shape({ treats: whole(0), cheese: bool }),
@@ -171,6 +173,8 @@ const gameState = shape<GameState>({
   }),
   stats: shape({ playTimeMs: amount, coinsCollected: amount, livesLost: whole(0), foundSecretIds: list(text) }),
   settings: nullable(settingsBlock),
+  ball: nullable(whole(0, CONFIG.worlds.defaultOrder.length - 1)),
+  breaks: shape({ last: list(text), used: list(text) }),
 });
 
 type Loose = Record<string, unknown>;
@@ -232,23 +236,35 @@ function fromVersion4(data: Loose): Loose {
   };
 }
 
-/** Version 5 had no treats or cheese, and Maya had one hiding place: the first, so she is where she was. */
+/**
+ * What version 6 added to version 5: treats and cheese for Maya with her hiding places, and the get-ready break
+ * with its tennis ball. A version 5 save has none of them. A version 6 save that lacks some (made before they
+ * were brought together, or before the grown-up check was a setting) gets the defaults for those it lacks.
+ */
+function withVersion6Fields(state: Loose): Loose {
+  const none = { treats: 0, cheese: false };
+  const progress = state.progress as Loose | null | undefined;
+  return {
+    settings: null,
+    shop: none,
+    shopAtWorldEntry: none,
+    mayaPlaces: {}, // Maya had one hiding place: the first, so she is where she was
+    ball: null,
+    breaks: { last: [], used: [] },
+    ...state,
+    progress: progress && { companionTotalMs: null, companionWinged: false, cheeseRefunded: false, breakOwed: false, ballRide: false, ...progress },
+  };
+}
+
 function fromVersion5(data: Loose): Loose {
   const state = data.state as Loose | null | undefined;
   if (state?.version !== 5) return fail();
   const progress = state.progress as Loose | null | undefined;
-  const none = { treats: 0, cheese: false };
   return {
     ...data,
     version: 6,
-    state: {
-      shop: none,
-      shopAtWorldEntry: none,
-      mayaPlaces: {},
-      ...state,
-      version: 6,
-      progress: progress && { companionTotalMs: null, companionWinged: false, cheeseRefunded: false, ...progress },
-    },
+    // A version 5 from before the settings and the wait for Maya were brought together may lack either.
+    state: { ...state, version: 6, progress: progress && { companionPassed: false, companionHinted: false, ...progress } },
   };
 }
 
@@ -264,7 +280,7 @@ export function deserialize(saved: string | null | undefined): LoadResult {
     if (data.version === 5) data = fromVersion5(data);
     if (data.version !== CONFIG.saveVersion) return { ok: false, reason: 'version' };
     const savedAt = amount(data.savedAt);
-    const state = gameState(data.state);
+    const state = gameState(withVersion6Fields((data.state ?? fail()) as Loose));
     if (state.version !== CONFIG.saveVersion) fail();
     // The Mansion must stay last.
     if (state.worldOrder[state.worldOrder.length - 1] !== 'mansion') fail();

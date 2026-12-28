@@ -19,6 +19,7 @@ import { manorSecrets } from '../level/manorLevels';
 import { TouchControls, type Pad, type TouchButton } from '../ui/TouchControls';
 import { bevel, faceTexture } from '../ui/widgets';
 import { stickerTexture } from '../art/secretArt';
+import { tennisBallTexture } from '../art/breakArt';
 import { badgeTexture } from '../art/powerUpArt';
 import { cheeseTexture, treatTexture } from '../art/treatArt';
 import { POWER_UP_WORDS } from '../level/powerUps';
@@ -32,6 +33,8 @@ const SCORE_PILL = { right: 300, bottom: 58 };
 /** The size of Maya mode's countdown. */
 const RIDE_W = 176;
 const RIDE_H = 54;
+/** The tennis ball beside the score while one is held, and on the ride's countdown while it is in use. */
+const BALL = { held: 34, riding: 28 };
 
 const HINTS: Record<HintId, { keys: string; touch: string }> = {
   ladderSlide: { keys: 'This ladder slides. Hop on!', touch: 'This ladder slides. Hop on!' },
@@ -124,6 +127,7 @@ export class HudScene extends Phaser.Scene {
   /** What is held for Maya from the treat shop: a small pill after the badges. Its name says what it shows. */
   private heldPill: Phaser.GameObjects.Container | null = null;
   private heldRight = 0;
+  private heldBall: Phaser.GameObjects.Image | null = null;
 
   /** Maya mode's countdown: her face in a ring that empties, and the seconds left. */
   private ridePill: { box: Phaser.GameObjects.Container; ring: Phaser.GameObjects.Graphics; count: Phaser.GameObjects.Text } | null = null;
@@ -299,6 +303,7 @@ export class HudScene extends Phaser.Scene {
     this.badgeList = [];
     this.heldPill = null;
     this.heldRight = 0;
+    this.heldBall = null;
     this.overlay = null;
     this.portalPanel = null;
     this.elevatorPanel = null;
@@ -411,6 +416,7 @@ export class HudScene extends Phaser.Scene {
     if (input.pausePressed() && !this.portrait && !ui.outOfLives && (ui.paused || this.canPause())) this.setPaused(!ui.paused);
     if (this.seenLevel !== ui.levelSerial) this.onLevelStart();
     this.updateButtons();
+    this.updateBall();
     this.updateRide();
     this.race.update();
     if (ui.paused || this.portrait) return;
@@ -642,7 +648,9 @@ export class HudScene extends Phaser.Scene {
     const face = this.add.image(-RIDE_W / 2 + 28, 0, mayaIconTexture(this, 38));
     const label = this.add.text(-RIDE_W / 2 + 56, -11, 'Maya mode', { ...words, fontSize: '17px', color: '#b3202c' }).setOrigin(0, 0.5);
     const count = this.add.text(-RIDE_W / 2 + 56, 11, '', { ...words, fontSize: '22px' }).setOrigin(0, 0.5);
-    return { box: this.add.container(0, 0, [back, face, ring, label, count]).setDepth(6), ring, count };
+    const box = this.add.container(0, 0, [back, face, ring, label, count]).setDepth(6);
+    if (session.state.progress.ballRide) box.add(this.add.image(RIDE_W / 2 - 24, 9, tennisBallTexture(this, BALL.riding)).setName('ride-ball'));
+    return { box, ring, count };
   }
 
   private updateRide(): void {
@@ -667,9 +675,30 @@ export class HudScene extends Phaser.Scene {
     const pause = this.controls.button('pause');
     const right = this.pauseOnPanel ? this.cameras.main.width - 14 : pause.x - this.pictureLeft - pause.r - 12;
     const x = right - RIDE_W / 2;
-    const badges = Math.max(this.heldRight, ...(this.badgeList.length ? this.badges.map((b) => b.x + b.w) : [SCORE_PILL.right]));
+    const ball = this.heldBall ? this.heldBall.x + BALL.held / 2 : 0;
+    const badges = Math.max(this.heldRight, ball, ...(this.badgeList.length ? this.badges.map((b) => b.x + b.w) : [SCORE_PILL.right]));
     const y = x - RIDE_W / 2 < badges + 8 ? 58 + 10 + RIDE_H / 2 : 12 + RIDE_H / 2;
     box.setPosition(x, y).setAlpha(this.rideBlink(ride.msLeft));
+  }
+
+  /** The held tennis ball, in the same row: after the badges, and after the treats and cheese if any are held. */
+  private updateBall(): void {
+    if (session.state.ball === null) {
+      this.heldBall?.destroy();
+      this.heldBall = null;
+      return;
+    }
+    const { badgeSize: size, badgeGap: gap } = CONFIG.powerUps;
+    this.heldBall ??= this.add.image(0, 35, tennisBallTexture(this, BALL.held)).setDepth(5);
+    const left = this.heldPill ? this.heldRight + 8 : 308 + this.badgeList.length * (size + gap);
+    this.heldBall.setX(left + BALL.held / 2);
+  }
+
+  /** The tennis ball on screen, for the development test hooks: held, or in use on the countdown. */
+  get ballView(): { held: boolean; riding: boolean; x: number; y: number } {
+    const box = this.ridePill?.box;
+    const riding = Boolean(box?.getByName('ride-ball'));
+    return { held: this.heldBall !== null, riding, x: this.heldBall?.x ?? box?.x ?? 0, y: this.heldBall?.y ?? box?.y ?? 0 };
   }
 
   /** Where the countdown is and what it says, for the development test hooks. */

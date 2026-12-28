@@ -60,7 +60,7 @@ export function installDevHooks(game: Phaser.Game): void {
       if (manor && !manor.floor) {
         session.override({ mansion: { ...session.state.mansion, currentFloor: null, currentStyle: null } });
       }
-      if (kind === 'thiefRace') session.startRace();
+      if (kind === 'thiefRace') session.startRace(false); // a shortcut owes no break
     }
     for (const scene of game.scene.getScenes(false)) {
       const { key } = scene.scene;
@@ -140,6 +140,8 @@ export function installDevHooks(game: Phaser.Game): void {
       if (!game.scene.isActive('Level') && !game.scene.isPaused('Level')) return null;
       return { ...level().companion.state, hud: game.scene.isActive('Hud') ? hud().rideView : null };
     },
+    /** The tennis ball on screen. */
+    ball: () => (game.scene.isActive('Hud') ? hud().ballView : null),
     /** Puts the hero on Maya now, even if this visit's ride is over. */
     startRide: (ms: number = CONFIG.companion.rideMs) =>
       session.override({ progress: { ...session.state.progress, companionMs: ms, companionTotalMs: ms } }),

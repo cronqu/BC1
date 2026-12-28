@@ -27,6 +27,7 @@ const check = (name, ok, detail = '') => {
 async function open(browser, size = 'desktop', url = '/', { init, scale = 1 } = {}) {
   const context = await browser.newContext({ deviceScaleFactor: scale, ...SIZES[size] });
   await pinMaya(context);
+  await context.addInitScript(() => window.sessionStorage.setItem('coin-chase-dev-break', 'off')); // get-ready break: playtest-break.cjs
   if (init) await context.addInitScript(init);
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`${size}: ${m.text()}`));

@@ -19,3 +19,5 @@ export * from './companion';
 export * from './panels';
 export * from './contrast';
 export * from './shop';
+export * from './breaks';
+export * from './handsOff';

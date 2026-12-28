@@ -66,6 +66,18 @@ export interface WorldProgress {
   companionWinged: boolean;
   /** A cheese held on reaching the Mansion was turned back into coins, and that has yet to be said. */
   cheeseRefunded: boolean;
+  /** The get-ready break is still owed: the thief race has been called and the break is not done (rules/breaks.ts). */
+  breakOwed: boolean;
+  /** This visit's ride is using the tennis ball. */
+  ballRide: boolean;
+}
+
+/** Which moves the breaks have used, so that they differ each time (rules/breaks.ts). */
+export interface BreakHistory {
+  /** The moves of the last break. */
+  last: string[];
+  /** The moves used in each group's current turn through all its moves. */
+  used: string[];
 }
 
 export interface FloorVisit {
@@ -115,6 +127,9 @@ export interface GameState {
   mayaPlaces: Partial<Record<WorldId, number>>;
   mansion: MansionState;
   stats: Stats;
-  /** Sound and motion as they were for this game. Null in a save from before settings. */
+  /** Sound, motion and the grown-up check as they were for this game. Null in a save from before settings. */
   settings: GameSettings | null;
+  /** The tennis ball held for Maya: the world position it was earned in (usable in a later one), or null. */
+  ball: number | null;
+  breaks: BreakHistory;
 }
