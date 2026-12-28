@@ -357,7 +357,7 @@ async function mainRun(browser) {
     for (const [i, step] of steps.entries()) {
       await step();
       if (i === 1) await shot('17-thief-storey-2');
-      if (i === 5) await shot('17-thief-storey-6');
+      if (i === 3) await shot('17-thief-storey-4');
     }
     await until(async () => (await raceState()).phase === 'over');
   } catch (e) {

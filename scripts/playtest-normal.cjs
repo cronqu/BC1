@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { driver } = require('./playtest-ice.cjs');
+const { climbTower } = require('./playtest-race.cjs'); // the shared floor-by-floor tower player
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 const SHOTS = path.join(__dirname, '..', 'playtest-shots');
@@ -655,11 +656,11 @@ async function race(d) {
   await d.hook(() => window.__coinChase.race.skipCountdown());
   await d.wait(1200);
   await raceShot('bottom');
-  await d.teleport(1000, 1390 - 6 * 170, 700);
+  await d.teleport(1000, 1050 - 4 * 170, 700);
   await raceShot('top');
-  await d.teleport(690, 1390 - 3 * 170, 700);
+  await d.teleport(690, 1050 - 2 * 170, 700);
   await raceShot('middle');
-  await d.teleport(690, 1390 - 1 * 170, 700);
+  await d.teleport(690, 1050 - 1 * 170, 700);
   await raceShot('low');
 
   // Losing: stand still while a very fast thief climbs.
@@ -676,7 +677,7 @@ async function race(d) {
   await d.load('level=race:normal&position=2');
   await d.hook(() => window.__coinChase.race.skipCountdown());
   await d.wait(500);
-  await d.teleport(1200, 1390 - 6 * 170, 300);
+  await d.teleport(1200, 1050 - 4 * 170, 300);
   await d.press('right');
   await d.wait(1200);
   await d.releaseAll();
@@ -703,166 +704,19 @@ async function race(d) {
   check('and hands over to the next world in the order', world.worldIndex === 3 && menu?.storyId === `world:${next}:start`, `${next}: ${menu?.scene} ${menu?.storyId ?? ''}`);
 }
 
-/** A quick keyboard-only climber, the same way of playing as the other races' bots: run, jump, climb, ride. */
-function climber(page) {
-  const DECEL = 2200;
-  const held = new Set();
-  const hold = async (key, on) => {
-    if (on === held.has(key)) return;
-    if (on) held.add(key);
-    else held.delete(key);
-    await page.keyboard[on ? 'down' : 'up'](key);
-  };
-  const look = () => page.evaluate(() => ({ s: window.__coinChase.getState(), e: window.__coinChase.elements(), r: window.__coinChase.race.state() }));
-  const steer = async (dir) => {
-    await hold('ArrowLeft', dir < 0);
-    await hold('ArrowRight', dir > 0);
-  };
-  const releaseAll = async () => {
-    for (const key of [...held]) await hold(key, false);
-  };
-  /** Runs one step every few milliseconds until it returns true. */
-  const loop = async (label, fn, ms = 15000) => {
-    const end = Date.now() + ms;
-    let v;
-    while (Date.now() < end) {
-      v = await look();
-      if (v.r === null || v.r.phase === 'over') return v;
-      if (await fn(v)) return v;
-      await page.waitForTimeout(8);
-    }
-    throw new Error(`stuck at "${label}" (x ${v.s.x.toFixed(0)}, y ${v.s.y.toFixed(0)})`);
-  };
-  /** Walk to x and stop there. */
-  const to = async (x, tol = 12) => {
-    for (let tries = 0; tries < 40; tries++) {
-      const v = await loop(`brake before ${x}`, async ({ s }) => {
-        const dx = x - s.x;
-        const closing = Math.sign(s.vx) === Math.sign(dx);
-        if (Math.abs(dx) > 70 && !(closing && Math.abs(dx) <= (s.vx * s.vx) / (2 * DECEL) + 40)) {
-          await steer(Math.sign(dx));
-          return false;
-        }
-        await steer(0);
-        return s.onGround && Math.abs(s.vx) < 5;
-      });
-      const dx = x - v.s.x;
-      if (v.r === null || v.r.phase === 'over' || Math.abs(dx) <= tol) return;
-      const key = dx > 0 ? 'ArrowRight' : 'ArrowLeft';
-      await page.keyboard.down(key);
-      await page.waitForTimeout(Math.min(250, Math.sqrt(Math.min(Math.abs(dx), 80) / 1600) * 1000));
-      await page.keyboard.up(key);
-      await page.waitForTimeout(40);
-    }
-    throw new Error(`could not stop at ${x}`);
-  };
-  /** Run past x without stopping. */
-  const run = (x) => {
-    let dir = 0;
-    return loop(`run ${x}`, async ({ s }) => {
-      dir ||= Math.sign(x - s.x) || 1;
-      await steer(dir);
-      return (s.x - x) * dir >= 0;
-    });
-  };
-  /** A running jump taken at `from`, holding the direction until landing. */
-  const jump = async (from, landing) => {
-    await run(from);
-    await steer(Math.sign(landing - from));
-    await hold('Space', true);
-    await loop('take off', async ({ s }) => !s.onGround, 1500);
-    await loop('land', async ({ s }) => s.onGround);
-    await hold('Space', false);
-  };
-  const climb = async (x, top) => {
-    await to(x);
-    await hold('ArrowUp', true);
-    await loop(`climb to ${top}`, async ({ s }) => s.onGround && !s.onLadder && Math.abs(s.y - top) < 2);
-    await hold('ArrowUp', false);
-  };
-  const mover = (v, id) => v.e.movers.find((m) => m.id === id);
-  const board = async (id) => {
-    await loop(`board ${id}`, async (v) => {
-      const m = mover(v, id);
-      const gap = m.x + m.w / 2 - v.s.x;
-      await steer(Math.abs(gap) < 18 ? 0 : Math.sign(gap));
-      return v.s.riding === id && Math.abs(gap) < 30;
-    });
-    await steer(0);
-  };
-  /** A hoist: wait beside it, ride from the bottom to the top, step off towards `off`. */
-  const lift = async (id, wait, bottom, top, off) => {
-    await to(wait, 10);
-    let away = false;
-    await loop(`wait for ${id}`, async (v) => {
-      const d = Math.abs(mover(v, id).y - bottom);
-      if (d > 12) away = true;
-      return away && d < 3;
-    });
-    await board(id);
-    await loop(`ride ${id}`, async (v) => Math.abs(mover(v, id).y - top) < 3);
-    await run(off);
-  };
-  /** A swinging platform: step on when it reaches this side, step off at the other. */
-  const swing = async (id, wait, near, far, off) => {
-    await to(wait, 10);
-    const centre = (v) => mover(v, id).x + mover(v, id).w / 2;
-    let last = null;
-    await loop(`wait for ${id}`, async (v) => {
-      const c = centre(v);
-      const coming = last !== null && Math.abs(c - near) <= Math.abs(last - near);
-      last = c;
-      return coming && Math.abs(c - near) < 24;
-    });
-    // Well on to the middle: a rider still over the ledge's edge steps back on to it as the swing dips,
-    // and would then walk off into the gap.
-    await loop(`board ${id}`, async (v) => {
-      const gap = centre(v) - v.s.x;
-      await steer(Math.abs(gap) < 16 ? 0 : Math.sign(gap));
-      return v.s.riding === id && v.s.x > wait + 60 && Math.abs(gap) < 16;
-    });
-    await steer(0);
-    await loop(`swing across on ${id}`, async (v) => Math.abs(centre(v) - far) < 8);
-    await run(off);
-  };
-  return { to, run, jump, climb, lift, swing, releaseAll };
-}
-
 /** The whole tower with real keys at the thief's true speed, timed, with the margin over the thief. */
 async function climbRace(d) {
   await d.load('level=race:normal&position=2');
   const race = () => d.hook(() => window.__coinChase.race.state());
   await d.hook(() => window.__coinChase.race.skipCountdown());
   for (let i = 0; i < 100 && (await race())?.phase !== 'running'; i++) await d.wait(20);
-  const storey = (n) => 1390 - n * 170;
-  const b = climber(d.page);
-  const steps = [
-    async () => { await b.jump(1095, 1270); await b.climb(1350, storey(1)); },
-    async () => { await b.jump(578, 420); await b.climb(170, storey(2)); },
-    async () => { await b.jump(505, 650); await b.jump(885, 1055); await b.climb(1340, storey(3)); },
-    async () => { await b.jump(515, 370); await b.lift('hoist', 260, storey(3), storey(4), 300); },
-    async () => { await b.swing('bellSwing', 545, 610, 770, 850); await b.climb(1340, storey(5)); },
-    async () => { await b.jump(595, 440); await b.climb(170, storey(6)); },
-    async () => { await b.jump(585, 750); await b.run(1300); },
-  ];
   const began = Date.now();
-  const times = [];
-  let failure = '';
-  try {
-    for (const step of steps) {
-      await step();
-      times.push(((Date.now() - began) / 1000).toFixed(1));
-    }
-    for (let i = 0; i < 150 && (await race())?.phase === 'running'; i++) await d.wait(20);
-  } catch (e) {
-    failure = e.message;
-  }
+  const { failure } = await climbTower(d.page, 'normal');
+  for (let i = 0; i < 150 && !failure && (await race())?.phase === 'running'; i++) await d.wait(20);
   const seconds = (Date.now() - began) / 1000;
-  await b.releaseAll();
   const r = await race();
   const lives = (await d.state()).lives;
   const thief = r?.racers?.[0]?.path ?? 1;
-  console.log(`      climb part times (s): ${times.join(', ')}`);
   check('the race is won with real keys, climbing the whole clock tower', !failure && r?.order?.[0] === 'player' && lives === 8, failure || `${seconds.toFixed(1)} s, lives ${lives}`);
   // The thief's share of the way when the player arrives gives the thief's full time.
   check('a clean climb beats the thief by a wide margin: the thief needs at least 50% longer', !failure && thief > 0 && thief <= 1 / 1.5,

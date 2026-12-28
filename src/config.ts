@@ -195,9 +195,9 @@ export const CONFIG = {
     goShowMs: 800,
     openingBaseSpeed: 89, // rivals finish in about 117, 118 and 138 seconds (never under 105); a clean climb takes about 70
     // Each course may slow the thief further (RaceData.thiefPace): at their fastest they need half as long
-    // again as a clean climb.
-    // TODO phase 7: Easy mode (easySpeedMultiplier) has not been timed again since racers began to jump as
-    // the hero does; measure each course with it on, and check the thief is still beatable and not idle.
+    // again as a clean run (RaceData.cleanSeconds, about 28 to 40 seconds up the four-floor towers).
+    // Easy mode slows the thief further still (easySpeedMultiplier), so every tower is easier with it on; it has
+    // not been timed with real keys.
     thiefBaseSpeed: 103,
     thiefStepPerPosition: 0.03, // thief speed up per world position
     easySpeedMultiplier: 0.85, // thief and rivals in Easy mode

@@ -243,6 +243,7 @@ export interface RaceData {
   thiefPace?: number; // this course's share of the thief's usual speed, so a clean climb wins by far
   ferries?: FerryData[]; // the thief's own little platforms: not solid, there only while the thief uses one
   win?: { title: string; subtitle: string }; // the winner's banner, when the usual words do not fit
+  cleanSeconds?: number; // a thief race: what a clean run with real keys takes, measured by scripts/playtest-race.cjs
 }
 
 /** A hidden mini game (see game/level/secrets). Ids are unique across all levels. */
@@ -316,6 +317,7 @@ export interface CubeRoomData {
   cell?: number; // size of one cube, default CONFIG.cube.cell
   layout: string[]; // as many characters in each row as there are rows
   optional?: boolean; // its coins are optional ones, not main path ones
+  lid?: number; // how thick the unseen lid over the room is, default CONFIG.cube.lidPx (thinner when a floor is above)
 }
 
 /** A fixed pool of light in a dark level. x and y are its middle. */

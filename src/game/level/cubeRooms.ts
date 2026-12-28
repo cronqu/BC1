@@ -120,7 +120,8 @@ export class CubeRooms {
       staticBox(this.ctx, this.ctx.solids, { x: rect.x, y: rect.y + rect.h, w: rect.w, h: under + 8 });
     }
     // The lid: nothing gets out through the top.
-    staticBox(this.ctx, this.ctx.solids, { x: rect.x, y: rect.y - C.lidPx, w: rect.w, h: C.lidPx });
+    const lid = data.lid ?? C.lidPx;
+    staticBox(this.ctx, this.ctx.solids, { x: rect.x, y: rect.y - lid, w: rect.w, h: lid });
 
     const rows = orientRows(data.layout, orientation);
     const at = roomCoinsAt(data, orientation);

@@ -7,13 +7,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { driver } = require('./playtest-ice.cjs');
+const { climbTower } = require('./playtest-race.cjs'); // the shared floor-by-floor tower player
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 const SHOTS = path.join(__dirname, '..', 'playtest-shots');
 const G = 420;
 const DIP = 478;
 const NUMBERS = [42, 7, 1000, 13, 500];
-const at = (storey) => 1900 - storey * 170; // race ledges
+const at = (storey) => 1050 - storey * 170; // race ledges
 const covers = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 const results = [];
 const errors = [];
@@ -294,53 +295,8 @@ async function bells(d) {
   return (await secret()).finished;
 }
 
-/** Climbs the manor wall with real keys. Each part ends one storey higher. */
-async function wall(d) {
-  const ladder = (x, storey) => d.climbUp(x, at(storey));
-  const parts = [
-    async () => (await d.travel(1315)) && ladder(1340, 1),
-    async () => (await d.travel(190, { jumps: [700] })) && ladder(170, 2),
-    async () => (await d.travel(1315)) && ladder(1340, 3),
-    async () => (await d.travel(190, { jumps: [965] })) && ladder(170, 4),
-    async () => {
-      await d.walk(435, { tolerance: 14 });
-      await d.waitMover('cradle', (m) => m.x < 465);
-      await d.walk(525, { tolerance: 22 });
-      await d.waitMover('cradle', (m) => m.x > 765);
-      return (await d.travel(1315)) && ladder(1340, 5);
-    },
-    async () => {
-      await d.travel(240);
-      await d.waitMover('lift', (m) => m.y > at(5) - 6);
-      await d.walk(170, { tolerance: 20 });
-      return d.until((s) => s.y === at(6) && s.onGround, 14000);
-    },
-    async () => (await d.travel(1315)) && ladder(1340, 7),
-    async () => (await d.travel(190, { jumps: [960, 640] })) && ladder(170, 8),
-    async () => (await d.travel(1315)) && ladder(1340, 9), // straight over the window box
-    async () => d.travel(240), // the finish stops the player here
-  ];
-  let slips = 0;
-  const split = [];
-  let last = Date.now();
-  for (let part = 0; part < parts.length; part++) {
-    if (part) {
-      split.push(((Date.now() - last) / 1000).toFixed(1));
-      last = Date.now();
-      if (part === parts.length - 1) console.log(`      seconds per part: ${split.join(' ')}`);
-    }
-    for (let tries = 0; tries < 3; tries++) {
-      const phase = (await d.hook(() => window.__coinChase.race.state()))?.phase;
-      if (phase !== 'running') return { part, slips };
-      if (await parts[part]()) break;
-      slips++;
-      const now = (await d.state()).y;
-      console.log(`      part ${part} again: at y ${now.toFixed(0)}`);
-      part = Math.max(0, Math.round((1900 - now) / 170));
-    }
-  }
-  return { part: parts.length, slips };
-}
+/** Climbs the manor wall with real keys. */
+const wall = (d) => climbTower(d.page, 'mansion');
 
 /** The whole world with keys: hall, five floors by number, secrets, gate, reloads, race and the ending. */
 async function journey(browser) {
@@ -581,15 +537,14 @@ async function journey(browser) {
   await d.shot('race-bottom');
   const clock = () => d.hook(() => window.__coinChase.desert().clockMs);
   const began = await clock();
-  const { part, slips } = await wall(d);
-  await d.press('left');
+  const { floor, failure } = await wall(d);
   await d.poll(async () => (await race())?.phase === 'over', 4000);
   const seconds = ((await clock()) - began) / 1000;
   await d.releaseAll();
   await d.wait(600);
   await d.shot('race-top');
   const over = await race();
-  check('the race is won with real keys at the thief\'s true speed', over.phase === 'over' && over.banner?.good !== false, `reached part ${part}, ${slips} slips`);
+  check('the race is won with real keys at the thief\'s true speed', over.phase === 'over' && over.banner?.good !== false, `reached floor ${floor} of 4${failure ? `, ${failure}` : ''}`);
   console.log(`      bot ${seconds.toFixed(1)} s; thief at world position ${thief.place}: fastest ${thief.fastest.toFixed(1)} s, mean ${thief.mean.toFixed(1)} s`);
   check('the thief at its fastest needs at least 50% longer than the clean climb', thief.place === 7 && thief.fastest >= seconds * 1.5, `${((thief.fastest / seconds - 1) * 100).toFixed(0)}% longer`);
 
@@ -702,9 +657,9 @@ async function stuck(browser) {
   await d.wait(400);
   for (const delay of [0, 500, 1000, 1500, 2000, 2500]) {
     for (const [dir, from, to] of [['right', 420, 960], ['left', 960, 420]]) {
-      await d.hook(([x, y]) => window.__coinChase.teleport(x, y), [from, at(8)]);
+      await d.hook(([x, y]) => window.__coinChase.teleport(x, y), [from, at(2)]);
       await d.wait(400 + delay);
-      let lowest = at(8);
+      let lowest = at(2);
       await d.press(dir);
       const across = await d.poll(async () => {
         const s = await d.state();
@@ -714,7 +669,7 @@ async function stuck(browser) {
       await d.releaseAll();
       await d.wait(200);
       const end = await d.state();
-      check(`window box: walking ${dir} after ${delay} ms stays on storey 8`, across && lowest < at(8) + 30 && Math.abs(end.y - at(8)) < 3, `lowest ${(lowest - at(8)).toFixed(0)} px under the ledges`);
+      check(`window box: walking ${dir} after ${delay} ms stays on storey 2`, across && lowest < at(2) + 30 && Math.abs(end.y - at(2)) < 3, `lowest ${(lowest - at(2)).toFixed(0)} px under the ledges`);
     }
   }
   await d.context.close();

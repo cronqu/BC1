@@ -4,13 +4,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { driver } = require('./playtest-ice.cjs');
+const { climbTower } = require('./playtest-race.cjs'); // the shared floor-by-floor tower player
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 const SHOTS = path.join(__dirname, '..', 'playtest-shots');
 const G = 420;
 const results = [];
 const errors = [];
-const at = (storey) => 1730 - storey * 170; // race ledges
+const at = (storey) => 1050 - storey * 170; // race ledges
 
 const check = (name, ok, detail = '') => {
   results.push(ok);
@@ -588,65 +589,8 @@ async function extras(d) {
 }
 
 /** Climbs the sandstone tower with real keys. */
-async function climb(d) {
-  const rope = async (x, storey) => {
-    await d.walk(x, { tolerance: 16 });
-    await d.press('up');
-    const up = await d.until((s) => s.onGround && !s.onLadder && s.y === at(storey), 4000);
-    await d.releaseAll();
-    return up;
-  };
-  const y = async () => (await d.state()).y;
-  const floors = [
-    async () => (await d.travel(1320)) && rope(1340, 1),
-    async () => (await d.travel(190, { jumps: [440] })) && rope(170, 2),
-    async () => (await d.travel(1320, { jumps: [600] })) && rope(1340, 3),
-    async () => {
-      await d.walk(930);
-      await d.waitMover('rug', (x) => x < 700);
-      await d.waitMover('rug', (x) => x > 786);
-      await d.walk(845);
-      await d.waitMover('rug', (x) => x < 455);
-      return (await d.travel(190)) && rope(170, 4);
-    },
-    async () => (await d.travel(1320, { jumps: [440, 860] })) && rope(1340, 5),
-    async () => {
-      await d.travel(190);
-      await d.waitMover('lift', () => true);
-      await d.walk(170, { tolerance: 20 });
-      return d.until((s) => s.y === at(6) && s.onGround, 12000);
-    },
-    async () => {
-      await d.walk(540);
-      await d.waitMover('swing1', (x) => x > 640);
-      await d.waitMover('swing1', (x) => x < 565);
-      await d.press('right');
-      await d.until((s) => s.x > 592, 2000);
-      await d.releaseAll();
-      await d.waitMover('swing1', (x) => x > 708);
-      await d.press('right');
-      await d.until((s) => s.x > 860 && s.onGround, 3000);
-      await d.releaseAll();
-      return (await d.travel(1320)) && rope(1340, 7);
-    },
-    async () => (await d.travel(190, { jumps: [1010, 650] })) && rope(170, 8),
-    async () => d.travel(1215, { jumps: [590] }), // the flag stops the player here
-  ];
-  let slips = 0;
-  for (let storey = 0; storey < floors.length; storey++) {
-    for (let tries = 0; tries < 3; tries++) {
-      const phase = (await d.hook(() => window.__coinChase.race.state()))?.phase;
-      if (phase !== 'running') return { storey, slips };
-      if (storey === 4 && tries === 0) await d.shot('race-windy-storey');
-      if (await floors[storey]()) break;
-      slips++;
-      const now = await y();
-      console.log(`      storey ${storey} again: at y ${now.toFixed(0)}`);
-      storey = Math.max(0, Math.round((1730 - now) / 170));
-    }
-  }
-  return { storey: floors.length, slips };
-}
+const climb = (d) =>
+  climbTower(d.page, 'desert', { onFloor: async (n) => n === 1 && (await d.shot('race-windy-storey')) });
 
 async function race(d) {
   const state = () => d.hook(() => window.__coinChase.race.state());
@@ -658,7 +602,7 @@ async function race(d) {
   await start();
   await d.shot('race-bottom');
   const began = Date.now();
-  const { storey, slips } = await climb(d);
+  const { floor, failure } = await climb(d);
   await d.press('right'); // on to the flag
   await d.poll(async () => (await state())?.phase === 'over', 3000);
   await d.releaseAll();
@@ -667,7 +611,7 @@ async function race(d) {
   const over = await state();
   const won = await d.poll(async () => (await state())?.phase === 'over', 3000);
   const lives = (await d.state()).lives;
-  check('the thief race can be won with real keys at the thief\'s true speed', won && lives >= 7, `${((Date.now() - began) / 1000).toFixed(0)} s, reached part ${storey}, ${slips} slips, lives ${lives}, phase ${over.phase}`);
+  check('the thief race can be won with real keys at the thief\'s true speed', won && lives >= 7, `${((Date.now() - began) / 1000).toFixed(0)} s, reached floor ${floor} of 4, ${failure || 'clean'}, lives ${lives}, phase ${over.phase}`);
   await d.wait(900);
   await d.page.keyboard.press('Enter');
   const story = await d.poll(async () => (await d.menu())?.storyId === 'world:desert:end', 4000);
@@ -689,12 +633,12 @@ async function race(d) {
 
   await d.go('?level=race:desert&score=100');
   await d.hook(() => window.__coinChase.race.skipCountdown());
-  await d.teleport(700, at(4));
+  await d.teleport(700, at(1)); // the windy floor
   const gust = async () => (await d.desert()).storms[0];
   await d.poll(async () => (await gust()).phase === 'on', 14000);
   await d.wait(3000);
   const s = await d.state();
-  check('the storm on the tower cannot blow anyone off its storey', s.y === at(4) && s.lives === 8 && s.x > 200, `x ${s.x.toFixed(0)}`);
+  check('the storm on the tower cannot blow anyone off its storey', s.y === at(1) && s.lives === 8 && s.x > 200, `x ${s.x.toFixed(0)}`);
 }
 
 /** The real way in: win the Ice race, then the Desert's story and fly-over, watched and skipped. */

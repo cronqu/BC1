@@ -174,7 +174,7 @@ describe('safe climbing', () => {
   it('lets the hero walk across the Mansion race\'s window box whenever they like, without dropping a storey', () => {
     const tower = getLevel('race:mansion')!;
     const box = tower.swings!.find((s) => s.id === 'window-box')!;
-    const y = tower.spawn.y - 8 * 170;
+    const y = tower.spawn.y - 2 * 170;
     const [left, right] = tower.oneWay.filter((p) => p.y === y).sort((a, b) => a.x - b.x);
     for (let t = 0; t <= box.periodMs; t += 10) {
       const angle = ((box.angle * Math.PI) / 180) * Math.sin((t / box.periodMs) * Math.PI * 2);

@@ -160,8 +160,8 @@ describe('race levels', () => {
     const time = typical('race:ice', 0, speedAt('ice', 0), CONFIG.race.thief);
     console.log('ice race, typical thief seconds:', time.toFixed(1));
     // As the first world's thief he is slowest: even at his quickest position he must lose to a clean climb by half.
-    expect(time).toBeGreaterThan(132);
-    expect(time).toBeLessThan(156);
+    expect(time).toBeGreaterThan(72);
+    expect(time).toBeLessThan(90);
   });
 
   it('keeps the clock tower thief fair when Meadowmere is the third world', () => {
@@ -170,21 +170,57 @@ describe('race levels', () => {
     const ice = typical('race:ice', 0, speedAt('ice', 0), CONFIG.race.thief);
     const desert = typical('race:desert', 0, speedAt('desert', 1), CONFIG.race.thief);
     console.log('at default positions, ice and desert thief seconds:', ice.toFixed(1), desert.toFixed(1));
-    // Short enough to lose by dawdling, long enough that a clean climb of about 55 seconds wins by far.
-    expect(time).toBeGreaterThan(89);
-    expect(time).toBeLessThan(111);
+    // Short enough to lose by dawdling, long enough that a clean climb of about 37 seconds wins by far.
+    expect(time).toBeGreaterThan(64);
+    expect(time).toBeLessThan(80);
   });
 
   it.each([
-    ['ladder', 89, 105],
-    ['scary', 107, 123],
-    ['mansion', 105, 135],
+    ['ladder', 43, 58],
+    ['scary', 58, 74],
+    ['mansion', 55, 71],
   ] as const)('gives the %s thief, at its default position, a time that leaves a child room for mistakes', (world, least, most) => {
     const position = CONFIG.worlds.defaultOrder.indexOf(world);
     const time = typical(`race:${world}`, 0, speedAt(world, position), CONFIG.race.thief);
     console.log(`${world} race, typical thief seconds at its default position:`, time.toFixed(1));
     expect(time).toBeGreaterThan(least);
     expect(time).toBeLessThan(most);
+  });
+});
+
+describe('the thief race towers', () => {
+  const towers = CONFIG.worlds.defaultOrder.map((world) => [world, getLevel(`race:${world}`)!] as const);
+
+  it.each(towers)('%s: is sound, with four floors from the street to the roof', (_, level) => {
+    expect(validateLevel(level)).toEqual([]);
+    // Ledge heights above the street; a ledge a little lower than its neighbours (a glide's far side) is the same floor.
+    const floors: number[] = [];
+    for (const y of [...level.oneWay.map((p) => p.y)].sort((a, b) => a - b)) {
+      if (!floors.some((f) => Math.abs(f - y) < 60)) floors.push(y);
+    }
+    expect(floors).toHaveLength(4);
+    expect(level.race!.building.y).toBe(floors[0]);
+    expect(level.race!.finish.y + level.race!.finish.h).toBe(floors[0]);
+  });
+
+  it.each(towers)('%s: the thief, at its fastest, is at least 50%% slower than a clean run', (world, level) => {
+    // The latest place in the world order each can be run at (a portal can move all but the Mansion about).
+    const place = CONFIG.worlds.defaultOrder.length - (world === 'mansion' ? 1 : 2);
+    let seed = 11;
+    const rng = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    let fastest = Infinity;
+    for (let i = 0; i < 200; i++) {
+      const runner = new Runner(level.race!.racers[0].path, thiefSpeed(level.race!, place), CONFIG.race.thief, rng);
+      let ms = 0;
+      while (!runner.finished) {
+        runner.update(1000 / 60);
+        ms += 1000 / 60;
+      }
+      fastest = Math.min(fastest, ms / 1000);
+    }
+    // cleanSeconds is measured with real keys by scripts/playtest-race.cjs, which checks it is still true.
+    expect(level.race!.cleanSeconds).toBeGreaterThan(0);
+    expect(fastest).toBeGreaterThanOrEqual(level.race!.cleanSeconds! * 1.5);
   });
 });
 
@@ -203,8 +239,8 @@ describe('the Desert world', () => {
       }
     }
     console.log('desert race, typical thief seconds:', (total / 100).toFixed(1));
-    expect(total / 100).toBeGreaterThan(128);
-    expect(total / 100).toBeLessThan(152);
+    expect(total / 100).toBeGreaterThan(72);
+    expect(total / 100).toBeLessThan(90);
   });
 });
 
