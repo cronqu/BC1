@@ -103,7 +103,7 @@ export class SettingsPanel {
     this.dirty = false;
     this.clear();
     const scene = this.scene;
-    const { width, height } = scene.scale;
+    const { width, height } = scene.cameras.main; // the picture
     const [cx, cy] = [width / 2, height / 2];
     const before = scene.children.length;
 
@@ -210,7 +210,7 @@ export class SettingsPanel {
       focus: this.focusId,
       words: this.words,
       buttons: this.items.map((i) => ({
-        id: i.id, label: i.label, x: canvas.left + i.x * k, y: canvas.top + i.y * k, w: i.w * k, h: i.h * k,
+        id: i.id, label: i.label, x: canvas.left + (this.scene.cameras.main.x + i.x) * k, y: canvas.top + i.y * k, w: i.w * k, h: i.h * k,
       })),
       screen: { w: canvas.width, h: canvas.height },
     };

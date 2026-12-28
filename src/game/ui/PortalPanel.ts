@@ -109,7 +109,7 @@ export class PortalPanel {
     this.dirty = false;
     this.clear();
     const scene = this.scene;
-    const { width, height } = scene.scale;
+    const { width, height } = scene.cameras.main; // the picture
     const cx = width / 2;
     const top = height / 2 - 250;
     const w = Math.min(width - 24, 760);
@@ -266,7 +266,7 @@ export class PortalPanel {
       words: this.words,
       chips: this.chips,
       buttons: this.items.map((i) => ({
-        id: i.id, label: i.label, disabled: !!i.disabled, x: canvas.left + i.x * k, y: canvas.top + i.y * k, w: i.w * k, h: i.h * k,
+        id: i.id, label: i.label, disabled: !!i.disabled, x: canvas.left + (this.scene.cameras.main.x + i.x) * k, y: canvas.top + i.y * k, w: i.w * k, h: i.h * k,
       })),
       screen: { w: canvas.width, h: canvas.height },
     };

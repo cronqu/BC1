@@ -71,6 +71,7 @@ export class VictoryScene extends MenuScene {
     this.elapsed = 0;
     this.clockMs = 0;
     this.scene.stop(SCENE.hud);
+    this.scene.stop(SCENE.pads);
     session.save('auto'); // the finished game is kept in its slot from here on
     // A tap anywhere moves on one step. The last step has buttons instead.
     this.input.on(Phaser.Input.Events.POINTER_UP, this.advance, this);

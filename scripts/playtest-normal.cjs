@@ -897,7 +897,8 @@ async function phonePanels(d) {
   const boxHit = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
   const circleHit = (c, b) => Math.hypot(c.x - Math.max(b.x, Math.min(c.x, b.x + b.w)), c.y - Math.max(b.y, Math.min(c.y, b.y + b.h))) < c.r;
   const layout = () => d.hook(() => window.__coinChase.layout());
-  const controls = (l) => [{ name: 'pad', ...l.pad }, ...l.buttons].filter((c) => c.visible);
+  // Measured from the picture's corner, like the HUD's own boxes.
+  const controls = (l) => [{ name: 'pad', ...l.pad }, ...l.buttons].filter((c) => c.visible).map((c) => ({ ...c, x: c.x - l.picture.x }));
   // Lets the test read where the pause menu's pieces really are.
   await d.page.route('**/src/main.ts*', async (route) => {
     const response = await route.fetch();
@@ -927,7 +928,7 @@ async function phonePanels(d) {
     const overlay = hud.children.list.find((o) => o.type === 'Container' && o.depth === 30);
     // The first piece is the shade over the whole screen; zones are the touch areas.
     const parts = overlay ? overlay.list.slice(1).filter((o) => o.type !== 'Zone' && o.visible && o.width > 0) : [];
-    return { view: { w: hud.scale.width, h: hud.scale.height }, parts: parts.map((o) => { const r = o.getBounds(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }) };
+    return { view: { w: hud.cameras.main.width, h: hud.cameras.main.height }, parts: parts.map((o) => { const r = o.getBounds(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }) };
   });
   const over = menu.parts.filter((p) => boxHit(p, SCORE) || left.some((c) => circleHit(c, p)));
   const off = menu.parts.filter((p) => p.x < 0 || p.y < 0 || p.x + p.w > menu.view.w || p.y + p.h > menu.view.h);

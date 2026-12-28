@@ -441,8 +441,10 @@ async function phone(browser) {
   const cam = await t.hook(() => window.__coinChase.elements().camera);
   const r = (await t.room('A')).rect;
   const buttons = Object.fromEntries(info.buttons.map((b) => [b.name, b]));
-  const screen = { left: r.x - cam.x, right: r.x + r.w - cam.x };
-  check('[phone] the whole room is on screen', screen.left >= 0 && screen.right <= info.view.width && r.y >= 0 && r.y + r.h <= info.view.height, `${screen.left.toFixed(0)} to ${screen.right.toFixed(0)} of ${info.view.width.toFixed(0)}`);
+  // On the canvas, where the controls are placed: the camera shows only the picture.
+  const { picture } = info.view;
+  const screen = { left: picture.x + r.x - cam.x, right: picture.x + r.x + r.w - cam.x };
+  check('[phone] the whole room is on screen', screen.left >= picture.x && screen.right <= picture.x + picture.width && r.y >= 0 && r.y + r.h <= info.view.height, `${screen.left.toFixed(0)} to ${screen.right.toFixed(0)} of ${info.view.width.toFixed(0)}`);
   const pad = buttons.pad;
   check('[phone] the pad and the jump and hand buttons sit clear of the room', pad.x + pad.size / 2 <= screen.left && buttons.action.x - buttons.action.size / 2 >= screen.right && buttons.jump.x - buttons.jump.size / 2 >= screen.right);
   const k = (await page.locator('canvas').boundingBox()).width / info.view.width;

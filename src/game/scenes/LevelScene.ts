@@ -9,6 +9,7 @@ import { ensureLevelTextures } from '../art/levelArt';
 import { audio, levelTrack } from '../audio';
 import { go, raceStartStop, SCENE } from '../flow';
 import { input } from '../input';
+import { framePicture, PICTURE_EVENT } from '../ui/picture';
 import { CAT_WINDOWS } from '../../levels/ladder';
 import { showThiefAlert } from '../level/alert';
 import { ActionPrompts } from '../level/actionPrompts';
@@ -165,6 +166,11 @@ export class LevelScene extends Phaser.Scene {
   }
 
   create(): void {
+    // Before anything that measures the view. On a touch screen the level keeps to the middle.
+    framePicture(this);
+    this.game.events.on(PICTURE_EVENT, this.reframe, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(PICTURE_EVENT, this.reframe, this));
+    if (!this.scene.isActive(SCENE.pads)) this.scene.launch(SCENE.pads);
     const level = this.level;
     this.stepHooks = [];
     this.hurtHandler = null;
@@ -275,6 +281,16 @@ export class LevelScene extends Phaser.Scene {
     if (this.wantsPeek) this.startPeek();
     else this.beginPlay();
     this.dark = level.dark ? new Dark(this) : null; // after the fly-over has started, so it lifts for it
+  }
+
+  /** The window changed, or touch switched on: the view keeps its middle, even while the level is held. */
+  private reframe(): void {
+    const cam = this.cameras.main;
+    const was = cam.width;
+    framePicture(this);
+    cam.scrollX += (was - cam.width) / 2;
+    this.background.update(0);
+    this.dark?.update(0, false);
   }
 
   /** The HUD, the level's music and the first greeting. */

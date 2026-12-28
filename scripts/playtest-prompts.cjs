@@ -64,7 +64,8 @@ async function open(browser, label, options, touch) {
     }));
     if (!prompt) return ['no bubble'];
     const box = prompt.box;
-    const round = (b) => ({ x: b.x - b.r, y: b.y - b.r, w: b.r * 2, h: b.r * 2 });
+    // The bubble is measured from the picture's corner; the controls are placed on the canvas.
+    const round = (b) => ({ x: b.x - b.r - view.picture.x, y: b.y - b.r, w: b.r * 2, h: b.r * 2 });
     const others = [
       ['score', { x: 14, y: 12, w: 286, h: 46 }],
       ...layout.boxes.map((b) => [b.name, b]),
@@ -76,7 +77,7 @@ async function open(browser, label, options, touch) {
       ['hero', { x: player.x - 14, y: player.top, w: 28, h: player.bottom - player.top }],
     ];
     const bad = others.filter(([, b]) => hits(box, b)).map(([name]) => name);
-    if (box.x < 0 || box.y < 0 || box.x + box.w > view.width || box.y + box.h > view.height) bad.push('off screen');
+    if (box.x < 0 || box.y < 0 || box.x + box.w > view.picture.width || box.y + box.h > view.height) bad.push('off screen');
     return bad;
   };
 

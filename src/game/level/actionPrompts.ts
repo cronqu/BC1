@@ -250,9 +250,10 @@ export class ActionPrompts {
     if (arrow) boxes.push(arrow);
     if (!this.level.scene.isActive(SCENE.hud)) return boxes;
     const hud = this.level.scene.get(SCENE.hud) as HudScene;
-    for (const b of hud.buttons) if (b.visible) boxes.push({ x: b.x - b.r, y: b.y - b.r, w: b.r * 2, h: b.r * 2 });
+    const left = hud.pictureLeft; // the controls are placed on the canvas
+    for (const b of hud.buttons) if (b.visible) boxes.push({ x: b.x - b.r - left, y: b.y - b.r, w: b.r * 2, h: b.r * 2 });
     const pad = hud.pad;
-    if (pad?.visible) boxes.push({ x: pad.x - pad.r, y: pad.y - pad.r, w: pad.r * 2, h: pad.r * 2 });
+    if (pad?.visible) boxes.push({ x: pad.x - pad.r - left, y: pad.y - pad.r, w: pad.r * 2, h: pad.r * 2 });
     for (const b of hud.badges) boxes.push(b);
     if (hud.floorWords) boxes.push({ x: 14, y: 62, w: 160, h: 40 });
     const bar = hud.raceBoxes.bar;

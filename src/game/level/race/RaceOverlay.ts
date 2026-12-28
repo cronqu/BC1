@@ -7,8 +7,11 @@ import { FONT, ui, type RaceBanner } from '../../shared';
 import { bevel, faceTexture } from '../../ui/widgets';
 
 /** The bar stays between the pause button and notes above, and the jump button below. */
-const BAR = { top: 162, bottom: 420, fromRight: 30 };
+export const BAR = { top: 162, bottom: 420, fromRight: 30 };
 const BUTTON = { w: 260, h: 70 };
+
+/** The space the bar takes with its usual place at `x`, rivals aside. */
+export const raceBarBox = (x: number) => ({ x: x - 62, y: BAR.top - 26, w: 80, h: BAR.bottom - BAR.top + 40 });
 const INK = STYLE.ink;
 
 const box = (r: Phaser.Geom.Rectangle) => ({ x: r.x, y: r.y, w: r.width, h: r.height });
@@ -21,6 +24,8 @@ export class RaceOverlay {
   private panel: Phaser.GameObjects.Container | null = null;
   private shown: RaceBanner | null = null;
   private counted = '';
+  /** Where the bar stands, if the touch buttons push it in from the right edge. */
+  private barAt: number | null = null;
   private onKey = (e: KeyboardEvent): void => {
     if (ui.paused || e.repeat || !this.shown?.button) return;
     if (e.code !== 'Enter' && e.code !== 'NumpadEnter' && e.code !== 'Space') return;
@@ -49,16 +54,22 @@ export class RaceOverlay {
 
   /** Where things are, for the development test hooks. */
   get boxes(): { bar: { x: number; y: number; w: number; h: number } | null; count: string; countBox: { x: number; y: number; w: number; h: number } | null; button: { x: number; y: number; w: number; h: number } | null } {
-    const { width, height } = this.scene.scale;
+    const { width, height } = this.scene.cameras.main;
     return {
-      bar: ui.race ? { x: width - BAR.fromRight - 62, y: BAR.top - 26, w: 80, h: BAR.bottom - BAR.top + 40 } : null,
+      bar: ui.race ? raceBarBox(this.barX) : null,
       count: this.count.visible ? this.count.text : '',
       countBox: this.count.visible ? box(this.count.getBounds()) : null,
       button: this.shown?.button ? { x: width / 2, y: height / 2 - 6, w: BUTTON.w, h: BUTTON.h } : null,
     };
   }
 
-  layout(): void {
+  private get barX(): number {
+    return this.barAt ?? this.scene.cameras.main.width - BAR.fromRight;
+  }
+
+  /** `barAt` moves the bar in from its place by the right edge. */
+  layout(barAt: number | null = null): void {
+    this.barAt = barAt;
     this.shown = null; // rebuilt at the new size on the next update
     this.panel?.destroy();
     this.panel = null;
@@ -66,7 +77,7 @@ export class RaceOverlay {
 
   update(): void {
     const race = ui.race;
-    const { width, height } = this.scene.scale;
+    const { width, height } = this.scene.cameras.main;
     const visible = !ui.paused;
 
     const count = race?.count ?? '';
@@ -96,7 +107,7 @@ export class RaceOverlay {
       for (const face of this.faces.values()) face.setVisible(false);
       return;
     }
-    const x = this.scene.scale.width - BAR.fromRight;
+    const x = this.barX;
     const { top, bottom } = BAR;
     this.rail.setVisible(true).setPosition(x, (top + bottom) / 2);
     // Finish flag on top: a little chequered square.
@@ -128,7 +139,7 @@ export class RaceOverlay {
   }
 
   private makePanel(banner: RaceBanner): Phaser.GameObjects.Container {
-    const { width, height } = this.scene.scale;
+    const { width, height } = this.scene.cameras.main;
     const w = Math.min(width - 150, 600);
     const top = height / 2 - 190;
     const h = banner.button ? 232 : 148;

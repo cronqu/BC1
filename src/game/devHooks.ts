@@ -22,6 +22,21 @@ import { EVENTS, ui } from './shared';
 export function installDevHooks(game: Phaser.Game): void {
   const level = (): LevelScene => game.scene.getScene('Level') as LevelScene;
   const hud = (): HudScene => game.scene.getScene('Hud') as HudScene;
+  /** The rectangle of the canvas the level shows in. */
+  const picture = () => {
+    const { x, y, width, height } = level().cameras.main;
+    return { x, y, width, height };
+  };
+  /** The rectangle of the canvas the HUD is laid out on. */
+  const hudView = () => {
+    const { x, y, width, height } = hud().cameras.main;
+    return { x, y, width, height };
+  };
+  /** The race HUD's places, with the button to tap on the canvas like the other buttons. */
+  const raceBoxes = () => {
+    const boxes = hud().raceBoxes;
+    return { ...boxes, button: boxes.button && { ...boxes.button, x: boxes.button.x + hud().pictureLeft } };
+  };
 
   const counts = (): Record<string, number> => ({
     notices: document.querySelectorAll('#rotate-notice').length,
@@ -175,7 +190,7 @@ export function installDevHooks(game: Phaser.Game): void {
         raceTuning.speedMultiplier = m;
       },
       skipCountdown: () => level().race?.skipCountdown(),
-      hud: () => hud().raceBoxes,
+      hud: raceBoxes,
     },
     listenerCounts: counts,
     /** Throws the current game away and starts a level in a new one. */
@@ -275,10 +290,13 @@ export function installDevHooks(game: Phaser.Game): void {
     },
     session: () => ({ hasGame: session.hasGame, slot: session.slot, state: session.state }),
     messages: () => hud().messages,
-    /** Where messages, the countdown, the progress bar and the player are, in game pixels. */
+    /**
+     * Where messages, the countdown, the progress bar and the player are, in game pixels from the picture's
+     * corner. The buttons, the pad and the race's Continue button are on the canvas, where a finger taps.
+     */
     layout: () =>
       game.scene.isActive('Hud')
-        ? { boxes: hud().messageBoxes, race: hud().raceBoxes, player: ui.player, buttons: hud().buttons, pad: hud().pad }
+        ? { picture: picture(), hudView: hudView(), boxes: hud().messageBoxes, race: raceBoxes(), player: ui.player, buttons: hud().buttons, pad: hud().pad }
         : null,
     menu: () => hud().menu,
     teleport: (x: number, y: number) => level().teleport(x, y),
@@ -330,7 +348,7 @@ export function installDevHooks(game: Phaser.Game): void {
       const l = level();
       return {
         ...l.level,
-        view: { width: game.scale.width, height: game.scale.height },
+        view: { width: game.scale.width, height: game.scale.height, picture: picture() },
         bridgesOpen: l.level.bridges.filter((b) => l.isBridgeOpen(b.id)).map((b) => b.id),
         buttons: [
           ...(hud().buttons ?? []),

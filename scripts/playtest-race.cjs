@@ -342,11 +342,12 @@ async function opening(browser, tag) {
   const boxes = await t.hook(() => window.__coinChase.race.hud());
   const data = await t.info();
   const bar = boxes.bar;
-  const inView = bar.x >= 0 && bar.x + bar.w <= data.view.width && bar.y >= 0 && bar.y + bar.h <= data.view.height;
+  const inView = bar.x >= 0 && bar.x + bar.w <= data.view.picture.width && bar.y >= 0 && bar.y + bar.h <= data.view.height;
   const clear = data.buttons.every((b) => {
     if (tag === 'desktop' && b.name !== 'pause') return true;
     const half = b.size / 2;
-    return b.x + half <= bar.x || b.x - half >= bar.x + bar.w || b.y + half <= bar.y || b.y - half >= bar.y + bar.h;
+    const x = b.x - data.view.picture.x; // the bar is measured from the picture's corner
+    return x + half <= bar.x || x - half >= bar.x + bar.w || b.y + half <= bar.y || b.y - half >= bar.y + bar.h;
   });
   ok('the progress bar is on screen and clear of the buttons', inView && clear);
   if (tag === 'phone') {

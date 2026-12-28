@@ -124,8 +124,10 @@ async function run(browser, tag, options) {
   /** The arrow badge must not sit on the direction pad or a button. */
   const clear = async (name) => {
     const { arrow } = await manor();
-    const covered = (await info()).buttons.filter(
-      (b) => b.visible && Math.abs(b.x - arrow.x) < b.size / 2 + 28 && Math.abs(b.y - arrow.y) < b.size / 2 + 28,
+    const data = await info();
+    const covered = data.buttons.filter(
+      // The arrow is measured from the picture's corner; the controls are placed on the canvas.
+      (b) => b.visible && Math.abs(b.x - data.view.picture.x - arrow.x) < b.size / 2 + 28 && Math.abs(b.y - arrow.y) < b.size / 2 + 28,
     );
     ok(`${name}: the arrow badge is clear of the pad and buttons, below the score`, arrow.y >= 100 && !covered.length, `${arrow.x.toFixed(0)},${arrow.y.toFixed(0)} ${covered.map((b) => b.name).join()}`);
   };

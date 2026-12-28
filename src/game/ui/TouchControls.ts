@@ -1,10 +1,12 @@
 /**
  * The on-screen controls, laid out like a handheld console: a four-way pad under the left thumb,
- * jump and "use" on a diagonal under the right thumb, and pause at the top right.
+ * jump and "use" on a diagonal under the right thumb, and pause at the top right. Where the screen
+ * allows, they sit on panels beside the picture (rules/panels.ts).
  * Every finger is read each frame, and the result is fed to the touch input source.
  */
 import Phaser from 'phaser';
 import { CONFIG } from '../../config';
+import { controlSizes, controlSpots, pictureLayout } from '../../rules/panels';
 import { canvasTexture, circle, css, gradient, path, roundRect } from '../art/canvas';
 import { touchSource } from '../input';
 import type { Button } from '../input/InputState';
@@ -179,6 +181,8 @@ export class TouchControls {
   /** Fingers that pressed "use" while it was bright. */
   private armed = new Set<number>();
   private slack = 0;
+  /** The picture's left edge: the hero's place is measured from it. */
+  private pictureLeft = 0;
 
   constructor(private scene: Phaser.Scene) {
     const names: Button[] = ['left', 'right', 'jump', 'up', 'down', 'action', 'pause'];
@@ -196,6 +200,13 @@ export class TouchControls {
     }
   }
 
+  destroy(): void {
+    this.padView.destroy();
+    this.halo.destroy();
+    for (const { view } of this.views.values()) view.destroy();
+    this.views.clear();
+  }
+
   button(name: Button): TouchButton {
     return this.buttons.find((b) => b.name === name)!;
   }
@@ -203,11 +214,12 @@ export class TouchControls {
   /** Places everything for the screen size. `shown` is CSS pixels per game pixel. */
   layout(width: number, height: number, shown: number, touch: boolean): void {
     const T = CONFIG.touch;
-    const radius = (design: number, minCss: number): number => Math.ceil(Math.max(design, minCss / shown) / 2);
-    this.slack = T.gap / 2;
-
-    const padR = radius(T.padSize, T.padMinCssPx);
-    Object.assign(this.pad, { x: T.margin + padR, y: height - T.margin - padR, r: padR });
+    const spots = controlSpots(width, height, shown, touch);
+    const { slack, useR } = controlSizes(shown);
+    this.slack = slack;
+    this.pictureLeft = pictureLayout(width, shown, touch).left;
+    const padR = spots.pad.r;
+    Object.assign(this.pad, spots.pad);
     this.padView.setPosition(this.pad.x, this.pad.y);
     this.padFace.setTexture(padTexture(this.scene, padR));
     for (const arm of Object.values(this.arms)) arm.setTexture(armTexture(this.scene, padR));
@@ -224,19 +236,9 @@ export class TouchControls {
       });
     });
 
-    const jumpR = radius(T.jumpSize, T.jumpMinCssPx);
-    const useR = radius(T.useSize, T.useMinCssPx);
-    const inset = height - T.margin - jumpR * 2 >= T.raceBarBottom ? T.margin : T.rightInset;
-    const jump = { x: width - inset - jumpR, y: height - T.margin - jumpR, r: jumpR };
-    const apart = jumpR + useR + this.slack * 2 + T.betweenCssPx / shown;
-    const tilt = Phaser.Math.DegToRad(T.useAngleDeg);
-    Object.assign(this.button('jump'), jump);
-    Object.assign(this.button('action'), { x: jump.x - Math.cos(tilt) * apart, y: jump.y - Math.sin(tilt) * apart, r: useR });
-
-    // Mouse players get a small pause button.
-    const pauseR = touch ? radius(T.buttonSize, T.minCssPx) : CONFIG.hud.desktopPauseSize / 2;
-    const edge = touch ? T.margin : 14;
-    Object.assign(this.button('pause'), { x: width - edge - pauseR, y: edge + pauseR, r: pauseR });
+    Object.assign(this.button('jump'), spots.jump);
+    Object.assign(this.button('action'), spots.action);
+    Object.assign(this.button('pause'), spots.pause);
 
     for (const [name, { view, face }] of this.views) {
       const b = this.button(name);
@@ -271,7 +273,8 @@ export class TouchControls {
     const { x, y, r } = this.pad;
     const half = CONFIG.player.width / 2;
     const hero = ui.player;
-    const behind = hero.x + half > x - r && hero.x - half < x + r && hero.bottom > y - r && hero.top < y + r;
+    const heroX = hero.x + this.pictureLeft;
+    const behind = heroX + half > x - r && heroX - half < x + r && hero.bottom > y - r && hero.top < y + r;
     this.padView.setVisible(playing).setAlpha(behind ? CONFIG.touch.padCoveringAlpha : 1);
     for (const b of this.buttons) {
       b.visible = b.name === 'pause' ? state.open && state.canPause : playing;
