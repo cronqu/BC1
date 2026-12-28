@@ -3,6 +3,7 @@
  * it appears near a hazard. Coin ids starting "m" lie on the main path, "o" are optional extras.
  */
 import { NAMES } from '../names';
+import { moveCoins, type CoinMoves } from './moveCoins';
 import type { CoinData, LevelData } from './types';
 
 const GROUND = 420;
@@ -81,10 +82,27 @@ const optional: Point[] = [
   ...row(9700, 312, 3, 30),
 ];
 
-const coins: CoinData[] = [
-  ...main.map(([x, y], i) => ({ id: `m${i}`, x, y })),
-  ...optional.map(([x, y], i) => ({ id: `o${i}`, x, y })),
-];
+// Moved from before Maya to past her, so that she is met before 100 points (CONFIG.points.beforeCompanionMax).
+const pastMaya: CoinMoves = {
+  // Past the helper, to the snowy hollow
+  m0: [8152, 396], m4: [8180, 396], m5: [8208, 396],
+  // The flat before the cracking bridges
+  m10: [8385, 396], m12: [8421, 396], m15: [8457, 396],
+  // A jump arc on the last ice
+  m19: [9390, 384], m22: [9425, 354], o8: [9460, 344], o10: [9495, 354], o11: [9530, 384],
+  // Before the helper on the ice
+  m26: [9716, 396], m28: [9752, 396], m30: [9788, 396],
+  // Towards the tall building
+  o13: [10124, 396], o15: [10156, 396], o17: [10188, 396],
+};
+
+const coins: CoinData[] = moveCoins(
+  [
+    ...main.map(([x, y], i) => ({ id: `m${i}`, x, y })),
+    ...optional.map(([x, y], i) => ({ id: `o${i}`, x, y })),
+  ],
+  pastMaya,
+);
 
 export const iceWorld: LevelData = {
   name: NAMES.worlds.ice,

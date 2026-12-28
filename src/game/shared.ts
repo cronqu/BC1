@@ -53,6 +53,6 @@ export const EVENTS = {
   ride: 'coin:ride', // Maya mode has started
 } as const;
 
-export type HintId = 'ladderSlide' | 'ladderRoll' | 'dark' | 'lantern' | 'ghost' | 'move' | 'jump' | 'climb' | 'ice' | 'crumble' | 'quicksand' | 'storm' | 'glide' | 'mopped';
+export type HintId = 'ladderSlide' | 'ladderRoll' | 'dark' | 'lantern' | 'ghost' | 'move' | 'jump' | 'climb' | 'ice' | 'crumble' | 'quicksand' | 'storm' | 'glide' | 'mopped' | 'maya' | 'mayaManor';
 
 export const FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';

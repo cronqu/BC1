@@ -6,6 +6,7 @@
  * cost a life. Coin ids starting "m" lie on the main path, "o" are optional extras.
  */
 import { NAMES } from '../names';
+import { moveCoins, type CoinMoves } from './moveCoins';
 import type { CoinData, GhostData, LanternData, LevelData, LightData, Platform, RailData } from './types';
 
 const GROUND = 420;
@@ -95,10 +96,21 @@ const optional: Point[] = [
   ...row(8845, 280, 4, 45),
 ];
 
-const coins: CoinData[] = [
-  ...main.map(([x, y], i) => ({ id: `m${i}`, x, y })),
-  ...optional.map(([x, y], i) => ({ id: `o${i}`, x, y })),
-];
+// Moved from before Maya to past her, so that she is met before 100 points (CONFIG.points.beforeCompanionMax).
+const pastMaya: CoinMoves = {
+  // A higher line past the little hollow
+  m1: [7690, 340], m5: [7724, 340], m7: [7758, 340], m13: [7792, 340],
+  // After the lantern before the ferry
+  m28: [8640, 396], o6: [8672, 396], o8: [8704, 396], o10: [8736, 396],
+};
+
+const coins: CoinData[] = moveCoins(
+  [
+    ...main.map(([x, y], i) => ({ id: `m${i}`, x, y })),
+    ...optional.map(([x, y], i) => ({ id: `o${i}`, x, y })),
+  ],
+  pastMaya,
+);
 
 const lantern = (id: string, x: number, y = GROUND, lit = true): LanternData => ({ id, x, y, lit });
 

@@ -1,9 +1,11 @@
 /* Browser playtest of Maya mode and the "cinnamon" things in the eight real worlds. Usage: node scripts/playtest-companion.cjs [base URL]
-   ONLY=ice,cube limits the worlds; PART=desktop or PART=phone runs one half. */
+   ONLY=ice,cube limits the worlds; PART=desktop or PART=phone runs one half. ONLY_WAITS=1 runs just the checks
+   of the thief's wait for Maya (and the things), NO_WAITS=1 all but those. */
 const path = require('node:path');
 const fs = require('node:fs');
 const { chromium } = require('playwright');
 const { driver } = require('./playtest-ice.cjs');
+const { player } = require('./playtest-secrets.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
 const SHOTS = path.join(__dirname, '..', 'playtest-shots');
@@ -11,6 +13,11 @@ const DESKTOP = { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 }
 const PHONE = { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
 const PROMPT = 'Woof! Who is hiding here? Walk in to find Maya!';
 const RIDE_MS = 20000;
+/** How far beyond her hiding place counts as walked past (CONFIG.companion.passPx). */
+const PASS = 260;
+/** The thief's wait for her (CONFIG.companion.waitHint). */
+const WAIT_HINT = 'Woof! Maya is hiding up ahead. Follow her barks!';
+const ATTIC_HINT = 'Woof! Maya is hiding in the attic. Listen for her barks!';
 const results = [];
 const errors = [];
 
@@ -93,9 +100,10 @@ async function open(browser, label, options) {
       }
       return out;
     });
+  // This script is about her, so its score shortcuts keep the thief's wait for her as a player would find it.
   const calm = () =>
     hook(() => {
-      window.__coinChase.setScore(0);
+      window.__coinChase.setScore(0, { keepWait: true });
       window.__coinChase.setLives(8);
     });
   const start = async (id) => {
@@ -156,7 +164,7 @@ async function things(t, w) {
 }
 
 /** From below the nook (or the foot of the attic's ladder) to sitting on Maya, by real input. */
-async function mount(t, w, spot) {
+async function mount(t, w, spot, { calm = true } = {}) {
   const riding = async () => (await t.look()).m.riding;
   for (let attempt = 0; attempt < 5; attempt++) {
     if (w.name === 'mansion') {
@@ -169,7 +177,7 @@ async function mount(t, w, spot) {
     } else {
       // A running jump from a little way off lands on the ledge.
       await t.teleport(spot.x - 135, spot.y + 92, 450);
-      await t.calm();
+      if (calm) await t.calm();
       await t.press('right');
       await t.press('jump');
       await t.poll(riding, 900);
@@ -533,6 +541,261 @@ async function alert(t, w) {
   check(`${t.label} ${w.name} alert: and the race follows`, raced);
 }
 
+// ----- The thief's call waits for Maya -----
+
+/** A score over the target, with the wait for her left as it is. */
+const over = (t) =>
+  t.hook(() => {
+    window.__coinChase.setLives(8);
+    window.__coinChase.setScore(130, { keepWait: true });
+  });
+const wordsFor = (w) => (w.name === 'mansion' ? ATTIC_HINT : WAIT_HINT);
+const hintNow = (t) => t.hook(() => window.__coinChase.messages().hint);
+
+/** Watches for `ms`: true when neither the hint nor the thief's call shows in that time. */
+async function quietFor(t, w, ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if ((await hintNow(t)) === wordsFor(w) || (await t.state()).alerting) return false;
+    await t.wait(100);
+  }
+  return true;
+}
+
+/** Score over the target before she is reached: the hint, no call. Then found and ridden: the call follows. */
+async function waitThenRide(t, w, name) {
+  await t.start(w.level ?? `world:${w.name}`);
+  const spot = (await t.info()).companion;
+  await t.wait(600);
+  await over(t);
+  const said = await t.poll(async () => (await hintNow(t)) === wordsFor(w), 5000);
+  const s = await t.look();
+  check(`${name}: over 100 before Maya there is no call, and one hint says where she is`, said && !s.s.alerting && s.m.awaited && s.m.hinted, `"${await hintNow(t)}", score ${s.score}`);
+  const found = await mount(t, w, spot, { calm: false });
+  await t.wait(500);
+  const on = await t.look();
+  check(`${name}: found and ridden, the hint goes and there is still no call`, found && on.m.riding && !on.s.alerting && (await hintNow(t)) !== wordsFor(w) && on.score >= 100, `score ${on.score}, hint "${await hintNow(t)}"`);
+  await t.hook(() => window.__coinChase.setRideTime(700));
+  if (w.name === 'mansion') {
+    await t.poll(async () => (await t.look()).m.phase === 'done', 6000);
+    check(`${name}: after the ride there is no automatic call here, and the hint does not return`, await quietFor(t, w, 3000));
+    return;
+  }
+  const called = await t.poll(async () => (await t.state()).alerting, 8000);
+  const after = await t.look();
+  check(`${name}: and the thief's call starts when the ride ends`, called && after.m?.phase === 'done', `phase ${after.m?.phase}`);
+}
+
+/**
+ * Real input from just before her ledge, along the ground under it, to beyond the pass point. It jumps only
+ * once clear of her cover, so she is never found. Returns where the hero was at each look, and what was on.
+ */
+async function walkPast(t, w, info) {
+  const spot = info.companion;
+  const seen = [];
+  await t.teleport(spot.x - 60, floorOf(w, spot), 250);
+  await t.press('right');
+  let jumping = 0;
+  let lastX = null;
+  let stuck = 0;
+  const end = Date.now() + 15000;
+  while (Date.now() < end) {
+    const now = await t.look();
+    if (!now.enemies) break; // the level has closed for the thief
+    const { s, m } = now;
+    seen.push({ x: s.x, alerting: s.alerting, passed: m.passed, phase: m.phase });
+    if (s.alerting || (w.name === 'mansion' && m.passed)) break;
+    await t.press('right');
+    const clear = s.x > spot.x + 90;
+    const enemy = now.enemies.some((e) => e.x - s.x > 25 && e.x - s.x < 120 && Math.abs(e.y - s.y) < 40);
+    const spikes = info.hazards.some((h) => h.x - s.x > 10 && h.x - s.x < 75 && Math.abs(h.y - s.y) < 40);
+    stuck = lastX !== null && Math.abs(s.x - lastX) < 2 ? stuck || Date.now() : 0;
+    lastX = s.x;
+    if (clear && s.onGround && !jumping && (enemy || spikes || (stuck && Date.now() - stuck > 200))) {
+      await t.press('jump');
+      jumping = Date.now() + 450;
+    }
+    if (jumping && Date.now() > jumping && s.onGround) {
+      await t.release('jump');
+      jumping = 0;
+    }
+    await t.wait(20);
+  }
+  await t.releaseAll();
+  return seen;
+}
+
+/** Walked past without touching her cover: the call starts once the hero is far enough beyond her. */
+async function waitThenPass(t, w, name) {
+  await t.start(w.level ?? `world:${w.name}`);
+  const info = await t.info();
+  const spot = info.companion;
+  await t.wait(600);
+  await over(t);
+  await t.poll(async () => (await hintNow(t)) === wordsFor(w), 5000);
+  const seen = await walkPast(t, w, info);
+  const before = seen.filter((q) => q.x <= spot.x + PASS - 2);
+  const far = Math.max(...seen.map((q) => q.x));
+  const early = before.some((q) => q.alerting || q.passed);
+  const last = seen.at(-1) ?? {};
+  const done = w.name === 'mansion' ? last.passed && !last.alerting : last.passed && last.alerting;
+  check(
+    `${name}: walked past her, no call until ${PASS} px beyond, then ${w.name === 'mansion' ? 'the wait is over' : 'the thief calls'}`,
+    before.length > 5 && !early && done && last.phase === 'waiting' && far > spot.x + PASS && far < spot.x + PASS + 160,
+    `${before.length} looks before, ended ${(far - spot.x).toFixed(0)} px beyond her, ${last.phase}`,
+  );
+}
+
+/** A save and a reload in the middle of the wait: still waiting, and nothing said twice. */
+async function waitThroughReload(t, w, name) {
+  const id = w.level ?? `world:${w.name}`;
+  await t.start(id);
+  // A level started by the hook is not the game's current world: make it so, or Continue goes elsewhere.
+  await t.hook((world) => {
+    const c = window.__coinChase;
+    c.setWorldIndex(c.world().worldOrder.indexOf(world));
+    c.useSlot(0);
+  }, w.name);
+  await t.wait(600);
+  await over(t);
+  const said = await t.poll(async () => (await hintNow(t)) === wordsFor(w), 5000);
+  await t.hook(() => window.dispatchEvent(new Event('pagehide')));
+  await t.page.goto(`${BASE}/?level=practice`);
+  await t.page.waitForFunction(() => window.__coinChase?.getState());
+  await t.wait(400);
+  await t.hook(() => window.__coinChase.resumeSlot(0));
+  await t.page.waitForFunction((i) => window.__coinChase.getState()?.levelId === i && window.__coinChase.companion(), id);
+  const quiet = await quietFor(t, w, 3500);
+  const back = await t.look();
+  check(`${name}: after a save and a reload it still waits, with no second hint`, said && quiet && back.m.awaited && back.m.hinted && back.score >= 100, `score ${back.score}, waiting ${back.m.awaited}`);
+  if (w.name === 'mansion') return;
+  const info = await t.info();
+  const x = info.companion.x + PASS + 30;
+  await t.teleport(x, footing(info, x, floorOf(w, info.companion)) ?? floorOf(w, info.companion), 50);
+  check(`${name}: and the reloaded wait ends beyond her as before`, await t.poll(async () => (await t.state()).alerting, 3000));
+}
+
+/** Once she has been used in this visit, 100 points calls the thief at once. */
+async function usedAlready(t, w, name) {
+  await t.start(w.level ?? `world:${w.name}`);
+  await t.hook(() => window.__coinChase.startRide(600));
+  await t.poll(async () => {
+    const { m } = await t.look();
+    return m.phase === 'done' && !m.leaving;
+  }, 8000);
+  await t.wait(400);
+  const began = Date.now();
+  await over(t);
+  if (w.name === 'mansion') {
+    check(`${name}: with her already used there is no hint and no call`, await quietFor(t, w, 2500));
+    return;
+  }
+  const called = await t.poll(async () => (await t.state()).alerting, 2500);
+  check(`${name}: with her already used, 100 points calls the thief at once`, called && (await hintNow(t)) !== wordsFor(w), `${Date.now() - began} ms`);
+}
+
+async function waits(t, w) {
+  const name = `${t.label} ${w.name} wait`;
+  for (const step of [waitThenRide, waitThenPass, waitThroughReload, usedAlready]) {
+    try {
+      await step(t, w, name);
+    } catch (e) {
+      check(`${name}: ${step.name} ran to the end`, false, e.message.split('\n')[0]);
+    }
+    await t.releaseAll();
+  }
+}
+
+/**
+ * Everything a player can have on reaching her, from nothing, in the running game: both secrets played and the
+ * stash opened by real input, and every coin up to her picked up by putting the hero on it.
+ */
+async function everything(browser, id) {
+  const name = `desktop ${id} from nothing`;
+  const context = await browser.newContext(DESKTOP);
+  const page = await context.newPage();
+  page.on('console', (m) => m.type() === 'error' && errors.push(`${name}: ${m.text()}`));
+  page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
+  await page.routeWebSocket(/.*/, () => {});
+  await page.goto(`${BASE}/?level=practice`);
+  await page.waitForFunction(() => window.__coinChase?.getState());
+  const d = await player(page, context, false);
+  await d.restart(`world:${id}`);
+  // A level started by the hook comes with a slide's bonus: this check counts from nothing.
+  await page.evaluate(() => window.__coinChase.setScore(0, { keepWait: true }));
+  const info = await d.info();
+  const spot = info.companion;
+  const stats = async () => (await d.session()).stats.coinsCollected;
+  const start = { score: (await d.state()).score, coins: await stats() };
+  let most = 0;
+  let called = false;
+  const note = async () => {
+    const s = await d.state();
+    most = Math.max(most, s.score);
+    called ||= s.alerting;
+    if (s.lives < 6) await page.evaluate(() => window.__coinChase.setLives(8));
+  };
+
+  if (id === 'ice') {
+    await d.teleport(2915);
+    await d.walk(2938);
+    await d.hop(3010, 338);
+    await d.walk(3090, { stop: false, ms: 3000 });
+    await d.until((q) => q.onGround && q.y === 420, 2000);
+    await d.chase('ice-snowfall');
+    await note();
+    await d.teleport(3940);
+    await d.walk(4000);
+    await d.hop(4095, 328);
+    await d.walk(4165);
+    await d.playChime('ice-chimes');
+  } else {
+    await d.teleport(1270);
+    await d.press('right');
+    await d.poll('desert-trail', (q) => q.playing, 3000);
+    await d.gather('desert-trail');
+    await note();
+    await d.teleport(3960);
+    await d.hop(4040, 328);
+    await d.walk(4095, { tolerance: 14 });
+    await d.press('jump');
+    await d.poll('desert-chimes', (q) => q.playing, 2000);
+    await d.release('jump');
+    await d.until((q) => q.onGround, 2000);
+    await d.playChime('desert-chimes');
+  }
+  await note();
+  const paid = (await d.all()).map((q) => q.paid);
+  check(`${name}: both secrets are played to the end`, (await d.all()).every((q) => q.finished), `paid ${paid.join(' and ')}`);
+
+  await d.teleport(info.stash.x, info.stash.y);
+  await d.tap('action');
+  await d.until((q) => q.stashTaken, 2000);
+  await note();
+  check(`${name}: the stash is opened before Maya`, (await d.state()).stashTaken && info.stash.x < spot.x);
+
+  const reach = spot.x + 74; // CONFIG.companion.touchHalfWidth
+  const left = async () => (await d.elements()).coins.filter((c) => c.x <= reach);
+  for (let round = 0; round < 3; round++) {
+    for (const coin of await left()) {
+      await d.teleport(coin.x, coin.y + 24, 60);
+      await note();
+    }
+    if (!(await left()).length) break;
+  }
+  await d.wait(1200);
+  await note();
+  const gathered = (await stats()) - start.coins;
+  const state = await d.state();
+  const look = await page.evaluate(() => window.__coinChase.companion());
+  check(
+    `${name}: every coin before her, both secrets and the stash stay under 100`,
+    start.score === 0 && (await left()).length === 0 && gathered <= 89 && gathered >= 80 && most < 100 && !called && !state.alerting && look.phase === 'waiting' && !look.passed,
+    `${gathered} gathered, score ${state.score}, highest ${most}, ${(await left()).length} left behind`,
+  );
+  await context.close();
+}
+
 /** Riding through a world's own mechanics, in the real worlds, by real input. */
 async function mechanics(t) {
   // A hint on screen as the ride starts gives the banner its place, and comes back after it. (A fresh page:
@@ -651,7 +914,9 @@ async function main() {
     for (const w of chosen) {
       try {
         if (!process.env.NO_THINGS) await things(t, w);
-        if (label === 'desktop' || w.phone) await world(t, w);
+        if (process.env.ONLY_WAITS) {
+          // just the waits below
+        } else if (label === 'desktop' || w.phone) await world(t, w);
         else {
           // Every other hiding place gets its hunt and its picture on the phone too.
           await t.start(w.level ?? `world:${w.name}`);
@@ -660,10 +925,12 @@ async function main() {
       } catch (e) {
         check(`${label} ${w.name}: ran to the end`, false, e.message.split('\n')[0]);
       }
+      await t.releaseAll();
+      if (!process.env.NO_WAITS) await waits(t, w);
     }
     if (label === 'desktop') {
       // 100 points during the ride, in three worlds; then riding through turning rooms, sand, storm and a drop.
-      for (const w of chosen.filter((q) => ['ice', 'desert', 'normal'].includes(q.name))) {
+      for (const w of chosen.filter((q) => !process.env.ONLY_WAITS && ['ice', 'desert', 'normal'].includes(q.name))) {
         try {
           await alert(t, w);
         } catch (e) {
@@ -671,7 +938,14 @@ async function main() {
         }
         await t.releaseAll();
       }
-      if (!only || only.includes('mechanics')) {
+      for (const w of chosen.filter((q) => !process.env.NO_WAITS && ['ice', 'desert'].includes(q.name))) {
+        try {
+          await everything(browser, w.name);
+        } catch (e) {
+          check(`desktop ${w.name} from nothing: ran to the end`, false, e.message.split('\n')[0]);
+        }
+      }
+      if (!process.env.ONLY_WAITS && (!only || only.includes('mechanics'))) {
         try {
           await mechanics(t);
         } catch (e) {

@@ -47,6 +47,10 @@ export interface WorldProgress {
   spentPowerUps: PowerUpId[];
   /** Maya mode (rules/companion.ts): null while the dog waits, the ride time left while riding, 0 once over. */
   companionMs: number | null;
+  /** The hero walked past Maya without finding her, so the thief's call no longer waits for her. */
+  companionPassed: boolean;
+  /** The hint that the call is waiting for her has been said. */
+  companionHinted: boolean;
 }
 
 export interface FloorVisit {

@@ -9,6 +9,7 @@
  * Coin ids starting "m" lie on the main path, "o" are optional extras.
  */
 import { NAMES } from '../names';
+import { moveCoins, type CoinMoves } from './moveCoins';
 import type { CoinData, DropData, LadderData, LevelData, Platform, Rect } from './types';
 
 /** The height of each island, from the start downwards. */
@@ -120,10 +121,21 @@ const optional: Point[] = [
   ...arc(10730, 10850, 5110, 20, 3),
 ];
 
-const coins: CoinData[] = [
-  ...main.map(([x, y], i) => ({ id: `m${i}`, x, y })),
-  ...optional.map(([x, y], i) => ({ id: `o${i}`, x, y })),
-];
+// Moved from before Maya to past her, so that she is met before 100 points (CONFIG.points.beforeCompanionMax).
+const pastMaya: CoinMoves = {
+  // The cliff top past her island
+  m0: [8366, 3196], m4: [8402, 3196], m10: [8438, 3196], m26: [8474, 3196],
+  // The landing below, and its cliff top
+  m31: [9500, 4136], m33: [9536, 4136], o2: [9620, 4136], o4: [9656, 4136], o6: [9692, 4136],
+};
+
+const coins: CoinData[] = moveCoins(
+  [
+    ...main.map(([x, y], i) => ({ id: `m${i}`, x, y })),
+    ...optional.map(([x, y], i) => ({ id: `o${i}`, x, y })),
+  ],
+  pastMaya,
+);
 
 export const fallingWorld: LevelData = {
   name: NAMES.worlds.falling,
@@ -293,7 +305,7 @@ export const fallingWorld: LevelData = {
     { kind: 'cinnamonKite', x: 1928, y: Y[1] },
     { kind: 'cinnamonAirship', x: 6065, y: Y[4] },
   ],
-  companion: { x: 8095, y: Y[4] - 92 }, // Maya, past the thief's house
+  companion: { x: 8095, y: Y[4] - 92, onward: 'down' }, // Maya, past the thief's house
   // Two hidden mini games, both short side trips before the house.
   secrets: [
     {

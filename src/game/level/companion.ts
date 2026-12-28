@@ -7,7 +7,7 @@
 import type Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import type { Rect } from '../../levels/types';
-import { barkGapMs, barkHeard, holdsThiefAlert, insideHouse, type Bark } from '../../rules/companion';
+import { alertAwaitsMaya, barkGapMs, barkHeard, holdsThiefAlert, insideHouse, isPastCompanion, waitHintDue, type Bark, type HidingSpot } from '../../rules/companion';
 import { coinBurst, MAYA, MayaView, rideAction, riderSeat, starPoof, type MayaAction } from '../art/companionArt';
 import { MAYA_COVER } from '../art/companionCovers';
 import { ensureHeroTextures } from '../art/heroArt';
@@ -20,6 +20,7 @@ import { makeCover, type Cover } from './companionCover';
 import type { PromptItem } from './actionPromptPlan';
 import { burst } from './effects';
 import { reducedMotion } from './falling';
+import { manorSetOf } from './manorLevels';
 
 const K = CONFIG.companion;
 
@@ -58,6 +59,10 @@ interface Leaving {
 export class Companion {
   /** Only world levels have Maya. */
   private readonly active: boolean;
+  /** Where she hides in this level, or null. Everything here takes her place from this field. */
+  private readonly spot: HidingSpot | null;
+  /** She hides somewhere in this world: in this level, or (the Mansion) on one of its floors. */
+  private readonly hasMaya: boolean;
   private view: MayaView | null = null;
   /** Where her picture stands now, for the test hooks. */
   private at: { x: number; y: number } | null = null;
@@ -82,14 +87,16 @@ export class Companion {
 
   constructor(private level: LevelScene) {
     this.active = level.level.kind === 'world';
+    this.spot = level.level.companion ?? null;
+    // The test Mansion's floors have no Maya; the real one has her in the attic.
+    this.hasMaya = this.active && (!!this.spot || (!!level.level.mansion && manorSetOf(level.level) === 'real'));
     // A ride carried in (a loaded game, the Mansion's elevator) goes on without a fresh fanfare.
     this.mounted = this.riding;
     ui.ride = null;
     this.publish();
     // Her pictures are painted a few at a time from the first frame on (animate), not all as the level loads.
     if (this.waiting || this.riding) this.maya();
-    const spot = level.level.companion;
-    if (this.active && spot && K.hidden) this.cover = makeCover(level, level.level.theme, spot.x, spot.y, !!level.level.dark);
+    if (this.active && this.spot && K.hidden) this.cover = makeCover(level, level.level.theme, this.spot.x, this.spot.y, !!level.level.dark);
     registerPrompt(level, (hero) => this.prompt(hero.x, hero.feetY));
   }
 
@@ -127,10 +134,21 @@ export class Companion {
     return this.active && holdsThiefAlert(session.state, { coinsFlying: this.flying, settling: this.settling });
   }
 
+  /** The thief's call is waiting until she has been reached (rules/companion.ts). */
+  get awaited(): boolean {
+    return alertAwaitsMaya(session.state, this.hasMaya);
+  }
+
+  /** The score is at the target while the call waits: a kind word about where she is, once in each visit. */
+  sayWaiting(): void {
+    if (!waitHintDue(session.state, this.hasMaya)) return;
+    session.markWaitHinted();
+    this.level.game.events.emit(EVENTS.hint, this.level.level.mansion ? 'mayaManor' : 'maya');
+  }
+
   /** Where Maya is waiting, or null once she has been found (or where there is none). */
-  get waiting(): { x: number; y: number } | null {
-    const spot = this.level.level.companion;
-    return this.active && spot && session.ridePhase === 'waiting' ? spot : null;
+  get waiting(): HidingSpot | null {
+    return this.active && session.ridePhase === 'waiting' ? this.spot : null;
   }
 
   /**
@@ -148,6 +166,7 @@ export class Companion {
       this.near = Math.hypot(c.x - spot.x, c.feetY - spot.y) <= K.hintPx;
       if (Math.abs(c.x - spot.x) <= K.touchHalfWidth && Math.abs(c.feetY - spot.y) <= K.touchReach) this.hopOn();
       else if (this.cover) this.bark(ms, spot);
+      if (isPastCompanion(spot, c.x, c.feetY)) session.passCompanion(); // nothing to do once she is found
     }
     if (this.riding && !this.mounted) this.mount();
     if (this.riding) {
@@ -280,7 +299,7 @@ export class Companion {
   }
 
   private draw(ms: number, hero: Hero): void {
-    const found = this.level.level.companion;
+    const found = this.spot;
     if (this.riding && this.emergeMs > 0 && found) {
       // She leaps out from her cover to the hero.
       const k = 1 - this.emergeMs / K.emergeMs;
@@ -355,6 +374,9 @@ export class Companion {
       popped: this.popped,
       coinsFlying: this.flying,
       holdsAlert: this.holdsAlert,
+      awaited: this.awaited,
+      passed: session.state.progress.companionPassed,
+      hinted: session.state.progress.companionHinted,
       seat: this.seat,
     };
   }

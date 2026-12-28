@@ -11,6 +11,7 @@
  * Coin ids starting "m" lie on the main path, "o" are optional extras.
  */
 import { NAMES } from '../names';
+import { moveCoins, type CoinMoves } from './moveCoins';
 import type { CoinData, DecorData, LadderData, LevelData, Platform } from './types';
 
 /** Street level. */
@@ -101,10 +102,25 @@ const optional: Point[] = [
   ...row(10880, at(9) - 90, 5, 36),
 ];
 
-const coins: CoinData[] = [
-  ...main.map(([x, y], i) => ({ id: `m${i}`, x, y })),
-  ...optional.map(([x, y], i) => ({ id: `o${i}`, x, y })),
-];
+// Moved from before Maya to past her, so that she is met before 100 points (CONFIG.points.beforeCompanionMax).
+const pastMaya: CoinMoves = {
+  // The deck past her, two rows
+  m0: [8270, 726], m10: [8306, 726], m14: [8342, 726], m18: [8378, 726], m22: [8270, 670], m25: [8306, 670], m28: [8342, 670], m30: [8378, 670], m33: [8406, 726],
+  // The near tower of the swing
+  m34: [9420, 576], m35: [9456, 576],
+  // The balcony below the rooftops
+  o1: [10100, 426], o4: [10140, 426],
+  // The far end of the rooftops
+  o7: [11080, 276], o8: [11116, 276],
+};
+
+const coins: CoinData[] = moveCoins(
+  [
+    ...main.map(([x, y], i) => ({ id: `m${i}`, x, y })),
+    ...optional.map(([x, y], i) => ({ id: `o${i}`, x, y })),
+  ],
+  pastMaya,
+);
 
 /** Scenery standing on storey n. */
 const on = (n: number, list: (Omit<DecorData, 'y'>)[]): DecorData[] => list.map((d) => ({ ...d, y: at(n) }));
@@ -315,7 +331,7 @@ export const ladderWorld: LevelData = {
   ],
   // The two things to look for come last, so nothing else stands in front of their word.
   decor: [...decor, { kind: 'cinnamonWateringCan', x: 1370, y: at(1) }, { kind: 'cinnamonLunchBox', x: 4647, y: at(5) }],
-  companion: { x: 8175, y: at(6) - 92 }, // Maya, past the thief's house
+  companion: { x: 8175, y: at(6) - 92, onward: 'up' }, // Maya, past the thief's house
   // Two hidden mini games, each up a ladder of its own, both left of the house.
   secrets: [
     {

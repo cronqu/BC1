@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config';
+import { mansionLevelIds } from '../src/game/level/mansionPlan';
 import { getLevel } from '../src/levels';
-import { validateLevel } from '../src/levels/validate';
+import { allCoins } from '../src/levels/cubeRoom';
+import type { LevelData } from '../src/levels/types';
+import { secretPayout, validateLevel } from '../src/levels/validate';
 import {
+  alertAwaitsMaya, canStartFinalRace, enterFloor, markFloorChased, markWaitHinted, passCompanion, isPastCompanion,
+  pointsBeforeCompanion, waitHintDue,
   advanceRide, barkGapMs, barkHeard, chargeBump, chargeHazard, collectCoins, completeWorld, createSaveStore, deserialize, endRide, grantPowerUp, hasPowerUp,
   hasReachedTarget, holdsThiefAlert, insideHouse, startRace, takeStash,
   popEnemy, restartWorldAfterGameOver, rideMsLeft, ridePhase, serialize, setRideTime, startRide, type StorageLike,
@@ -218,5 +223,141 @@ describe("the waiting dog's place in a level", () => {
   it('is never in a race or the Mansion lobby', () => {
     says({ ...getLevel('race:ice')!, companion: { x: 100, y: 420 } }, /world level/);
     says({ ...getLevel('world:mansion')!, companion: { x: 200, y: 420 } }, /lobby/);
+  });
+});
+
+describe("the thief's call waits for Maya", () => {
+  const spot = { x: 1000, y: 328 };
+  const { passPx, passSlackPx } = CONFIG.companion;
+  const at = (score: number) => ({ ...game(), score });
+
+  it('is switched on, and waits while she has not been reached', () => {
+    expect(CONFIG.companion.alertWaitsForMaya).toBe(true);
+    expect(passPx).toBe(260);
+    expect(alertAwaitsMaya(at(150), true)).toBe(true);
+    expect(alertAwaitsMaya(at(150), true, false)).toBe(false); // switched off
+  });
+
+  it('does not wait in a world without her, in a race, or once she has been used', () => {
+    expect(alertAwaitsMaya(at(150), false)).toBe(false);
+    expect(alertAwaitsMaya(startRace(at(150)), true)).toBe(false);
+    expect(alertAwaitsMaya(advanceRide(riding(), rideMs), true)).toBe(false);
+  });
+
+  it('leaves a ride to its own hold', () => {
+    expect(alertAwaitsMaya(riding(), true)).toBe(false);
+    expect(holdsThiefAlert(riding(), { coinsFlying: 0, settling: false })).toBe(true);
+  });
+
+  it('ends for the visit once the hero has walked past her', () => {
+    const past = passCompanion(at(40));
+    expect(alertAwaitsMaya(past, true)).toBe(false);
+    expect(ridePhase(past)).toBe('waiting'); // she can still be found
+    expect(ridePhase(startRide(past))).toBe('riding');
+    expect(passCompanion(riding()).progress.companionPassed).toBe(false); // found, not passed
+    expect(alertAwaitsMaya(completeWorld(past), true)).toBe(true);
+    expect(alertAwaitsMaya(restartWorldAfterGameOver(past), true)).toBe(true);
+  });
+
+  it('counts "past" from passPx beyond her spot', () => {
+    expect(isPastCompanion(spot, spot.x + passPx, 420)).toBe(false);
+    expect(isPastCompanion(spot, spot.x + passPx + 1, 420)).toBe(true);
+    expect(isPastCompanion(spot, spot.x - 2000, 420)).toBe(false);
+  });
+
+  it('in a world that drops or climbs, does not count an earlier storey', () => {
+    const x = spot.x + passPx + 1;
+    const down = { ...spot, onward: 'down' as const };
+    const up = { ...spot, onward: 'up' as const };
+    expect(isPastCompanion(down, x, spot.y - passSlackPx - 1)).toBe(false); // higher: before her on the way down
+    expect(isPastCompanion(down, x, spot.y - passSlackPx)).toBe(true);
+    expect(isPastCompanion(down, x, spot.y + 2000)).toBe(true);
+    expect(isPastCompanion(up, x, spot.y + passSlackPx + 1)).toBe(false); // lower: before her on the way up
+    expect(isPastCompanion(up, x, spot.y + passSlackPx)).toBe(true);
+    expect(isPastCompanion(up, x, spot.y - 2000)).toBe(true);
+  });
+
+  it('has its hint due once, when the score first reaches the target in the wait', () => {
+    expect(waitHintDue(at(99), true)).toBe(false);
+    expect(waitHintDue(at(100), true)).toBe(true);
+    expect(waitHintDue(at(100), false)).toBe(false);
+    const said = markWaitHinted(at(100));
+    expect(waitHintDue(said, true)).toBe(false);
+    expect(alertAwaitsMaya(said, true)).toBe(true); // still waiting
+    expect(waitHintDue({ ...completeWorld(said), score: 100 }, true)).toBe(true); // the next world's own
+    for (const words of [CONFIG.companion.waitHint.world, CONFIG.companion.waitHint.mansion]) expect(words).toContain('Maya');
+  });
+
+  it('is still waiting, and has said so, after a save and a load', () => {
+    const back = deserialize(serialize(markWaitHinted(at(120)), 1));
+    expect(back.ok && alertAwaitsMaya(back.state, true)).toBe(true);
+    expect(back.ok && waitHintDue(back.state, true)).toBe(false);
+    const walked = deserialize(serialize(passCompanion(at(20)), 1));
+    expect(walked.ok && alertAwaitsMaya(walked.state, true)).toBe(false);
+  });
+
+  it('upgrades a version 4 save: still waiting, nothing said', () => {
+    const old = JSON.parse(serialize({ ...at(30), version: 4 }));
+    delete old.state.progress.companionPassed;
+    delete old.state.progress.companionHinted;
+    const loaded = deserialize(JSON.stringify(old));
+    expect(loaded.ok && [loaded.state.version, loaded.state.progress.companionPassed, loaded.state.progress.companionHinted]).toEqual([CONFIG.saveVersion, false, false]);
+  });
+});
+
+describe('Maya comes before 100 points', () => {
+  /** Coins in each world, which moving them from before her to after her leaves as they were. */
+  const totals: Record<string, number> = { ice: 114, desert: 103, normal: 103, falling: 108, cube: 103, ladder: 103, scary: 104 };
+  const outdoor = Object.keys(totals).map((id) => `world:${id}`);
+  const before = (level: LevelData): number =>
+    pointsBeforeCompanion(level.companion!, {
+      coins: allCoins(level),
+      secrets: (level.secrets ?? []).map((s) => ({ x: s.x, pays: secretPayout(s) })),
+      stash: level.stash,
+    });
+
+  it.each(outdoor)('%s: from nothing, everything before her comes to 89 at most', (id) => {
+    const level = getLevel(id)!;
+    expect(CONFIG.points.beforeCompanionMax).toBe(89);
+    expect(before(level)).toBeLessThanOrEqual(CONFIG.points.beforeCompanionMax);
+    expect(allCoins(level).length).toBe(totals[id.split(':')[1]]);
+    // With the stash and both secrets before her, the rest of the way there still has coins to find.
+    expect(before(level)).toBeGreaterThan(80);
+  });
+
+  // The route goes left to right up to her, so "before her" is "to the left": nothing earlier goes further right.
+  it.each(outdoor)('%s: walking on always ends the wait', (id) => {
+    const level = getLevel(id)!;
+    const spot = level.companion!;
+    const far = spot.x + CONFIG.companion.passPx;
+    const ground = [...level.platforms, ...level.oneWay].filter((p) => p.x + p.w > far + 1);
+    expect(ground.length).toBeGreaterThan(0);
+    for (const p of ground) expect(isPastCompanion(spot, Math.max(p.x, far) + 1, p.y), `ledge at ${p.x}, ${p.y}`).toBe(true);
+    expect(level.width - far).toBeGreaterThan(400);
+  });
+
+  it('says which way the route goes in the worlds that drop and climb', () => {
+    expect(getLevel('world:falling')!.companion!.onward).toBe('down');
+    expect(getLevel('world:ladder')!.companion!.onward).toBe('up');
+  });
+
+  describe('in the Mansion, where the race is chosen in the elevator', () => {
+    const attic = getLevel('floor:attic')!;
+
+    it('needs the attic, whatever the score', () => {
+      let state = { ...game(), score: 500 };
+      for (let i = 0; i < CONFIG.mansion.floorStyles.length; i++) {
+        state = enterFloor(state, 10 + i).state;
+        if (state.mansion.currentStyle !== 'attic') state = markFloorChased(state);
+      }
+      expect(state.mansion.visits).toHaveLength(mansionLevelIds().length - 1);
+      expect(canStartFinalRace(state)).toBe(false);
+    });
+
+    it("has the attic's thief beyond her pass point, so chasing the thief walks past her", () => {
+      const { x, noticePx = CONFIG.manor.noticePx } = attic.mansion!.thief!;
+      expect(x - noticePx).toBeGreaterThan(attic.companion!.x + CONFIG.companion.passPx);
+      expect(attic.mansion!.elevators[0].x).toBeLessThan(attic.companion!.x); // and the hero arrives before her
+    });
   });
 });

@@ -103,10 +103,11 @@ describe('secrets', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('keeps 26 to 30 main-path coins before the Ice house', () => {
+  // 18, not the 26 of before: coins were thinned so that Maya comes before 100 points (tests/companion.test.ts).
+  it('keeps 18 to 30 main-path coins before the Ice house', () => {
     const ice = getLevel('world:ice')!;
     const main = ice.coins.filter((c) => c.id.startsWith('m') && c.x < ice.houses![0].x).length;
-    expect(main).toBeGreaterThanOrEqual(26);
+    expect(main).toBeGreaterThanOrEqual(18);
     expect(main).toBeLessThanOrEqual(30);
   });
 

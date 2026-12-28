@@ -4,7 +4,7 @@
  * Values marked ASSUMPTION are defaults the game's owner has not confirmed.
  */
 export const CONFIG = {
-  saveVersion: 4, // 2 added the secrets, 3 the power-ups, 4 Maya mode; older saves are upgraded on load (rules/save.ts)
+  saveVersion: 5, // 2 added the secrets, 3 the power-ups, 4 Maya mode, 5 the wait for Maya; older saves are upgraded on load
 
   points: {
     perCoin: 1,
@@ -13,6 +13,9 @@ export const CONFIG = {
     // Level design limits for every world with a house, so the stash is what usually reaches the target.
     mainCoinsBeforeHouseMax: 30, // main-path coins left of the house
     coinsBeforeHouseMax: 40, // all coins left of the house, optional ones included
+    // Every world with a Maya: from nothing, the most a player can hold on reaching her hiding place (all coins
+    // before it, both secrets and the stash), so that she is met before the 100 points that call the thief.
+    beforeCompanionMax: 89,
     openingRaceWin: 20,
     slideValues: [5, 10, 15, 20, 25, 30, 35, 40],
     portalCost: 59,
@@ -115,6 +118,15 @@ export const CONFIG = {
   companion: {
     rideMs: 20_000, // the ride
     holdThiefAlert: true, // the 100 point alert waits for the ride to end, so it keeps its full time
+    // The thief's call also waits until Maya has been reached: found and ridden, or walked past (rules/companion.ts).
+    alertWaitsForMaya: true,
+    passPx: 260, // walked past her: this far beyond her hiding place, along the route,
+    passSlackPx: 260, // and, where the route climbs or drops, no further than this behind her height
+    waitHint: {
+      world: 'Woof! Maya is hiding up ahead. Follow her barks!',
+      mansion: 'Woof! Maya is hiding in the attic. Listen for her barks!',
+      ms: 6000,
+    },
     paintEveryFrames: 2, // one of her pictures is painted every this many frames, until all are ready
     coinsPerEnemy: 10, // coins released by each enemy popped
     speedMultiplier: 1.15, // ASSUMPTION: ground speed only; a running jump carries a few pixels further, never shorter

@@ -4,6 +4,7 @@
  * alone and safe first, then in pairs. Coin ids starting "m" lie on the main path, "o" are extras.
  */
 import { NAMES } from '../names';
+import { moveCoins, type CoinMoves } from './moveCoins';
 import type { CoinData, LevelData, Platform } from './types';
 
 const GROUND = 420;
@@ -89,10 +90,25 @@ const optional: Point[] = [
   ...arc(10300, 10470, 340, 24, 6),
 ];
 
-const coins: CoinData[] = [
-  ...main.map(([x, y], i) => ({ id: `m${i}`, x, y })),
-  ...optional.map(([x, y], i) => ({ id: `o${i}`, x, y })),
-];
+// Moved from before Maya to past her, so that she is met before 100 points (CONFIG.points.beforeCompanionMax).
+const pastMaya: CoinMoves = {
+  // Before the swing into town
+  m1: [8010, 396], m15: [8044, 396], m18: [8368, 396],
+  // The street under the rooftops
+  m21: [8720, 396], m26: [8756, 396], m29: [8792, 396], m31: [8828, 396], m34: [9145, 396],
+  // Past the washing lines
+  o1: [9386, 396], o3: [9420, 396], o4: [9454, 396], o6: [9488, 396],
+  // On to the second swing
+  o7: [9522, 396], o8: [9556, 396], o18: [9590, 396],
+};
+
+const coins: CoinData[] = moveCoins(
+  [
+    ...main.map(([x, y], i) => ({ id: `m${i}`, x, y })),
+    ...optional.map(([x, y], i) => ({ id: `o${i}`, x, y })),
+  ],
+  pastMaya,
+);
 
 export const normalWorld: LevelData = {
   name: NAMES.worlds.normal,

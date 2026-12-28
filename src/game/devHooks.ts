@@ -303,7 +303,14 @@ export function installDevHooks(game: Phaser.Game): void {
     }),
     /** Gives one without winning its secret, to test what it does. */
     grantPowerUp: (id: PowerUpId) => session.grantPowerUp(id),
-    setScore: (score: number) => session.override({ score }),
+    /**
+     * Sets the score. It also ends the thief's wait for Maya (rules/companion.ts), so a score of 100 calls the
+     * race at once, as it did before there was a wait. `keepWait` leaves her to be reached first.
+     */
+    setScore: (score: number, opts: { keepWait?: boolean } = {}) => {
+      session.override({ score });
+      if (!opts.keepWait) session.passCompanion();
+    },
     setLives: (lives: number) => session.override({ lives }),
     /** Quicksand and sandstorms in this level. */
     desert() {
