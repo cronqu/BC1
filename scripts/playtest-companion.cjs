@@ -71,6 +71,7 @@ const WORLDS = [
 async function open(browser, label, options) {
   const context = await browser.newContext(options);
   await pinMaya(context);
+  await context.addInitScript(() => window.sessionStorage.setItem('coin-chase-dev-break', 'off')); // get-ready break: playtest-break.cjs
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`${label}: ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));

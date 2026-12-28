@@ -124,8 +124,9 @@ async function panelChecks(browser, size) {
   check(`${tag}: the title has a Settings button`, title.buttons.some((b) => b.id === 'settings'));
   await t.press('settings');
   let p = await t.panel();
-  const ids = ['music-down', 'music-up', 'effects-down', 'effects-up', 'mute', 'easy', 'motion', 'settings-done'];
-  check(`${tag}: one panel holds music, effects, mute, Easy mode and reduced motion`, ids.every((id) => p.buttons.some((b) => b.id === id)), p.buttons.map((b) => b.id).join());
+  // The grown-up check's own behaviour, a press that must be held, is in playtest-break.cjs.
+  const ids = ['music-down', 'music-up', 'effects-down', 'effects-up', 'mute', 'easy', 'motion', 'grownup-check', 'settings-done'];
+  check(`${tag}: one panel holds music, effects, mute, Easy mode, reduced motion and the grown-up check`, ids.every((id) => p.buttons.some((b) => b.id === id)), p.buttons.map((b) => b.id).join());
   const said = await words(t);
   check(`${tag}: its words are plain and do not judge`, /Easy mode: off/.test(said) && /More hearts and more time/.test(said) && /Reduced motion: off/.test(said) && !/beginner|too hard|baby/i.test(said), said);
   if (size === 'phone') {
@@ -161,11 +162,11 @@ async function panelChecks(browser, size) {
     // The arrows walk the panel, and Escape closes it.
     for (let i = 0; i < 9 && (await t.panel()).focus !== 'music-up'; i++) await t.key('Tab');
     const path_ = [];
-    for (const code of ['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'ArrowDown']) {
+    for (const code of ['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowDown']) {
       await t.key(code);
       path_.push((await t.panel()).focus);
     }
-    check('desktop: the arrow keys reach every part of the panel', path_.join() === 'music-down,effects-down,effects-up,mute,motion,easy,motion,settings-done', path_.join());
+    check('desktop: the arrow keys reach every part of the panel', path_.join() === 'music-down,effects-down,effects-up,mute,grownup-check,motion,easy,motion,grownup-check,settings-done', path_.join());
     await t.key('Escape');
     check('desktop: Escape closes it', (await t.menu()).buttons.some((b) => b.id === 'play'));
   }
@@ -222,7 +223,7 @@ async function saved(browser) {
   /** The object in the save that is the game itself. */
   const game = (node) => (node && typeof node === 'object' ? ('easyMode' in node ? node : Object.values(node).map(game).find(Boolean)) : undefined);
   const g = game(data);
-  check('a change is saved with the game at once, in a version 5 save', g.version === 5 && g.easyMode === true && g.settings?.reducedMotion === true && g.settings?.effectsVolume === 0.6, JSON.stringify({ version: g.version, easy: g.easyMode, settings: g.settings }));
+  check('a change is saved with the game at once, in a version 6 save', g.version === 6 && g.easyMode === true && g.settings?.reducedMotion === true && g.settings?.effectsVolume === 0.6, JSON.stringify({ version: g.version, easy: g.easyMode, settings: g.settings }));
 
   // The device settings say something else; the saved game brings its own back.
   await t.hook((k) => window.localStorage.setItem(k, JSON.stringify({ musicVolume: 0.2, effectsVolume: 0.2, muted: false, reducedMotion: false, easyMode: false })), SETTINGS);

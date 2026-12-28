@@ -1,5 +1,7 @@
-/* Browser playtest of the get-ready break and Maya's tennis ball. Usage: node scripts/playtest-break.cjs [base URL]
-   PART=desktop or PART=phone runs one size. Pictures (at twice the size) go to PLAYTEST_SHOTS, or playtest-shots/. */
+/* Browser playtest of the get-ready break and Maya's tennis ball, and of where they meet the settings, the treat
+   shop and the cheese's flight. Usage: node scripts/playtest-break.cjs [base URL]
+   PART=desktop or PART=phone runs one size; ONLY=break or ONLY=meets one half. Pictures (at twice the size) go
+   to PLAYTEST_SHOTS, or playtest-shots/. */
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
@@ -46,9 +48,11 @@ async function press(page, touch, id) {
   await page.keyboard.press('Enter');
 }
 
-/** A finger, the mouse button or a key held on the grown-up's "Yes" until `test` passes or `ms` is up. */
-async function holdYes(page, how, ms, test = async () => false) {
-  const button = (await breakInfo(page)).buttons.find((b) => b.id === 'grownup-yes');
+/**
+ * A finger, the mouse button or a key held on a button until `test` passes or `ms` is up, then `more` ms longer.
+ * `focus` says which button the keys are on, for a held key.
+ */
+async function hold(page, how, button, focus, ms, test = async () => false, more = 0) {
   let cdp = null;
   if (how === 'touch') {
     cdp = await page.context().newCDPSession(page);
@@ -57,15 +61,22 @@ async function holdYes(page, how, ms, test = async () => false) {
     await page.mouse.move(button.x, button.y);
     await page.mouse.down();
   } else {
-    for (let i = 0; i < 4 && (await breakInfo(page)).focus !== 'grownup-yes'; i++) await page.keyboard.press('Tab');
+    for (let i = 0; i < 16 && (await focus()) !== button.id; i++) await page.keyboard.press('Tab');
     await page.keyboard.down('Enter');
   }
   await until(test, ms);
+  if (more) await page.waitForTimeout(more);
   if (how === 'touch') {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await cdp.detach();
   } else if (how === 'mouse') await page.mouse.up();
   else await page.keyboard.up('Enter');
+}
+
+/** The grown-up's "Yes", held. */
+async function holdYes(page, how, ms, test) {
+  const button = (await breakInfo(page)).buttons.find((b) => b.id === 'grownup-yes');
+  await hold(page, how, button, async () => (await breakInfo(page)).focus, ms, test);
 }
 
 const phaseIs = (page, phase, ms) => until(async () => (await breakInfo(page))?.phase === phase, ms);
@@ -177,8 +188,9 @@ async function handsOffChecks(t, name, where) {
 
 const shot = (t, name) => t.page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
 
-async function open(browser, size) {
+async function open(browser, size, init = null) {
   const context = await browser.newContext({ deviceScaleFactor: 2, ...SIZES[size] });
+  if (init) await context.addInitScript(init);
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && errors.push(`${size}: ${m.text()}`));
   page.on('pageerror', (e) => errors.push(`${size}: ${e.message}`));
@@ -528,6 +540,364 @@ async function run(browser, size) {
   await t.context.close();
 }
 
+// ----- Where the break meets the settings, the treat shop and the flight -----
+
+/** Run in the page before the game: a listening point between everything the game plays and the speakers. */
+function tapSound() {
+  const connect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (!(to instanceof AudioDestinationNode)) return connect.call(this, to, ...rest);
+    const tap = this.context.createAnalyser();
+    tap.fftSize = 16384; // the last third of a second
+    connect.call(this, tap);
+    connect.call(tap, to);
+    window.__tap = tap;
+    return to;
+  };
+}
+
+/** The loudest sample that reaches the speakers in the next `ms`. */
+const loudest = (page, ms) =>
+  page.evaluate(
+    (span) =>
+      new Promise((done) => {
+        const buffer = new Float32Array(16384);
+        let top = 0;
+        const end = performance.now() + span;
+        const look = () => {
+          window.__tap?.getFloatTimeDomainData(buffer);
+          for (const v of buffer) top = Math.max(top, Math.abs(v));
+          if (performance.now() < end) requestAnimationFrame(look);
+          else done(window.__tap ? top : -1);
+        };
+        look();
+      }),
+    ms,
+  );
+const HEARD = 0.005;
+const SILENT = 0.0001;
+
+async function meets(browser, size) {
+  const t = await open(browser, size, tapSound);
+  const { page, touch, hook, saved, share, inLevel } = t;
+  const name = (what) => `${size}: ${what}`;
+  const how = touch ? 'touch' : 'mouse';
+  const ways = touch ? ['touch'] : ['keys', 'mouse'];
+  const settings = () => hook(() => window.__coinChase.settings());
+  /** The open Settings panel, on the title screen or over the pause menu. */
+  const panel = () => hook(() => window.__coinChaseMenus?.() ?? window.__coinChase.settings().panel);
+  const row = async () => (await panel()).buttons.find((b) => b.id === 'grownup-check');
+  const tap = async (id) => {
+    const now = await panel();
+    const button = now.buttons.find((b) => b.id === id);
+    if (!button) throw new Error(`no button "${id}"`);
+    if (touch) await page.touchscreen.tap(button.x, button.y);
+    else {
+      for (let i = 0; i < 16 && (await panel()).focus !== id; i++) await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+    }
+    await page.waitForTimeout(400);
+  };
+  const holdRow = async (way, ms, test, more) => hold(page, way, await row(), async () => (await panel()).focus, ms, test, more);
+  const isOn = async () => (await settings()).grownUpCheck;
+
+  /** The row on an open panel: a tap, a short hold and a slid finger leave it; a full hold switches it once. */
+  const rowChecks = async (where) => {
+    const first = await row();
+    check(
+      name(`${where}: Settings has "Grown-up check: on", as large as its other buttons`),
+      !!first && first.label.startsWith('Grown-up check: on') && (await isOn()) === true && (!touch || (first.w >= 55.9 && first.h >= 55.9)),
+      first && `${first.label.replace('\n', ' / ')}, ${first.w.toFixed(0)}x${first.h.toFixed(0)}`,
+    );
+    if (where === 'title') await shot(t, `settings-grownup-${size}`);
+    await tap('grownup-check');
+    await page.waitForTimeout(2600);
+    check(name(`${where}: a tap on the row changes nothing`), (await isOn()) === true);
+    for (const way of ways) {
+      await holdRow(way, 900);
+      await page.waitForTimeout(1600);
+      check(name(`${where}: a short hold (${way}) changes nothing`), (await isOn()) === true);
+    }
+    if (touch) {
+      const b = await row();
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x, y: b.y, id: 9 }] });
+      await page.waitForTimeout(500);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: b.x - b.w, y: b.y, id: 9 }] });
+      await page.waitForTimeout(2600);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await cdp.detach();
+      check(name(`${where}: a finger slid off the row changes nothing`), (await isOn()) === true);
+    }
+    for (const [i, way] of ways.entries()) {
+      const want = i % 2 !== 0;
+      const began = Date.now();
+      await holdRow(way, 12_000, async () => (await isOn()) === want);
+      const took = Date.now() - began;
+      await page.waitForTimeout(300);
+      const label = (await row()).label;
+      check(name(`${where}: a held press (${way}) switches it ${want ? 'on' : 'off'}`), (await isOn()) === want && label.startsWith(`Grown-up check: ${want ? 'on' : 'off'}`) && took >= 1900, `${took} ms`);
+    }
+    if ((await isOn()) === true) await holdRow(ways[0], 12_000, async () => (await isOn()) === false, 2600);
+    else await holdRow(ways[0], 12_000, async () => (await isOn()) === true, 2600);
+    await page.waitForTimeout(300);
+  };
+
+  // From the title screen.
+  await page.goto(`${BASE}/`);
+  await page.waitForFunction(() => window.__coinChaseMenus?.().scene === 'Title');
+  await page.waitForTimeout(600);
+  await tap('settings');
+  await rowChecks('title');
+  // rowChecks ends having switched it once more and held on: one change for one press.
+  const fromTitle = await isOn();
+  check(name('title: holding on after the change does not change it back'), fromTitle === (ways.length % 2 !== 0), `${fromTitle}`);
+  await page.goto(`${BASE}/`);
+  await page.waitForFunction(() => window.__coinChaseMenus?.().scene === 'Title');
+  check(name('the choice is kept after a reload'), (await isOn()) === fromTitle);
+
+  // Over the pause menu, in a game that is saved.
+  await hook(() => window.__coinChase.changeSettings({ grownUpCheck: true }));
+  await page.goto(`${BASE}/?level=practice`);
+  await page.waitForFunction(() => window.__coinChase?.getState());
+  await hook(() => {
+    window.__coinChase.newGame('world:ice');
+    window.__coinChase.useSlot(0);
+  });
+  await inLevel('world:ice');
+  await page.waitForTimeout(900);
+  /** A place given from the middle of the view, on the page. */
+  const spot = async (x, y) => {
+    const view = await hook(() => window.__coinChase.levelInfo().view);
+    const box = await page.locator('canvas').boundingBox();
+    const k = box.width / view.width;
+    return [box.x + (view.width / 2 + x) * k, box.y + (view.height / 2 + y) * k];
+  };
+  if (touch) {
+    const { pause, view } = await hook(() => ({ pause: window.__coinChase.levelInfo().buttons.find((b) => b.name === 'pause'), view: window.__coinChase.levelInfo().view }));
+    await page.touchscreen.tap(...(await spot(pause.x - view.width / 2, pause.y - view.height / 2)));
+    await page.waitForTimeout(400);
+    await page.touchscreen.tap(...(await spot(0, 219))); // the Settings line
+  } else {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    await page.keyboard.press('ArrowUp'); // wraps round to Settings, the last line
+    await page.keyboard.press('Enter');
+  }
+  await until(async () => (await settings()).panel !== null, 4000);
+  await page.waitForTimeout(500);
+  await rowChecks('pause');
+  if ((await isOn()) !== false) await holdRow(how, 12_000, async () => (await isOn()) === false);
+  const stored = () => hook(() => JSON.parse(window.localStorage.getItem('coin-chase-slot-0')).state);
+  check(name('the choice is saved with the game'), (await stored()).settings.grownUpCheck === false, JSON.stringify((await stored()).settings));
+  await tap('settings-done');
+  if (touch) await page.touchscreen.tap(...(await spot(0, -6))); // Resume
+  else await page.keyboard.press('Escape');
+  await page.waitForTimeout(500);
+
+  // With the check off the break ends with the ball, straight after "Done" or "I'm back!".
+  await share(SHARE);
+  for (const [choice, button] of [['move', 'break-done'], ['water', 'break-back']]) {
+    if (choice !== 'move') {
+      await hook(() => {
+        const c = window.__coinChase;
+        c.session().state.progress.raceActive = false;
+        c.setScore(0);
+        c.startLevel('world:ice');
+      });
+      await inLevel('world:ice');
+    }
+    await complete(t, 'ice');
+    await phaseIs(page, 'choose', 8000);
+    await settle(page);
+    // Not the hammering of a session: here Enter and a tap on a button choose. Pause keys and the corners.
+    for (const key of ['Escape', 'KeyP', 'Backspace', 'Escape']) await page.keyboard.press(key);
+    const { width, height } = page.viewportSize();
+    for (const [fx, fy] of [[0.02, 0.04], [0.98, 0.04], [0.02, 0.96], [0.98, 0.96]]) {
+      if (touch) await page.touchscreen.tap(width * fx, height * fy);
+      else await page.mouse.click(width * fx, height * fy);
+    }
+    await page.waitForTimeout(400);
+    check(name(`${choice}: Settings cannot be opened at the choice`), (await breakInfo(page))?.phase === 'choose' && (await settings()).panel === null);
+    await press(page, touch, choice);
+    await phaseIs(page, 'session', 4000);
+    await hammer(page, touch);
+    check(name(`${choice}: nor during the session`), (await breakInfo(page))?.phase === 'session' && (await settings()).panel === null && (await breakInfo(page)).buttons.length === 0);
+    await phaseIs(page, 'done', 60_000);
+    await settle(page);
+    check(name(`${choice}: with the check off the break is still owed at the end`), (await saved()).progress.breakOwed);
+    await press(page, touch, button);
+    let next = 'done';
+    await until(async () => (next = (await breakInfo(page))?.phase) !== 'done', 4000, 20);
+    check(name(`${choice}: ${choice === 'move' ? '"Done"' : '"I\'m back!"'} gives the ball at once`), next === 'ball' && (await saved()).ball !== null && !(await saved()).progress.breakOwed, next);
+    await settle(page);
+    await press(page, touch, 'break-race'); // the real way out, which forgets the keys tried above
+    await until(async () => (await t.storyId()) === 'race:ice:start', 8000);
+  }
+  await hook(() => window.__coinChase.changeSettings({ grownUpCheck: true }));
+
+  // The break's sounds, measured on their way to the speakers.
+  const sound = (patch) => hook((p) => window.__coinChase.changeSettings(p), patch);
+  const toChoose = async () => {
+    await hook(() => {
+      const c = window.__coinChase;
+      c.session().state.progress.raceActive = false;
+      c.setScore(0);
+      c.startLevel('world:ice');
+    });
+    await inLevel('world:ice');
+    await complete(t, 'ice');
+    await phaseIs(page, 'choose', 8000);
+    await settle(page);
+  };
+  await share(null); // real times: 3 s of the safety line between the first two chimes
+  await sound({ muted: false, musicVolume: 0, effectsVolume: 1 });
+  await toChoose();
+  let heard = loudest(page, 1200);
+  await press(page, touch, 'move');
+  let top = await heard;
+  check(name('effects alone: the chime as a session starts is heard'), top > HEARD, top.toFixed(4));
+  await page.waitForTimeout(400);
+  top = await loudest(page, 500);
+  check(name('and nothing else: the music is at 0'), top >= 0 && top < SILENT, top.toFixed(4));
+  top = await loudest(page, 2500);
+  check(name('the chime at the change of step is heard'), top > HEARD && (await breakInfo(page)).kind === 'move', top.toFixed(4));
+  await sound({ musicVolume: 1, effectsVolume: 0 });
+  await page.waitForTimeout(900);
+  top = await loudest(page, 1500);
+  check(name('music alone: the break\'s music follows its volume'), top > HEARD, top.toFixed(4));
+  await sound({ musicVolume: 0, effectsVolume: 0 });
+  await page.waitForTimeout(900);
+  top = await loudest(page, 900);
+  check(name('both volumes at 0: silence'), top >= 0 && top < SILENT, top.toFixed(4));
+  await sound({ musicVolume: 0.6, effectsVolume: 0.8, muted: true });
+  await toChoose();
+  heard = loudest(page, 4500);
+  await press(page, touch, 'move');
+  top = await heard;
+  check(name('sound off: two chimes and the music go unheard'), top >= 0 && top < SILENT && (await breakInfo(page)).step >= 1, `${top.toFixed(4)}, step ${(await breakInfo(page)).step}`);
+  await sound({ muted: false });
+  await page.waitForTimeout(600);
+  top = await loudest(page, 900);
+  check(name('sound on again: it is heard'), top > HEARD, top.toFixed(4));
+
+  // ----- Treats, cheese and the tennis ball -----
+
+  /** A new game standing in the desert as the second world, with Maya in her first hiding place. */
+  const fresh = async () => {
+    await page.goto(`${BASE}/?level=world:desert&position=1&maya=0`);
+    await page.waitForFunction(() => window.__coinChase?.getState()?.levelId === 'world:desert');
+    await hook(() => window.__coinChase.useSlot(0));
+    await page.waitForTimeout(900);
+    return (await saved()).worldIndex;
+  };
+  let at = await fresh();
+  check(name('the desert is the second world here'), at === 1, `world ${at}`);
+
+  /** Every box in the top row and the ride's countdown, in the picture's own pixels. */
+  const boxes = () =>
+    hook(() => {
+      const c = window.__coinChase;
+      const { picture, buttons } = c.layout();
+      const list = [{ name: 'score', x: 0, y: 0, w: 300, h: 58 }];
+      for (const b of c.powerUps().badges) list.push({ name: `badge ${b.id}`, ...b });
+      const held = c.shop().hud;
+      if (held) list.push({ name: 'treats and cheese', x: held.x, y: held.y, w: held.w, h: held.h });
+      const ball = c.ball();
+      if (ball?.held) list.push({ name: 'tennis ball', x: ball.x - 17, y: ball.y - 17, w: 34, h: 34 });
+      const ride = c.companion()?.hud;
+      if (ride) list.push({ name: 'ride timer', x: ride.x, y: ride.y, w: ride.w, h: ride.h });
+      const pause = buttons.find((b) => b.name === 'pause');
+      if (pause?.visible && pause.x - picture.left - pause.r < picture.width) {
+        list.push({ name: 'pause', x: pause.x - picture.left - pause.r, y: pause.y - pause.r, w: pause.r * 2, h: pause.r * 2 });
+      }
+      return { list, width: picture.width };
+    });
+  const tidy = async (what, want) => {
+    const { list, width } = await boxes();
+    const over = [];
+    list.forEach((a, i) => {
+      for (const b of list.slice(i + 1)) {
+        if (a.x < b.x + b.w - 0.5 && a.x + a.w > b.x + 0.5 && a.y < b.y + b.h - 0.5 && a.y + a.h > b.y + 0.5) over.push(`${a.name} on ${b.name}`);
+      }
+    });
+    const missing = want.filter((n) => !list.some((b) => b.name === n));
+    const out = list.filter((b) => b.x < 0 || b.x + b.w > width + 0.5).map((b) => b.name);
+    check(name(what), over.length === 0 && missing.length === 0 && out.length === 0,
+      over.length + missing.length + out.length ? `${over.join(', ')}; missing ${missing.join()}; outside ${out.join()}` : list.map((b) => `${b.name} ${b.x.toFixed(0)}-${(b.x + b.w).toFixed(0)}`).join(', '));
+  };
+
+  await hook((i) => {
+    window.__coinChase.session().state.ball = i - 1;
+    window.__coinChase.setShop({ treats: 4, cheese: true });
+  }, at);
+  await page.waitForTimeout(500);
+  const ALL = ['treats and cheese', 'tennis ball'];
+  await tidy('treats, cheese and the ball sit side by side', ALL);
+  await hook(() => window.__coinChase.startRide(20_000)); // by shortcut: nothing held is used
+  await page.waitForTimeout(900);
+  await tidy('and clear of the ride\'s timer', [...ALL, 'ride timer']);
+  await shot(t, `hud-all-${size}`);
+  await hook(() => ['shield', 'bigLeaf', 'quickClimb'].forEach((id) => window.__coinChase.grantPowerUp(id)));
+  await page.waitForTimeout(900);
+  const badges = (await hook(() => window.__coinChase.powerUps().badges)).map((b) => `badge ${b.id}`);
+  await tidy(`and with ${badges.length} power-up badges before them`, [...ALL, 'ride timer', ...badges]);
+  await shot(t, `hud-all-badges-${size}`);
+
+  /** From the last moment of a winged ride to the next world, noting whether a break ever showed. */
+  const flyOn = async () => {
+    await hook(() => window.__coinChase.setRideTime(600));
+    let broke = false;
+    let flew = false;
+    let pressed = 0;
+    const world = (await saved()).worldOrder[(await saved()).worldIndex + 1];
+    await until(async () => {
+      const m = await hook(() => window.__coinChaseMenus?.() ?? null);
+      broke ||= m?.scene === 'Break';
+      flew ||= m?.scene === 'Flight';
+      if (m?.scene === 'Story' && Date.now() - pressed > 1500) {
+        pressed = Date.now();
+        await page.keyboard.press('Enter'); // skips the next world's story
+      }
+      return !m && (await t.state().catch(() => null))?.levelId === `world:${world}`;
+    }, 45_000, 100);
+    return { broke, flew, world };
+  };
+
+  // Both held on one ride.
+  at = await fresh();
+  await hook((i) => (window.__coinChase.session().state.ball = i - 1), at);
+  const plain = (await jumpHeight(t, 300)).height;
+  await hook(() => window.__coinChase.setShop({ treats: 1, cheese: true }));
+  check(name('with a ball, a treat and a cheese held, finding Maya starts the ride'), await findMaya(t));
+  let s = await saved();
+  check(
+    name('all three are taken: wings, the longer ride and the high jumps'),
+    s.ball === null && s.progress.ballRide && s.progress.companionWinged && s.progress.companionTotalMs === 25_000 && s.shop.treats === 0 && !s.shop.cheese,
+    `ball ${s.ball}, ${s.progress.companionTotalMs} ms, winged ${s.progress.companionWinged}`,
+  );
+  await page.waitForTimeout(600);
+  const high = await jumpHeight(t, 300);
+  check(name('the winged ride jumps three times as high'), high.height / plain > 2.75 && high.height / plain < 3.3, `${high.height.toFixed(0)} px against ${plain.toFixed(0)} px`);
+  let flight = await flyOn();
+  s = await saved();
+  check(name('the flight goes to the next world with no break'), flight.flew && !flight.broke && s.worldIndex === at + 1, `flight ${flight.flew}, break ${flight.broke}, world ${s.worldIndex}`);
+  check(name('no break owed after it, and no ball given'), !s.progress.breakOwed && !s.progress.raceActive && s.ball === null && (await stored()).progress.breakOwed === false, `ball ${s.ball}`);
+
+  // A ball that cannot be used yet (earned in this world) stays through a flight.
+  at = await fresh();
+  await hook((i) => {
+    window.__coinChase.session().state.ball = i;
+    window.__coinChase.setShop({ cheese: true });
+  }, at);
+  await findMaya(t);
+  flight = await flyOn();
+  s = await saved();
+  check(name('a ball held through a flight is still held, with no break owed'), flight.flew && !flight.broke && s.ball === at && !s.progress.breakOwed && (await hook(() => window.__coinChase.ball()))?.held === true, `ball ${s.ball}, world ${s.worldIndex}`);
+
+  await t.context.close();
+}
+
 module.exports = { passBreak };
 
 if (require.main === module) {
@@ -535,7 +905,10 @@ if (require.main === module) {
     fs.mkdirSync(SHOTS, { recursive: true });
     const browser = await chromium.launch();
     try {
-      for (const size of process.env.PART ? [process.env.PART] : ['desktop', 'phone']) await run(browser, size);
+      for (const size of process.env.PART ? [process.env.PART] : ['desktop', 'phone']) {
+        if (process.env.ONLY !== 'meets') await run(browser, size);
+        if (process.env.ONLY !== 'break') await meets(browser, size);
+      }
     } catch (error) {
       check('the script ran to its end', false, String(error.stack || error));
     }
