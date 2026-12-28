@@ -414,7 +414,7 @@ const TOWERS = {
   }),
   normal: (b, y) => ({
     floors: [
-      floor('crate stairs', async () => { await b.to(1135, 14); await b.hop(1215); await b.hop(1300); await b.hop(1385); }, stoodAt(y(0) - 100)),
+      floor('crate stairs', async () => { await b.to(1055, 14); await b.hop(1135); await b.hop(1220); await b.hop(1305); }, stoodAt(y(0) - 100)),
       floor('bell swing', async () => { await b.swing('bellSwing', 848, 770, 610, 500); await b.climb(170, y(2)); }, rode('bellSwing')),
       floor('window hoist', async () => { await b.lift('hoist', 1195, y(2), y(3), 1150); }, rode('hoist')),
       floor('old boards and a jump', async () => { await b.jump(598, 420); await b.climb(170, y(4)); }, all(broke('b3'), overAir(470, 580))),

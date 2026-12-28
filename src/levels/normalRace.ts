@@ -19,9 +19,16 @@ const ladder = (x: number, n: number) => ({ x, topY: at(n + 1), bottomY: at(n) }
 const plank = (id: string, x: number, n: number) => ({ id, x, y: at(n), w: 105 });
 
 type Point = [number, number];
+/**
+ * Where the lower market stack stands; the top one is 80 further on. From the top one, a jump must come down
+ * short of the rail at the tower's right side (44 high, so a hop can end on top of it). From 80 px nearer the
+ * rail than this, it did.
+ */
+const STAIRS = 1100;
+
 const coinPoints: Point[] = [
   [700, at(0) - 24], [760, at(0) - 24],
-  [1300, at(0) - 130], // on the top crate
+  [STAIRS + 120, at(0) - 130], // on the top crate
   [690, at(1) - 70], [480, at(1) - 24], // on the swing
   [700, at(2) - 24], [900, at(2) - 24],
   [895, at(3) - 24], [525, at(3) - 70], // on the old boards and over the gap
@@ -38,10 +45,10 @@ const p = (x: number, n: number, jump = false, above = 0): PathPoint => ({ x, y:
 const on = (x: number, n: number, ride: MoverData | SwingData): PathPoint => ({ x, y: at(n), ride });
 const thiefPath: PathPoint[] = [
   p(230, 0),
-  p(1140, 0),
-  p(1220, 0, true, 50), // up the crates
-  p(1300, 0, true, 100),
-  p(1370, 1, true),
+  p(STAIRS - 40, 0),
+  p(STAIRS + 40, 0, true, 50), // up the crates
+  p(STAIRS + 120, 0, true, 100),
+  p(STAIRS + 190, 1, true),
   p(850, 1),
   on(545, 1, bellSwing),
   p(170, 1),
@@ -80,7 +87,7 @@ export const normalRace: LevelData = {
   spawn: { x: 150, y: GROUND },
   platforms: [
     { x: 0, y: GROUND, w: 1500, h: 100, style: 'ground' },
-    crates(1180, 0, 50), crates(1260, 0, 100),
+    crates(STAIRS, 0, 50), crates(STAIRS + 80, 0, 100),
   ],
   oneWay: ledges,
   rails: outerRails(ledges, 90, 1420),
