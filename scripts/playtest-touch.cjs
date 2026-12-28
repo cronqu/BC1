@@ -323,7 +323,9 @@ const hits = (c, b) => {
 /** Every control against the score pill, the pause button, messages and the race bar, in game pixels. */
 async function clashes(t) {
   const [data, l] = [await t.info(), await t.layout()];
-  const pause = l.buttons.find((b) => b.name === 'pause');
+  // The controls are placed on the canvas; the HUD's boxes are measured from the picture's corner.
+  const onPicture = (b) => ({ ...b, x: b.x - l.picture.x });
+  const pause = onPicture(l.buttons.find((b) => b.name === 'pause'));
   const controls = [{ name: 'pad', ...l.pad }, ...l.buttons.filter((b) => b.name === 'jump' || b.name === 'action')];
   const things = [
     { name: 'score', ...SCORE },
@@ -333,7 +335,7 @@ async function clashes(t) {
   ];
   const list = [];
   for (const c of controls) {
-    for (const b of things) if (hits(c, b)) list.push(`${c.name} over ${b.name}`);
+    for (const b of things) if (hits(onPicture(c), b)) list.push(`${c.name} over ${b.name}`);
     if (c.x - c.r < 0 || c.y - c.r < 0 || c.x + c.r > data.view.width || c.y + c.r > data.view.height) list.push(`${c.name} off screen`);
   }
   return { list, boxes: l.boxes.map((b) => b.name), bar: !!l.race?.bar };
@@ -351,9 +353,14 @@ async function sizeChecks(browser, { tag, viewport }) {
     const smallest = Math.min(...['left', 'right', 'up', 'down', 'jump', 'action', 'pause'].map((n) => at[n].r * 2));
     check(`${tag}: every touch spot is at least 48 CSS px`, smallest >= 48, smallest.toFixed(1));
   } else check(`${tag}: the two right-hand buttons are apart`, gap >= 10, sizes);
-  const corners =
-    at.pad.x - at.pad.r < at.box.x + 40 && at.jump.x > at.box.x + at.box.width - 150 && at.box.y + at.box.height - at.jump.y - at.jump.r < 40;
-  check(`${tag}: the controls sit near the corners`, corners);
+  // With full side panels the controls sit beside the picture, low like the old corner layout; otherwise in the corners.
+  const sides = at.pad.x - at.pad.r < at.box.x + 40 && at.jump.x > at.box.x + at.box.width - 150;
+  if ((await t.layout()).picture.width < at.view.width && tag === 'phone') {
+    const high = (at.pad.y - at.box.y) / at.box.height;
+    check(`${tag}: the controls sit at the sides, low and clear of a notch`, sides && high > 0.72 && high <= 0.82, `pad ${(high * 100).toFixed(0)}% down`);
+  } else {
+    check(`${tag}: the controls sit near the corners`, sides && at.box.y + at.box.height - at.jump.y - at.jump.r < 40);
+  }
   const practice = await clashes(t);
   check(`${tag}: nothing overlaps the score, pause or hint`, practice.boxes.includes('hint') && practice.list.length === 0, practice.list.join(', '));
   if (tag === 'small phone') await t.shot('small-phone');
@@ -367,6 +374,281 @@ async function sizeChecks(browser, { tag, viewport }) {
   const race = await clashes(t);
   check(`${tag}: nothing overlaps the race bar`, race.bar && (await t.places()).pad.visible && race.list.length === 0, race.list.join(', '));
   if (tag === 'phone') await t.shot('phone-race');
+  await t.context.close();
+}
+
+// ----- The side panels -----
+
+const MIN_PICTURE = 720;
+/** Lets a test reach the game itself, to read where the HUD's own pieces are. */
+const reachGame = (page) =>
+  page.route('**/src/main.ts*', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${await response.text()}\n;window.__panelsGame = game;` });
+  });
+
+async function openPanels(browser, label, url, options = {}) {
+  const t = await open(browser, label, '/', options);
+  await reachGame(t.page);
+  await t.page.goto(`${BASE}${url}`);
+  await t.page.waitForFunction(() => window.__coinChase?.getState() && window.__coinChase.layout()?.pad.r > 0 && window.__panelsGame);
+  await t.wait(900);
+  t.panelShot = async (name) => {
+    await t.page.screenshot({ path: path.join(SHOTS, `panels-${name}.png`) });
+  };
+  return t;
+}
+
+/** The picture, the HUD's camera, the controls and every HUD piece, in game pixels. */
+async function geometry(t) {
+  const [data, l] = [await t.info(), await t.layout()];
+  const pieces = await t.hook(() => {
+    const hud = window.__panelsGame.scene.getScene('Hud');
+    const list = [];
+    const add = (o) => {
+      if (!o.visible || o.type === 'Zone') return;
+      if (o.type === 'Container') return o.list.forEach(add);
+      if (o.type === 'Graphics' || !(o.width > 0)) return;
+      const b = o.getBounds();
+      list.push({ x: b.x, y: b.y, w: b.width, h: b.height });
+    };
+    hud.children.list.forEach(add);
+    const shells = window.__panelsGame.scene.getScene('Pads').shells.map((s) => ({ x: s.x, w: s.width }));
+    return { list, shells };
+  });
+  const canvas = await t.page.locator('canvas').boundingBox();
+  return { view: data.view, picture: data.view.picture, hudView: l.hudView, l, k: canvas.width / data.view.width, ...pieces };
+}
+
+/** The pad as a whole (its four arms lie within it) and the three round buttons. */
+const controlsOf = (l) => [{ name: 'pad', ...l.pad }, ...l.buttons.filter((b) => ['jump', 'action', 'pause'].includes(b.name))];
+/** The panel width the rule asks for, from the sizes the game drew. */
+function expectedPanel(g) {
+  const { pad, buttons } = g.l;
+  const [jump, use] = ['jump', 'action'].map((n) => buttons.find((b) => b.name === n));
+  const need = Math.ceil(Math.max(pad.r * 2, jump.x - use.x + jump.r + use.r + SLACK * 2) + 24);
+  return Math.max(0, Math.min(need, Math.floor((g.view.width - MIN_PICTURE) / 2)));
+}
+
+/** The picture, the HUD and the shells agree with each other, and no HUD piece is cut off by a panel. */
+function agreement(tag, g) {
+  const { picture, hudView, view } = g;
+  const centred = Math.abs(picture.x * 2 + picture.width - view.width) < 0.5 && picture.height === view.height;
+  const shells = picture.x === 0 ? g.shells.length === 0 : g.shells.length === 2 && g.shells.every((s) => s.w === picture.x) && g.shells[1].x === picture.x + picture.width;
+  check(`${tag}: the picture is centred, the HUD keeps to it and the panels fill the rest`,
+    centred && shells && hudView.x === picture.x && hudView.width === picture.width && picture.width >= MIN_PICTURE,
+    `canvas ${view.width}, picture ${picture.x} + ${picture.width}, HUD ${hudView.x} + ${hudView.width}`);
+  const off = g.list.filter((p) => p.x < -0.5 || p.x + p.w > picture.width + 0.5 || p.y + p.h > view.height + 0.5);
+  check(`${tag}: no HUD piece lies on a panel`, g.list.length > 3 && off.length === 0, `${g.list.length} pieces, ${off.length} off the picture ${JSON.stringify(off.slice(0, 3))}`);
+}
+
+/** Each control's touch area (the drawn round and its slack) is beside the picture. */
+function inPanels(tag, g) {
+  const { picture, view } = g;
+  const bad = controlsOf(g.l).filter((c) => {
+    const r = c.r + SLACK;
+    const left = c.x + r <= picture.x && c.x - r >= 0;
+    const right = c.x - r >= picture.x + picture.width && c.x + r <= view.width;
+    return !(left || right) || c.y - r < 0 || c.y + r > view.height;
+  });
+  check(`${tag}: the pad, jump, hand and pause touch areas lie inside the panels`, picture.x > 0 && bad.length === 0, bad.map((c) => `${c.name} ${c.x.toFixed(0)},${c.y.toFixed(0)}`).join(' '));
+}
+
+/** Watches for a while: is the hero's drawn box ever under a control's touch area? */
+async function heroClear(t, ms = 700) {
+  const bad = new Set();
+  let seen = 0;
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const l = await t.layout();
+    const p = l.player;
+    const hero = { x: l.picture.x + p.x - 14, y: p.top, w: 28, h: p.bottom - p.top };
+    // Only what is in view counts: a hero below the view in a drop has no place on the screen.
+    if (p.x > -14 && p.x < l.picture.width + 14 && p.bottom > 0 && p.top < 540) seen++;
+    for (const c of controlsOf(l)) if (hits({ ...c, r: c.r + SLACK }, hero)) bad.add(c.name);
+    await t.wait(50);
+  }
+  return { ok: bad.size === 0 && seen > 0, detail: `${[...bad].join(' ') || 'clear'}, ${seen} looks` };
+}
+
+async function walkToEnd(t) {
+  const at = await t.places();
+  await t.down(1, at.left);
+  const result = await heroClear(t, 1500);
+  await t.up(1);
+  return result;
+}
+
+async function panelPhone(browser) {
+  const t = await openPanels(browser, 'panels phone', '/?level=world:ice');
+  let g = await geometry(t);
+  agreement('844x390', g);
+  inPanels('844x390', g);
+  check('844x390: full panels, the picture at least 720 wide', g.picture.x === expectedPanel(g) && g.picture.width >= MIN_PICTURE && g.picture.x > 180, `panel ${g.picture.x}, picture ${g.picture.width}`);
+  const css = (n) => controlsOf(g.l).find((c) => c.name === n).r * 2 * g.k;
+  check('844x390: the controls keep their sizes', css('pad') >= 131.9 && css('jump') >= 71.9 && css('action') >= 55.9 && css('pause') >= 49.9, `pad ${css('pad').toFixed(0)}, jump ${css('jump').toFixed(0)}, use ${css('action').toFixed(0)}, pause ${css('pause').toFixed(0)}`);
+
+  const clear = async (where) => {
+    let r = await heroClear(t);
+    check(`844x390: the hero is never under a control, ${where}`, r.ok, r.detail);
+    r = await walkToEnd(t);
+    check(`844x390: nor walking left from there, ${where}`, r.ok, r.detail);
+  };
+  const ice = await t.info();
+  await t.teleport(ice.spawn.x, ice.spawn.y, 1200);
+  await t.panelShot('phone-ice-start');
+  await clear('at the start of Frostfern Heights');
+  await t.teleport(40, ice.spawn.y, 1500);
+  await clear('at the left end of the view');
+
+  await t.startLevel('world:cube');
+  const room = (await t.hook(() => window.__coinChase.cube()))[0].rect;
+  await t.teleport(room.x + 60, room.y + room.h, 1500);
+  await t.panelShot('phone-cube');
+  await clear('in a Blockabout room');
+
+  await t.hook(() => window.__coinChase.gotoFloor('kitchen', 8));
+  await t.wait(1800);
+  const floor = await t.info();
+  await t.teleport(floor.spawn.x + 200, floor.spawn.y, 1200);
+  await t.panelShot('phone-mansion');
+  await clear('in a Thousandstep Manor room');
+
+  await t.startLevel('world:ladder');
+  const ladder = (await t.info()).ladders[0];
+  await t.teleport(ladder.x, ladder.bottomY, 900);
+  const at = await t.places();
+  await t.down(1, at.up);
+  await t.wait(500);
+  const on = (await t.state()).onLadder;
+  const r = await heroClear(t, 900);
+  await t.up(1);
+  check('844x390: the hero is never under a control, on a ladder in Rungtown', on && r.ok, `on the ladder ${on}, ${r.detail}`);
+
+  await t.startLevel('world:falling');
+  const drop = (await t.info()).drops[0];
+  await t.teleport(drop.x + drop.w / 2, drop.y + 30, 200);
+  const falling = await heroClear(t, 1800);
+  const state = await t.hook(() => window.__coinChase.falling());
+  check('844x390: the hero is never under a control, in a Tumblesky drop', falling.ok && state.scrollY > 0, `${falling.detail}, view ${state.scrollY.toFixed(0)}`);
+
+  // Maya mode's countdown, then the pause menu.
+  await t.startLevel('world:ice');
+  await t.hook(() => window.__coinChase.startRide(20000));
+  await t.wait(3000);
+  g = await geometry(t);
+  agreement('844x390 Maya mode', g);
+  await t.panelShot('phone-maya');
+  await t.tap((await t.places()).pause);
+  await t.wait(500);
+  g = await geometry(t);
+  check('844x390: the pause button on the panel pauses', (await t.state()).paused);
+  agreement('844x390 pause menu', g);
+  await t.panelShot('phone-pause');
+  const line = await t.hook(() => window.__coinChase.secretsLine());
+  // The star sits to the left of the words.
+  check('844x390 pause menu: the secrets line and its star are clear of the score pill', !!line && (line.x - 48 >= SCORE.x + SCORE.w || line.y >= SCORE.y + SCORE.h), JSON.stringify(line));
+  const box = await t.page.locator('canvas').boundingBox();
+  await t.page.touchscreen.tap(box.x + box.width / 2, box.y + (g.view.height / 2 - 6) * g.k);
+  await t.wait(400);
+  check('844x390: tapping Resume on the picture resumes', !(await t.state()).paused);
+
+  // A race, and turning the phone while in it.
+  await t.page.goto(`${BASE}/?level=race:ice&score=100`);
+  await t.page.waitForFunction(() => window.__coinChase?.getState() && window.__coinChase.layout()?.pad.r > 0);
+  await t.hook(() => window.__coinChase.race.skipCountdown());
+  await t.wait(1500);
+  await t.panelShot('phone-race');
+  const before = await geometry(t);
+  agreement('844x390 race', before);
+  await t.page.setViewportSize({ width: 390, height: 844 });
+  await t.wait(800);
+  check('turned upright: the notice asks to turn the phone', await t.page.locator('#rotate-notice').isVisible());
+  await t.page.setViewportSize(PHONE);
+  await t.wait(1000);
+  const after = await geometry(t);
+  agreement('turned back', after);
+  inPanels('turned back', after);
+  check('turned back: the same layout as before, and playing on',
+    JSON.stringify([after.picture, after.l.pad.x, after.l.pad.y]) === JSON.stringify([before.picture, before.l.pad.x, before.l.pad.y]) && !(await t.page.locator('#rotate-notice').isVisible()));
+  await t.context.close();
+}
+
+async function panelSmall(browser, tag, viewport, name) {
+  const t = await openPanels(browser, tag, '/?level=world:ice', { viewport });
+  await t.wait(FIRST_HINT_MS);
+  const g = await geometry(t);
+  agreement(tag, g);
+  const [pad, jump, use] = ['pad', 'jump', 'action'].map((n) => controlsOf(g.l).find((c) => c.name === n));
+  check(`${tag}: the panels take only the spare width`, g.picture.x === expectedPanel(g), `panel ${g.picture.x}, picture ${g.picture.width}`);
+  check(`${tag}: the controls keep their sizes and their corners`,
+    pad.r * 2 * g.k >= 131.9 && jump.r * 2 * g.k >= 71.9 && use.r * 2 * g.k >= 55.9 && pad.x - pad.r === 18 && pad.y + pad.r === g.view.height - 18 && jump.y + jump.r === g.view.height - 18,
+    `pad ${(pad.r * 2 * g.k).toFixed(0)}, jump ${(jump.r * 2 * g.k).toFixed(0)}, use ${(use.r * 2 * g.k).toFixed(0)}`);
+  const pause = g.l.buttons.find((b) => b.name === 'pause');
+  check(`${tag}: pause stays at the picture's top right`, pause.x + pause.r === g.picture.x + g.picture.width - 18 && pause.y - pause.r === 18);
+  await t.panelShot(name);
+  await t.context.close();
+}
+
+async function panelDesktop(browser) {
+  const t = await openPanels(browser, 'panels desktop', '/?level=world:ice', { viewport: { width: 1280, height: 720 }, touch: false });
+  await t.wait(FIRST_HINT_MS);
+  const whole = (g) => g.picture.x === 0 && g.picture.width === g.view.width && g.hudView.x === 0 && g.hudView.width === g.view.width && g.shells.length === 0;
+  let g = await geometry(t);
+  check('1280x720 mouse: the camera shows the whole canvas, with no panels', whole(g), `picture ${g.picture.x} + ${g.picture.width} of ${g.view.width}`);
+  const pause = g.l.buttons.find((b) => b.name === 'pause');
+  const hint = g.l.boxes.find((b) => b.name === 'hint');
+  check('1280x720 mouse: the HUD is where it was', pause.x === g.view.width - 34 && pause.y === 34 && pause.r === 20 && !!hint && Math.abs(hint.x + hint.w / 2 - g.view.width / 2) <= 1 && Math.abs(hint.y + hint.h / 2 - 92) <= 1, `pause ${pause.x},${pause.y}`);
+  await t.panelShot('desktop');
+  await t.page.setViewportSize({ width: 900, height: 700 });
+  await t.wait(900);
+  g = await geometry(t);
+  check('a resized desktop window: still the whole canvas, the pause button moved with it', whole(g) && g.l.buttons.find((b) => b.name === 'pause').x === g.view.width - 34, `canvas ${g.view.width}`);
+  await t.context.close();
+}
+
+/** The fly-over comes before the HUD: the panels are there already, and Skip is on the picture. */
+async function panelPeek(browser) {
+  const t = await open(browser, 'peek', '/', { viewport: PHONE });
+  await reachGame(t.page);
+  await t.page.goto(`${BASE}/?level=world:ice`);
+  await t.page.waitForFunction(() => window.__coinChase?.layout() && window.__panelsGame);
+  await t.wait(700);
+  // As after the world's story: no HUD yet, and the level starts with its fly-over.
+  await t.hook(() => {
+    const game = window.__panelsGame;
+    game.scene.stop('Hud');
+    game.scene.getScene('Level').scene.restart({ levelId: 'world:ice', peek: true });
+  });
+  const flying = await t.until(async () => !!(await t.hook(() => window.__coinChase.peek())), 8000);
+  await t.wait(500);
+  const seen = await t.hook(() => {
+    const game = window.__panelsGame;
+    const cam = game.scene.getScene('Level').cameras.main;
+    return { x: cam.x, width: cam.width, canvas: game.scale.width, shells: game.scene.getScene('Pads').shells.length, hud: game.scene.isActive('Hud') };
+  });
+  check('844x390 fly-over: the picture is inset between the panels before any control shows', flying && !seen.hud && seen.shells === 2 && seen.x > 180 && seen.x * 2 + seen.width === seen.canvas, JSON.stringify(seen));
+  const peek = await t.hook(() => window.__coinChase.peek());
+  if (peek) await t.page.touchscreen.tap(peek.skip.x, peek.skip.y);
+  check('844x390 fly-over: tapping Skip on the picture ends it', !!peek && (await t.until(async () => !(await t.hook(() => window.__coinChase.peek())), 2000)));
+  await t.context.close();
+}
+
+/** A laptop with a touch screen that reports no touch points until the first finger. */
+async function panelLateTouch(browser) {
+  const t = await open(browser, 'late touch', '/', { viewport: PHONE });
+  await t.page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { get: () => 0 }));
+  await reachGame(t.page);
+  await t.page.goto(`${BASE}/?level=world:ice`);
+  await t.page.waitForFunction(() => window.__coinChase?.layout() && window.__panelsGame);
+  await t.wait(900);
+  let g = await geometry(t);
+  check('before any touch: the whole canvas', g.picture.x === 0 && g.shells.length === 0, `picture ${g.picture.width}`);
+  await t.page.touchscreen.tap(422, 195);
+  await t.wait(600);
+  g = await geometry(t);
+  agreement('first touch mid-level', g);
+  inPanels('first touch mid-level', g);
   await t.context.close();
 }
 
@@ -404,6 +686,12 @@ async function others(browser) {
   await run('pad', () => padChecks(browser));
   await run('ladder', () => ladderChecks(browser));
   for (const size of SIZES) await run(size.tag, () => sizeChecks(browser, size));
+  await run('panels', () => panelPhone(browser));
+  await run('panels small', () => panelSmall(browser, '667x375', { width: 667, height: 375 }, 'small-phone'));
+  await run('panels tablet', () => panelSmall(browser, '1024x768', { width: 1024, height: 768 }, 'tablet'));
+  await run('panels desktop', () => panelDesktop(browser));
+  await run('panels late touch', () => panelLateTouch(browser));
+  await run('panels fly-over', () => panelPeek(browser));
   await run('others', () => others(browser));
   await browser.close();
   check('no console or page errors', errors.length === 0, errors.slice(0, 5).join(' | '));

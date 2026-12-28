@@ -532,10 +532,11 @@ async function phone(t) {
   const layout = await hook(() => window.__coinChase.layout());
   const box = m.hud;
   const hits = [...layout.buttons.filter((b) => b.visible), ...(layout.pad ? [layout.pad] : [])].filter(
-    (b) => b.x + b.r > box.x && b.x - b.r < box.x + box.w && b.y + b.r > box.y && b.y - b.r < box.y + box.h,
+    // The countdown is measured from the picture's corner; the controls are placed on the canvas.
+    (b) => b.x - layout.picture.x + b.r > box.x && b.x - layout.picture.x - b.r < box.x + box.w && b.y + b.r > box.y && b.y - b.r < box.y + box.h,
   );
   const view = await hook(() => window.__coinChase.levelInfo().view);
-  check('touch: the countdown covers no button and is on screen', hits.length === 0 && box.x >= 0 && box.x + box.w <= view.width && box.y >= 0, `${JSON.stringify(box)} of ${view.width}`);
+  check('touch: the countdown covers no button and is on screen', hits.length === 0 && box.x >= 0 && box.x + box.w <= view.picture.width && box.y >= 0, `${JSON.stringify(box)} of ${view.width}`);
   await shot('phone-countdown');
   // With power-up badges too, it moves clear of them.
   for (const id of ['shield', 'spring', 'grip', 'goggles', 'quickClimb', 'bigLeaf', 'magnet', 'bigLantern', 'sandShoes', 'cloudBoots']) await hook((i) => window.__coinChase.grantPowerUp(i), id);

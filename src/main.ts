@@ -9,11 +9,13 @@ import { CustomizeScene } from './game/scenes/CustomizeScene';
 import { HudScene } from './game/scenes/HudScene';
 import { IntroScene } from './game/scenes/IntroScene';
 import { LevelScene } from './game/scenes/LevelScene';
+import { PadsScene } from './game/scenes/PadsScene';
 import { SlidesScene } from './game/scenes/SlidesScene';
 import { SlotsScene } from './game/scenes/SlotsScene';
 import { TitleScene } from './game/scenes/TitleScene';
 import { StoryScene } from './game/story/StoryScene';
 import { VictoryScene } from './game/story/VictoryScene';
+import { installPicture } from './game/ui/picture';
 
 /** The height is fixed; the width follows the shape of the window. */
 function viewWidth(): number {
@@ -45,7 +47,7 @@ const game = new Phaser.Game({
     arcade: { fps: CONFIG.physics.stepsPerSecond, fixedStep: true, customUpdate: true },
   },
   // The first scene starts by itself. Keys match SCENE in game/flow.ts.
-  scene: [BootScene, TitleScene, SlotsScene, CustomizeScene, IntroScene, StoryScene, SlidesScene, ComingSoonScene, LevelScene, HudScene, VictoryScene],
+  scene: [BootScene, TitleScene, SlotsScene, CustomizeScene, IntroScene, StoryScene, SlidesScene, ComingSoonScene, LevelScene, HudScene, PadsScene, VictoryScene],
 });
 
 function fit(): void {
@@ -56,6 +58,7 @@ function fit(): void {
 window.addEventListener('resize', fit);
 window.addEventListener('orientationchange', () => window.setTimeout(fit, 200));
 
+installPicture(game);
 installAutosave();
 installAudio();
 

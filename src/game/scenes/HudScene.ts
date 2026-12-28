@@ -9,7 +9,9 @@ import { go, SCENE } from '../flow';
 import { input, touchSource } from '../input';
 import { session, type SavedInfo } from '../session';
 import { EVENTS, FONT, ui, type HintId } from '../shared';
-import { RaceOverlay } from '../level/race/RaceOverlay';
+import { BAR, raceBarBox, RaceOverlay } from '../level/race/RaceOverlay';
+import { controlSizes } from '../../rules/panels';
+import { framePicture, picture, PICTURE_EVENT, shownScale, touchOn } from '../ui/picture';
 import { PortalPanel } from '../ui/PortalPanel';
 import { ElevatorPanel } from '../ui/ElevatorPanel';
 import type { ElevatorChoice } from '../level/manor';
@@ -23,6 +25,8 @@ import type { PowerUpId } from '../../rules/powerUps';
 import type { LevelScene } from './LevelScene';
 
 const INK = 0x1d2433;
+/** Where the score and lives pill ends. */
+const SCORE_PILL = { right: 300, bottom: 58 };
 /** The size of Maya mode's countdown. */
 const RIDE_W = 176;
 const RIDE_H = 54;
@@ -263,9 +267,8 @@ export class HudScene extends Phaser.Scene {
     this.reminderMs = 0;
     ui.paused = false;
 
-    this.isTouch = navigator.maxTouchPoints > 0;
-    const onTouch = (): void => this.enableTouch();
-    window.addEventListener('touchstart', onTouch, { once: true, passive: true });
+    this.isTouch = touchOn();
+    framePicture(this); // everything here is laid out on the picture, not the panels
     // Only add the extra fingers once: the input manager outlives the scene.
     const extra = CONFIG.touch.pointers + 1 - (this.input.manager.pointers.length - 1);
     if (extra > 0) this.input.addPointer(extra);
@@ -279,7 +282,7 @@ export class HudScene extends Phaser.Scene {
     this.refresh();
     const stop = session.onChange(() => this.refresh());
 
-    this.controls = new TouchControls(this);
+    this.controls = new TouchControls(this.scene.get(SCENE.pads));
     this.buildNotice();
     this.race = new RaceOverlay(this);
 
@@ -291,7 +294,7 @@ export class HudScene extends Phaser.Scene {
     events.on(EVENTS.powerUp, this.showPowerUp, this);
     events.on(EVENTS.ride, this.showRide, this);
 
-    this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
+    events.on(PICTURE_EVENT, this.layout, this);
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (p: Phaser.Input.Pointer) => {
       if (ui.paused) return;
       if (p.wasTouch) return this.controls.down(p);
@@ -314,8 +317,8 @@ export class HudScene extends Phaser.Scene {
       this.dropElevatorPanel();
       this.removeGameListeners();
       this.race.destroy();
-      this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
-      window.removeEventListener('touchstart', onTouch);
+      this.game.events.off(PICTURE_EVENT, this.layout, this);
+      this.controls.destroy();
       document.removeEventListener('visibilitychange', onHidden);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onResize);
@@ -418,8 +421,10 @@ export class HudScene extends Phaser.Scene {
     if (!this.note) return;
     const pause = this.controls.button('pause');
     const bounds = this.note.box.getBounds();
-    const x = this.scale.width - 14 - bounds.width / 2;
-    let y = pause.y + pause.r + 12 + bounds.height / 2;
+    const x = this.cameras.main.width - 14 - bounds.width / 2;
+    let top = pause.y + pause.r + 12;
+    if (this.pauseOnPanel) top = this.ridePill ? 12 + RIDE_H + 10 : 14;
+    let y = top + bounds.height / 2;
     // Drop below any centred message the note would run into (highest first).
     for (const message of [this.banner, this.hint, this.toast, this.power]) {
       if (!message?.box.visible) continue;
@@ -557,9 +562,10 @@ export class HudScene extends Phaser.Scene {
     ring.arc(cx, 0, 22, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2);
     ring.strokePath();
     count.setText(`${Math.ceil(ride.msLeft / 1000)} s`);
-    // Top right, left of the pause button; a row lower if the power-up badges reach that far.
+    // Top right, left of the pause button if it is there; a row lower if the power-up badges reach that far.
     const pause = this.controls.button('pause');
-    const x = pause.x - pause.r - 12 - RIDE_W / 2;
+    const right = this.pauseOnPanel ? this.cameras.main.width - 14 : pause.x - this.pictureLeft - pause.r - 12;
+    const x = right - RIDE_W / 2;
     const badges = this.badgeList.length ? Math.max(...this.badges.map((b) => b.x + b.w)) : 300;
     const y = x - RIDE_W / 2 < badges + 8 ? 58 + 10 + RIDE_H / 2 : 12 + RIDE_H / 2;
     box.setPosition(x, y).setAlpha(this.rideBlink(ride.msLeft));
@@ -580,7 +586,7 @@ export class HudScene extends Phaser.Scene {
     const w = Math.ceil(label.width) + 34;
     const h = label.height + 12;
     const back = bevel(this, -w / 2, -h / 2, w, h, h / 2, colour, { alpha: 0.95, line: INK });
-    return this.add.container(this.scale.width / 2, y, [back, label]).setDepth(5);
+    return this.add.container(this.cameras.main.width / 2, y, [back, label]).setDepth(5);
   }
 
   private onLevelStart(): void {
@@ -613,7 +619,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   private makeOverlay(title: string, subtitle: string): Phaser.GameObjects.Container {
-    const { width, height } = this.scale;
+    const { width, height } = this.cameras.main;
     const shade = this.add.rectangle(0, 0, width, height, 0x0c1524, 0.72).setOrigin(0).setInteractive();
     const head = this.add
       .text(width / 2, height / 2 - 130, title, { fontFamily: FONT, fontSize: '54px', fontStyle: 'bold', color: '#ffffff' })
@@ -701,7 +707,7 @@ export class HudScene extends Phaser.Scene {
 
   /** The bottom line of the pause menu: music, effects and mute. */
   private makeSoundRow(menu: Phaser.GameObjects.Container): void {
-    const { width, height } = this.scale;
+    const { width, height } = this.cameras.main;
     const y = height / 2 + 222;
     const style = { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#ffffff' };
     // Centres from the middle of the screen, and widths. 68 stays at least 48 CSS px on a phone.
@@ -736,7 +742,7 @@ export class HudScene extends Phaser.Scene {
   private makePauseMenu(): Phaser.GameObjects.Container {
     const menu = this.makeOverlay('Paused', 'Take a breather.');
     this.menuSub = menu.list[2] as Phaser.GameObjects.Text;
-    const { width, height } = this.scale;
+    const { width, height } = this.cameras.main;
     this.menuFaces = this.menuItems().map((item, i) => {
       // 68 tall stays at least 48 CSS px on an 844 by 390 phone.
       const y = height / 2 - 6 + i * 76;
@@ -774,32 +780,57 @@ export class HudScene extends Phaser.Scene {
     const level = (this.scene.get(SCENE.level) as LevelScene).level;
     const secrets = level.mansion ? manorSecrets(level) : level.kind === 'world' ? (level.secrets ?? []) : [];
     if (secrets.length === 0) return;
-    const { width, height } = this.scale;
+    const { width, height } = this.cameras.main;
     const found = secrets.filter((s) => session.state.stats.foundSecretIds.includes(s.id)).length;
-    const y = height / 2 - 204;
     const label = this.add
-      .text(width / 2 + 18, y, `Secrets ${found} / ${secrets.length}`, { fontFamily: FONT, fontSize: '24px', fontStyle: 'bold', color: '#ffffff' })
+      .text(width / 2 + 18, height / 2 - 204, `Secrets ${found} / ${secrets.length}`, { fontFamily: FONT, fontSize: '24px', fontStyle: 'bold', color: '#ffffff' })
       .setOrigin(0.5)
       .setName('secrets-line');
-    const star = this.add.image(label.x - label.width / 2 - 24, y, stickerTexture(this));
+    const star = this.add.image(label.x - label.width / 2 - 24, label.y, stickerTexture(this));
+    // In a narrow picture the line would run into the score pill: it goes just under it.
+    if (star.x - star.width / 2 < SCORE_PILL.right + 8) {
+      label.y = star.y = SCORE_PILL.bottom + 8 + Math.max(star.height, label.height) / 2;
+    }
     menu.add([star, label]);
   }
 
-  private enableTouch(): void {
-    if (this.isTouch) return;
-    this.isTouch = true;
-    this.layout();
+  /** The picture's left edge on the canvas. The controls are placed on the canvas, the HUD on the picture. */
+  get pictureLeft(): number {
+    return this.cameras.main.x;
+  }
+
+  /**
+   * With narrow panels the controls stay at the outer edges and overlap the picture a little. The race
+   * bar then stands left of whichever button would cover it. Null: its usual place.
+   */
+  private raceBarPlace(): number | null {
+    const { panel, full, width } = picture(this.scale);
+    if (!this.isTouch || panel === 0 || full) return null;
+    const { slack } = controlSizes(shownScale(this.scale));
+    const usual = width - BAR.fromRight;
+    const bar = raceBarBox(usual);
+    const inTheWay = [this.controls.button('jump'), this.controls.button('action')]
+      .map((b) => ({ x: b.x - panel, y: b.y, r: b.r + slack }))
+      .filter((b) => Math.hypot(b.x - Phaser.Math.Clamp(b.x, bar.x, bar.x + bar.w), b.y - Phaser.Math.Clamp(b.y, bar.y, bar.y + bar.h)) < b.r);
+    if (inTheWay.length === 0) return null;
+    return Math.min(...inTheWay.map((b) => b.x - b.r)) - (bar.x + bar.w - usual) - 4;
+  }
+
+  /** Where the pause button is on the panel, the picture's top right corner is free. */
+  private get pauseOnPanel(): boolean {
+    return this.isTouch && picture(this.scale).full;
   }
 
   /** Place everything that depends on the screen size. */
   private layout(): void {
-    const { width, height } = this.scale;
+    this.isTouch = touchOn();
+    framePicture(this);
+    const { width } = this.cameras.main;
     // The controls grow if the screen scales them below a comfortable size.
-    const shown = this.scale.displayScale.x > 0 ? 1 / this.scale.displayScale.x : 1;
-    this.controls.layout(width, height, shown, this.isTouch);
+    this.controls.layout(this.scale.width, this.scale.height, shownScale(this.scale), this.isTouch);
     for (const message of [this.hint, this.toast, this.banner, this.power]) message?.box.setX(width / 2);
     this.placeNote();
-    this.race.layout();
+    this.race.layout(this.raceBarPlace());
     this.portalPanel?.redraw();
     this.elevatorPanel?.redraw();
     if (this.overlay) {

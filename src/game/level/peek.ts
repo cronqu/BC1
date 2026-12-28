@@ -7,6 +7,7 @@ import Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import type { LevelData } from '../../levels/types';
 import { STYLE } from '../art/style';
+import { PICTURE_EVENT } from '../ui/picture';
 import { BUTTON, makeButton, panel, rotateNotice, text, type Focusable } from '../ui/widgets';
 import { planPeek, type PeekPlan, type Scroll } from './peekPlan';
 
@@ -32,7 +33,7 @@ export class Peek {
     this.draw();
     window.addEventListener('keydown', this.onKey);
     scene.input.on(Phaser.Input.Events.POINTER_UP, this.lateSkip, this);
-    scene.scale.on(Phaser.Scale.Events.RESIZE, this.draw, this);
+    scene.game.events.on(PICTURE_EVENT, this.draw, this);
     this.apply();
   }
 
@@ -57,7 +58,7 @@ export class Peek {
   private draw(): void {
     for (const part of this.parts) part.destroy();
     const { scene } = this;
-    const { width, height } = scene.scale;
+    const { width, height } = scene.cameras.main; // the picture
     const bar = CONFIG.story.peek.barHeight;
     const before = scene.children.length;
     scene.add.rectangle(0, 0, width, bar, 0x0c1524).setOrigin(0);
@@ -106,7 +107,7 @@ export class Peek {
   destroy(): void {
     window.removeEventListener('keydown', this.onKey);
     this.scene.input.off(Phaser.Input.Events.POINTER_UP, this.lateSkip, this);
-    this.scene.scale.off(Phaser.Scale.Events.RESIZE, this.draw, this);
+    this.scene.game.events.off(PICTURE_EVENT, this.draw, this);
     this.notice.destroy();
     for (const part of this.parts) part.destroy();
     this.parts = [];
@@ -123,7 +124,7 @@ export class Peek {
       stops: this.plan.stops,
       title: this.title,
       caption: this.words.text,
-      skip: { x: canvas.left + x * k, y: canvas.top + y * k, w: w * k, h: h * k },
+      skip: { x: canvas.left + (this.scene.cameras.main.x + x) * k, y: canvas.top + y * k, w: w * k, h: h * k },
     };
   }
 }

@@ -5,7 +5,7 @@ BC1 game few shot
 
 A 2D side-scrolling platform game for the browser, built with Phaser 3.90.0, TypeScript and Vite. The full design is in `coin-chase-game-prompt.md`.
 
-**Status: phase 6 of 7 (World 8, the Mansion, and the victory scene), including a round of feedback changes and a round of additions (Maya mode, hidden "cinnamon" things, action bubbles and real racer jumps).** The game plays from the title screen to the victory scene: title, save slots, your hero, the intro, the opening race, the waterslides, then the Ice world, the Desert (quicksand and sandstorms), the Normal world (a sunny town and countryside), the Falling world (gliding and scrolling drops), the Cube world (turning rooms), the Ladder world (a town built upward, with moving ladders), the Scary world (a cosy night walk with lanterns and shy ghosts) and the Mansion (five floors reached by elevator), each with a thief's house and a race against the thief. Worlds 1 to 7 each hide a time travel portal that can swap the order of the worlds for 59 points (the Mansion's portal is always asleep), and every world has two secret mini games, each of which gives a power-up for that world. Play is gentle for young players: a helper bump costs coins rather than a life, and long falls in the race towers and the tall parts of Worlds 6 and 7 are caught. The waterslides come in eight different shapes. There are short story scenes with music at the start and end of each level, a camera fly-over of a level before it starts, and sound settings. On a touch screen there is a four-way pad on the left and jump and use buttons on the right. Easy mode and reduced motion settings arrive in the next phase.
+**Status: phase 6 of 7 (World 8, the Mansion, and the victory scene), including a round of feedback changes and a round of additions (Maya mode, hidden "cinnamon" things, action bubbles and real racer jumps).** The game plays from the title screen to the victory scene: title, save slots, your hero, the intro, the opening race, the waterslides, then the Ice world, the Desert (quicksand and sandstorms), the Normal world (a sunny town and countryside), the Falling world (gliding and scrolling drops), the Cube world (turning rooms), the Ladder world (a town built upward, with moving ladders), the Scary world (a cosy night walk with lanterns and shy ghosts) and the Mansion (five floors reached by elevator), each with a thief's house and a race against the thief. Worlds 1 to 7 each hide a time travel portal that can swap the order of the worlds for 59 points (the Mansion's portal is always asleep), and every world has two secret mini games, each of which gives a power-up for that world. Play is gentle for young players: a helper bump costs coins rather than a life, and long falls in the race towers and the tall parts of Worlds 6 and 7 are caught. The waterslides come in eight different shapes. There are short story scenes with music at the start and end of each level, a camera fly-over of a level before it starts, and sound settings. On a touch screen there is a four-way pad on the left and jump and use buttons on the right, on side panels beside the picture where the screen is wide enough. Easy mode and reduced motion settings arrive in the next phase.
 
 The flow: Title → Slots → Customize → Intro → opening race → end story → Slides → Ice world story and fly-over → Ice world (reach 100 points) → race story and fly-over → thief race → end story → the same steps in the Desert, Normal, Falling, Cube, Ladder and Scary worlds → Mansion story and fly-over → the Mansion (all five floors and 100 points) → roof race → ending story → victory scene → title. The game saves to the chosen slot by itself (save format version 4; older saves are upgraded when loaded).
 
@@ -178,6 +178,8 @@ Open the address Vite prints (usually http://localhost:5173). To try it on a pho
 | Turn a room (Cube world, at a round arrow switch) | E | Use button |
 | Pause | Esc | Pause button |
 
+On a touch screen the game picture sits between two plain side panels, like a handheld console: the pad is on the left one, and jump, use and pause are on the right one, so fingers stay off the picture. Older 16:9 phones have narrower panels, and tablets have none, so there the controls overlap the picture by what is missing. The numbers are in `src/config.ts` under `touch` and `touch.panels`, and the layout rule is in `src/rules/panels.ts`.
+
 ### Test
 
 ```bash
@@ -199,7 +201,7 @@ Runs these twenty-nine in order and stops at the first failure. Screenshots go t
 | `playtest.cjs` (also `npm run playtest`) | Practice yard, engine, controls, touch |
 | `playtest-menus.cjs` | Menus, hero, intro, slides, save slots |
 | `playtest-slides.cjs` | The eight waterslide shapes: picking, riding and the reveal |
-| `playtest-touch.cjs` | The touch pad and buttons at four screen sizes |
+| `playtest-touch.cjs` | The touch pad and buttons at four screen sizes, and the side panels |
 | `playtest-race.cjs` | The opening race and the Ice thief race |
 | `playtest-climb.cjs` | Safe climbs (rails and the rescue) and bumps that cost coins |
 | `playtest-portal.cjs` | The time travel portal |

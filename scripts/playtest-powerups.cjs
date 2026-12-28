@@ -102,12 +102,13 @@ async function clear(d, label) {
   const others = [
     ...layout.boxes,
     ...(layout.race.bar ? [{ name: 'race bar', ...layout.race.bar }] : []),
-    ...layout.buttons.filter((b) => b.visible).map((b) => ({ name: b.name, ...round(b) })),
-    ...(layout.pad ? [{ name: 'pad', ...round(layout.pad) }] : []),
+    // The badges are measured from the picture's corner; the controls are placed on the canvas.
+    ...layout.buttons.filter((b) => b.visible).map((b) => ({ name: b.name, ...round(b), x: b.x - b.r - layout.picture.x })),
+    ...(layout.pad ? [{ name: 'pad', ...round(layout.pad), x: layout.pad.x - layout.pad.r - layout.picture.x }] : []),
   ];
   const view = (await d.info()).view;
   const hit = badges.flatMap((badge) => others.filter((o) => overlap(badge, o)).map((o) => `${badge.id} on ${o.name}`));
-  const inside = badges.every((b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= view.width && b.y + b.h <= view.height);
+  const inside = badges.every((b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= view.picture.width && b.y + b.h <= view.height);
   check(`${label}: the badges are on screen and cover nothing`, badges.length > 0 && inside && hit.length === 0, hit.join() || `${badges.length} badges, ${others.length} others`);
 }
 
@@ -437,7 +438,7 @@ async function phone(browser) {
   await d.shot('phone-banner');
   const view = (await d.info()).view;
   const banner = (await d.layout()).boxes.find((b) => b.name === 'power');
-  check('phone: the banner fits the screen', !!banner && banner.x >= 0 && banner.x + banner.w <= view.width && banner.y + banner.h <= view.height, JSON.stringify(banner));
+  check('phone: the banner fits the screen', !!banner && banner.x >= 0 && banner.x + banner.w <= view.picture.width && banner.y + banner.h <= view.height, JSON.stringify(banner));
   await d.hook(() => window.__coinChase.grantPowerUp('grip'));
   await d.wait(3600);
   await d.teleport(950, 420, 600);

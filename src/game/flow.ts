@@ -18,6 +18,7 @@ export const SCENE = {
   slides: 'Slides',
   level: 'Level',
   hud: 'Hud',
+  pads: 'Pads',
   comingSoon: 'ComingSoon',
   story: 'Story',
   victory: 'VictoryScene',
@@ -85,7 +86,10 @@ export function nextStop(): Stop {
 
 /** Moves on from the calling scene. The HUD only runs beside a level. */
 export function go(from: Phaser.Scene, stop: Stop = nextStop()): void {
-  if (stop.scene !== SCENE.level) from.scene.stop(SCENE.hud);
+  if (stop.scene !== SCENE.level) {
+    from.scene.stop(SCENE.hud);
+    from.scene.stop(SCENE.pads);
+  }
   from.scene.start(stop.scene, stop.data);
 }
 

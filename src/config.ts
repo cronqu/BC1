@@ -455,6 +455,16 @@ export const CONFIG = {
     keepHold: 1.6, // a finger may slide this far off a button, in radii, and still hold it
     useDimAlpha: 0.4, // the hand button with nothing to use
     usePulseMs: 900,
+    // Side panels, like a handheld console: the picture sits in the middle and the controls beside it.
+    panels: {
+      enabled: true,
+      margin: 12, // clear space around the controls inside a panel
+      thumbAt: 0.8, // how far down the screen the pad and the pair sit: low, clear of a phone's notch or camera island at mid-height
+      shellTop: 0x1b2940,
+      shellFoot: 0x0f1826,
+      rim: 0x46597a, // the thin line along the picture's edge
+      rimWidth: 2,
+    },
   },
 
   // The bubble that says what to press near anything that can be used (game/level/actionPrompts.ts).

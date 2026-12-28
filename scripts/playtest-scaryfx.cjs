@@ -83,7 +83,7 @@ async function tools(page, context, touch) {
       await page.locator('canvas').boundingBox(),
     ];
     const k = box.width / info.view.width;
-    return { x: box.x + (x - (s.x - layout.player.x)) * k, y: box.y + (y - (s.y - layout.player.bottom)) * k, k };
+    return { x: box.x + (layout.picture.x + x - (s.x - layout.player.x)) * k, y: box.y + (y - (s.y - layout.player.bottom)) * k, k };
   };
   /** The average colour of a small square of the picture on screen. */
   const colourAt = async (at, size = 12) => {

@@ -148,7 +148,7 @@ async function things(t, w) {
     const view = info.view;
     check(
       `${t.label} ${w.name}: the ${what} is there once, its word on screen with the hero beside it`,
-      found.length === 1 && x > 40 && x < view.width - 40 && y > 40 && y <= view.height + 4 && Math.abs(s.x - thing.x - word) < 90,
+      found.length === 1 && x > 40 && x < view.picture.width - 40 && y > 40 && y <= view.height + 4 && Math.abs(s.x - thing.x - word) < 90,
       `screen ${x.toFixed(0)},${y.toFixed(0)}`,
     );
     await t.picture(`${w.name}-${what}`);

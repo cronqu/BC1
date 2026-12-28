@@ -175,7 +175,7 @@ export class Atmosphere {
   }
 
   private addDrifters(key: string, count: number, vx: number, vy: number, depth: number): void {
-    const { width } = this.scene.scale;
+    const { width } = this.scene.cameras.main;
     for (let i = 0; i < count; i++) {
       const bird = key === 'bird-up' || key === 'bat-up';
       const image = this.scene.add.image(0, 0, key).setScrollFactor(0).setDepth(depth);
@@ -193,7 +193,7 @@ export class Atmosphere {
 
   /** Puffs rising from a few far chimneys. */
   private smoke(): void {
-    const { width } = this.scene.scale;
+    const { width } = this.scene.cameras.main;
     for (let i = 0; i < CONFIG.effects.smokeCount; i++) {
       const x = width * (0.18 + 0.3 * (i % 3));
       const puff = this.scene.add.image(x, 280, 'smoke').setScrollFactor(0).setDepth(-25.5).setAlpha(0);

@@ -402,7 +402,7 @@ async function phone(browser) {
   const data = await d.info();
   const boxes = (await page.evaluate(() => window.__coinChase.layout())).boxes;
   const toast = boxes.find((b) => b.name === 'toast');
-  const fits = (b) => !!b && b.x >= 0 && b.y >= 0 && b.x + b.w <= data.view.width && b.y + b.h <= data.view.height;
+  const fits = (b) => !!b && b.x >= 0 && b.y >= 0 && b.x + b.w <= data.view.picture.width && b.y + b.h <= data.view.height;
   check('phone: the chimes can be played by touch', won && (await d.session()).progress.secretCoins['test-chimes'] === 5);
   check('phone: the toast fits the screen', fits(toast), JSON.stringify(toast));
   await d.wait(1200);

@@ -84,7 +84,7 @@ export class Background {
       }
     }
     this.atmosphere = new Atmosphere(scene, level);
-    this.resize(scene.scale.width);
+    this.resize(scene.cameras.main.width);
   }
 
   /** Only on the first frame and when the window changes shape. */
