@@ -1000,7 +1000,7 @@ async function stillness(browser, size) {
   await t.context.close();
 }
 
-module.exports = { passBreak };
+module.exports = { passBreak, hammer };
 
 if (require.main === module) {
   (async () => {
