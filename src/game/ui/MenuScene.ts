@@ -115,7 +115,9 @@ export abstract class MenuScene extends Phaser.Scene {
   private rebuild(): void {
     this.dirty = false;
     this.tweens.killAll();
-    this.children.removeAll(true);
+    // Destroyed, not only taken off the screen: a Text keeps a texture of its own, and a hero preview its
+    // per-frame listener, until it is destroyed.
+    for (const child of [...this.children.list]) child.destroy();
     this.items = [];
     this.ring = null;
     this.build();
