@@ -253,6 +253,10 @@ export class Atmosphere {
   }
 
   private sparkle(dt: number): void {
+    if (reducedMotion()) {
+      for (const g of this.glints) g.image.setVisible(false); // reduced motion: no glints winking on the coins
+      return;
+    }
     const coins = (this.scene as LevelScene).coins?.left ?? [];
     const cam = this.scene.cameras.main;
     this.nextGlint -= dt;

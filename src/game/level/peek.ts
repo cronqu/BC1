@@ -7,6 +7,7 @@ import Phaser from 'phaser';
 import { CONFIG } from '../../config';
 import type { LevelData } from '../../levels/types';
 import { STYLE } from '../art/style';
+import { reducedMotion } from '../motion';
 import { PICTURE_EVENT } from '../ui/picture';
 import { BUTTON, makeButton, panel, rotateNotice, text, type Focusable } from '../ui/widgets';
 import { planPeek, type PeekPlan, type Scroll } from './peekPlan';
@@ -18,6 +19,7 @@ export class Peek {
   private parts: Phaser.GameObjects.GameObject[] = [];
   private words!: Phaser.GameObjects.Text;
   private captionBox!: Phaser.GameObjects.Container;
+  private veil!: Phaser.GameObjects.Rectangle;
   private skipButton!: Focusable;
   private notice = rotateNotice();
 
@@ -61,6 +63,7 @@ export class Peek {
     const { width, height } = scene.cameras.main; // the picture
     const bar = CONFIG.story.peek.barHeight;
     const before = scene.children.length;
+    this.veil = scene.add.rectangle(0, 0, width, height, 0x0c1524).setOrigin(0).setAlpha(0);
     scene.add.rectangle(0, 0, width, bar, 0x0c1524).setOrigin(0);
     scene.add.rectangle(0, height - bar, width, bar, 0x0c1524).setOrigin(0);
     text(scene, width / 2, bar / 2, this.title, 26, { color: '#ffffff' });
@@ -84,15 +87,18 @@ export class Peek {
       fixed.setScrollFactor(0);
       fixed.setDepth(60);
     }
+    this.veil.setDepth(59); // under the bars, the words and Skip
     this.apply();
   }
 
   private apply(): void {
-    const frame = this.plan.at(this.elapsed);
+    // Reduced motion: still views that fade, with no flying between them.
+    const frame = reducedMotion() ? this.plan.stillAt(this.elapsed, CONFIG.calm.fadeMs) : { ...this.plan.at(this.elapsed), veil: 0 };
     const cam = this.scene.cameras.main;
     cam.scrollX = frame.x;
     cam.scrollY = frame.y;
     if (!this.words) return;
+    this.veil.setAlpha(frame.veil);
     if (this.words.text !== frame.caption) this.words.setText(frame.caption);
     this.captionBox.setVisible(frame.caption !== '');
   }
@@ -124,6 +130,7 @@ export class Peek {
       stops: this.plan.stops,
       title: this.title,
       caption: this.words.text,
+      veil: this.veil.alpha,
       skip: { x: canvas.left + (this.scene.cameras.main.x + x) * k, y: canvas.top + y * k, w: w * k, h: h * k },
     };
   }

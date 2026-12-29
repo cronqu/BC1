@@ -5,6 +5,7 @@ import type { PatrolRoute, Rect } from '../../levels/types';
 import { overlaps, type LevelContext } from './context';
 import { eased } from '../../rules/easyMode';
 import { session } from '../session';
+import { calm } from '../motion';
 
 interface Walker {
   route: PatrolRoute;
@@ -36,7 +37,7 @@ export class Helpers {
       if (h.x >= h.route.x2) h.dir = -1;
       else if (h.x <= h.route.x1) h.dir = 1;
       h.x = Phaser.Math.Clamp(h.x, h.route.x1, h.route.x2);
-      h.image.setPosition(h.x, h.route.y - Math.abs(Math.sin(h.x / 9)) * 3).setFlipX(h.dir < 0);
+      h.image.setPosition(h.x, h.route.y - calm(Math.abs(Math.sin(h.x / 9)) * 3)).setFlipX(h.dir < 0);
     }
   }
 

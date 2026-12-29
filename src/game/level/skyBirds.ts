@@ -7,6 +7,7 @@ import type Phaser from 'phaser';
 import { canvasTexture, circle, css, ellipse, type C } from '../art/canvas';
 import { FONT } from '../shared';
 import type { LevelContext } from './context';
+import { calm, reducedMotion } from '../motion';
 
 /** How long a glide lasts before the birds notice. */
 const JOIN_MS = 500;
@@ -85,14 +86,16 @@ export function addSkyBirds(ctx: LevelContext, hero: () => Glider): void {
     let shown = 0;
     flock.forEach(({ box, flap, place }, i) => {
       if (!box.visible) return;
-      const bob = Math.sin(time / 260 + i * 2.1) * 7;
+      const bob = calm(Math.sin(time / 260 + i * 2.1) * 7);
       // Away they go, up and ahead, once the glide ends.
       const tx = join ? who.x + place.x : box.x + 90;
       const ty = join ? who.feetY + place.y + bob : box.y - 70;
-      box.x += (tx - box.x) * ease;
-      box.y += (ty - box.y) * ease;
+      // Reduced motion: no flying in or away. They fade in beside the glider and fade out where they are.
+      const follow = reducedMotion() ? (join ? 1 : 0) : ease;
+      box.x += (tx - box.x) * follow;
+      box.y += (ty - box.y) * follow;
       box.alpha = Math.max(0, Math.min(1, box.alpha + (join ? delta : -delta) / 450));
-      flap.scaleY = Math.sin(time / 55 + i) * 0.9 + 0.1;
+      flap.scaleY = calm(Math.sin(time / 55 + i) * 0.9) + 0.1;
       if (!join && box.alpha === 0) box.setVisible(false);
       else shown += 1;
     });

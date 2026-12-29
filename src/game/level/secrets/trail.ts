@@ -7,6 +7,7 @@ import { FONT } from '../../shared';
 import { overlaps } from '../context';
 import { burst } from '../effects';
 import type { GameHost, GamePlayer, MiniGame } from './base';
+import { calm, reducedMotion } from '../../motion';
 
 interface Waiting {
   view: BonusCoin;
@@ -56,9 +57,10 @@ export class TrailGame implements MiniGame {
     }
     const r = S.trailRadius;
     for (const coin of [...this.coins]) {
-      coin.view.moveTo(coin.x, coin.y + Math.sin(this.timeMs / 220 + coin.x / 30) * 3, this.timeMs);
-      // In the last seconds they blink, to say they are about to fade.
-      coin.view.setAlpha(left < S.lastMs && Math.floor(this.timeMs / 160) % 2 ? 0.35 : 1);
+      coin.view.moveTo(coin.x, coin.y + calm(Math.sin(this.timeMs / 220 + coin.x / 30) * 3), this.timeMs);
+      // In the last seconds they blink, to say they are about to fade (with reduced motion, go see-through).
+      const faded = reducedMotion() ? CONFIG.calm.seeThroughAlpha : Math.floor(this.timeMs / 160) % 2 ? 0.35 : 1;
+      coin.view.setAlpha(left < S.lastMs ? faded : 1);
       if (!overlaps(player.rect, { x: coin.x - r, y: coin.y - r, w: r * 2, h: r * 2 })) continue;
       this.coins.splice(this.coins.indexOf(coin), 1);
       coin.view.destroy();

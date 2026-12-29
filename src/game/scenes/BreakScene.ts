@@ -17,7 +17,7 @@ import { handsBusy, handsInput, handsPass, newHandsOff, type DeviceInput, type H
 import type { BreakHistory } from '../../rules/types';
 import { BASIN, basinTexture, bubble, choiceTexture, drawHands, tennisBallTexture } from '../art/breakArt';
 import { BreakHero } from '../art/breakHero';
-import { breathAt, poseAt, type Pose } from '../art/breakPoses';
+import { breathAt, poseAt, stillPoseAt, type Pose } from '../art/breakPoses';
 import { DEFAULT_THEME } from '../art/characterPaint';
 import { mayaIconTexture } from '../art/companionArt';
 import { colourNumber } from '../art/heroArt';
@@ -25,6 +25,7 @@ import { STYLE, lighten } from '../art/style';
 import { audio } from '../audio';
 import { devBreak } from '../devBreak';
 import { watchHands } from '../input/breakHands';
+import { calm, reducedMotion } from '../motion';
 import { SCENE, raceStartStop } from '../flow';
 import { session } from '../session';
 import { MenuScene } from '../ui/MenuScene';
@@ -76,6 +77,8 @@ export class BreakScene extends MenuScene {
   private holdKey: string | null = null;
   private yes: Focusable | null = null;
   private holdRing: Phaser.GameObjects.Graphics | null = null;
+  /** What this frame drew of the things that move, for the development test hooks. */
+  private drawn: { pose: Pose | null; breath: number | null; bubbles: number[]; ballY: number | null } = { pose: null, breath: null, bubbles: [], ballY: null };
 
   constructor() {
     super(SCENE.break);
@@ -246,6 +249,7 @@ export class BreakScene extends MenuScene {
     this.handsNote = null;
     this.yes = null;
     this.holdRing = null;
+    this.drawn = { pose: null, breath: null, bubbles: [], ballY: null };
     sky(this, DEFAULT_THEME);
     hills(this, DEFAULT_THEME, 440);
     ground(this, DEFAULT_THEME, FLOOR);
@@ -366,14 +370,17 @@ export class BreakScene extends MenuScene {
     const hero = this.hero;
     if (!hero) return;
     const { name, t, length } = this.loopNow();
-    const pose = poseAt(name, t, length);
+    // Reduced motion: the same moves, shown at the ends of each movement with a cut between them.
+    const pose = (reducedMotion() ? stillPoseAt : poseAt)(name, t, length);
+    this.drawn.pose = pose;
     hero.show(pose);
     this.drawProps(hero, name, pose, t, length);
     this.drawClock();
     this.handsNote?.setVisible(handsBusy(this.hands));
     this.drawHold();
     const ball = this.children.getByName('ball') as Phaser.GameObjects.Image | null;
-    ball?.setPosition(this.left + 470, 260 - Math.abs(Math.sin(this.shownMs / 420)) * 36);
+    ball?.setPosition(this.left + 470, 260 - calm(Math.abs(Math.sin(this.shownMs / 420)) * 36));
+    this.drawn.ballY = ball?.y ?? null;
   }
 
   /** Which of the hero's loops is running, how far into it, and how long one move or breath is. */
@@ -395,6 +402,8 @@ export class BreakScene extends MenuScene {
   private drawProps(hero: BreakHero, name: string, pose: Pose, t: number, length: number): void {
     const g = this.props!;
     g.clear();
+    this.drawn.breath = null;
+    this.drawn.bubbles = [];
     if (pose.hands && this.phase === 'session') {
       drawHands(g, this.left + 545, 410, 90, pose.hands, colourNumber(session.state.hero.skinTone), lighten(colourNumber(session.state.hero.outfitColour), 0.08));
     }
@@ -404,14 +413,17 @@ export class BreakScene extends MenuScene {
       this.basin ??= this.add.image(at.x, at.y + 14, basinTexture(this)).setOrigin(BASIN.x / BASIN.w, BASIN.y / BASIN.h);
       this.children.bringToTop(g);
       for (let i = 0; i < 7; i++) {
-        const rise = ((t / 900 + i / 7) % 1) * 44;
+        const rise = ((calm(t) / 900 + i / 7) % 1) * 44; // reduced motion: the bubbles hang where they are
+        this.drawn.bubbles.push(rise);
         bubble(g, at.x - 36 + ((i * 29) % 72), at.y + 8 - rise, 5 + (i % 3) * 2);
       }
     }
     if (name === 'breathe') {
-      const full = breathAt(t, length);
+      // Reduced motion: the circle does not swell; the words under it count the breaths.
+      const full = reducedMotion() ? 0.5 : breathAt(t, length);
       const [x, y] = [this.left + 560, 370];
       const r = 26 + full * 44;
+      this.drawn.breath = r;
       g.fillStyle(0xbfe9ff, 0.9).fillCircle(x, y, r);
       g.fillStyle(0xe6f8ff, 0.9).fillCircle(x + r * 0.12, y - r * 0.14, r * 0.74);
       g.fillStyle(0xffffff).fillEllipse(x + r * 0.36, y - r * 0.42, r * 0.34, r * 0.24);
@@ -467,6 +479,7 @@ export class BreakScene extends MenuScene {
       countedMs: this.steps.slice(0, this.timer.step).reduce((sum, s) => sum + s.ms, this.timer.ms),
       busy: this.phase === 'session' && handsBusy(this.hands),
       heldMs: this.heldMs,
+      drawn: this.drawn,
     };
   }
 }

@@ -8,6 +8,7 @@ import { FONT } from '../shared';
 import type { LevelContext } from './context';
 import { eased } from '../../rules/easyMode';
 import { session } from '../session';
+import { reducedMotion } from '../motion';
 
 export type TrapPhase = 'idle' | 'warn' | 'on';
 
@@ -84,7 +85,9 @@ export class Traps {
       const at = t.timeMs % (t.idle + this.warnMs + t.active);
       t.phase = at < t.idle ? 'idle' : at < t.idle + this.warnMs ? 'warn' : 'on';
       const flash = Math.floor(t.timeMs / 130) % 2 === 0;
-      t.alarm.setVisible(t.phase === 'warn').setAlpha(flash ? 1 : 0.35);
+      // Reduced motion: the warning is steady, not flashing or shaking: the "!" stays lit and an icicle hangs tilted.
+      const still = reducedMotion();
+      t.alarm.setVisible(t.phase === 'warn').setAlpha(flash || still ? 1 : 0.35);
       const { x, y } = t.data;
       if (t.data.kind === 'icicle') {
         const floor = t.data.floorY ?? y;
@@ -92,7 +95,7 @@ export class Traps {
           // It grows back during the start of the rest.
           t.image.setPosition(x, y).setAngle(0).setAlpha(1).setScale(Math.min(1, 0.3 + at / 500));
         } else if (t.phase === 'warn') {
-          t.image.setScale(1).setAngle(Math.sin(t.timeMs / 35) * T.wobbleDegrees);
+          t.image.setScale(1).setAngle(still ? T.wobbleDegrees : Math.sin(t.timeMs / 35) * T.wobbleDegrees);
         } else {
           const since = at - t.idle - this.warnMs;
           const k = Math.min(1, since / T.icicleFallMs);
@@ -101,7 +104,7 @@ export class Traps {
         }
       } else {
         const rise = t.phase === 'on' ? Math.min(1, (at - t.idle - this.warnMs) / 120) : 0.18;
-        t.image.setVisible(t.phase === 'on' || (t.phase === 'warn' && flash));
+        t.image.setVisible(t.phase === 'on' || (t.phase === 'warn' && (flash || still)));
         t.image.setScale(t.phase === 'on' ? 1 : 0.6, rise);
       }
     }

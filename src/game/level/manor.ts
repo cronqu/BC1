@@ -26,10 +26,12 @@ import {
   type ArrowPlace,
   type EscapeGround,
 } from './mansionPlan';
-import { calm } from '../motion';
+import { calm, reducedMotion } from '../motion';
 
 const M = CONFIG.manor;
 const thiefName = NAMES.thief.split(' ')[0];
+/** How long elevator doors take to slide. With reduced motion they are simply open or shut. */
+const doorMs = (ms: number): number => (reducedMotion() ? 1 : ms);
 /** Light things to shout on being found. */
 const SHOUTS = ['Yikes! You found me!', 'Eep! Time to go!', 'Oh, crumbs! Bye-bye!', 'Whoops! Next floor, please!', 'Hee hee! Not yet!'];
 
@@ -88,7 +90,7 @@ export class Manor {
     // The hero steps out of the first elevator as its doors close behind.
     const first = this.doors[0];
     for (const panel of first.panels) panel.scaleX = 0.15;
-    scene.tweens.add({ targets: first.panels, scaleX: 1, delay: 500, duration: 400 });
+    scene.tweens.add({ targets: first.panels, scaleX: 1, delay: 500, duration: doorMs(400) });
     scene.cameras.main.fadeIn(M.rideMs, 12, 16, 30);
 
     const spot = manor.thief;
@@ -155,7 +157,7 @@ export class Manor {
     }
     this.level.setControlEnabled(false);
     this.level.leaveLevel();
-    scene.tweens.add({ targets: door.panels, scaleX: 0.15, duration: M.rideMs / 2 });
+    scene.tweens.add({ targets: door.panels, scaleX: 0.15, duration: doorMs(M.rideMs / 2) });
     audio.sfx('lantern');
     const cam = scene.cameras.main;
     cam.fadeOut(M.rideMs, 12, 16, 30);
@@ -194,10 +196,10 @@ export class Manor {
     if (t.phase === 'waiting') {
       const notice = this.ctx.level.mansion!.thief!.noticePx ?? M.noticePx;
       t.image.setFlipX(hero.x < t.x);
-      t.image.y = t.y - Math.abs(Math.sin(t.ms / 420)) * 2;
+      t.image.y = t.y - calm(Math.abs(Math.sin(t.ms / 420)) * 2);
       if (canNotice && Math.hypot(hero.x - t.x, hero.feetY - t.y) <= notice) this.startle(t);
     } else if (t.phase === 'startled') {
-      t.image.y = t.y - Math.max(0, Math.sin(Math.min(1, t.ms / 300) * Math.PI)) * 22;
+      t.image.y = t.y - calm(Math.max(0, Math.sin(Math.min(1, t.ms / 300) * Math.PI)) * 22);
       if (t.ms >= M.startleMs) {
         t.phase = 'running';
         t.ms = 0;
@@ -208,13 +210,15 @@ export class Manor {
       t.x = pose.x;
       t.y = pose.y;
       // The running bob and waddle stay on the ground; a jump is the plain arc.
-      const bob = pose.leaping ? 0 : Math.abs(Math.sin(t.ms / 70)) * 4;
-      t.image.setPosition(pose.x, pose.y - bob).setAngle(pose.leaping ? 0 : Math.sin(t.ms / 70) * 6);
+      const bob = pose.leaping ? 0 : calm(Math.abs(Math.sin(t.ms / 70)) * 4);
+      t.image.setPosition(pose.x, pose.y - bob).setAngle(pose.leaping ? 0 : calm(Math.sin(t.ms / 70) * 6));
       if (pose.done) {
         t.phase = 'boarding';
         t.ms = 0;
         t.image.setPosition(t.door.x, t.door.y).setAngle(0).setDepth(-3.5); // inside, behind the doors
-        this.ctx.scene.tweens.add({ targets: t.door.panels, scaleX: 0.15, duration: M.boardMs * 0.35, yoyo: true, hold: M.boardMs * 0.3 });
+        const slide = doorMs(M.boardMs * 0.35);
+        // Shut for as long either way.
+        this.ctx.scene.tweens.add({ targets: t.door.panels, scaleX: 0.15, duration: slide, yoyo: true, hold: M.boardMs - 2 * slide });
         audio.sfx('lantern');
       }
     } else if (t.ms >= M.boardMs) {

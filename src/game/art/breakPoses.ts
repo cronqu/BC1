@@ -212,3 +212,44 @@ export const hasPose = (name: string): boolean => name in POSES;
 export function poseAt(name: string, t: number, lengthMs: number): Pose {
   return { ...restPose(), ...POSES[name]?.(Math.max(0, t), lengthMs) };
 }
+
+/**
+ * Reduced motion: no travel between positions. Each loop is shown only at the ends of its movements, changing
+ * by a cut, at about the times the moving hero reaches them, so every move can still be followed. These give
+ * the moment of the loop to draw for the moment `t`. A loop not listed rests at its start; one that only
+ * changes by cuts anyway (the blinks, the thumb taps) is listed as it is.
+ */
+const between = (p: number, from: number, to: number): boolean => p > from && p < to;
+/** Takes turns every `ms`: 0, 1, 0... */
+const turn = (t: number, ms: number): number => Math.floor(t / ms) % 2;
+/** A loop of `ms` that goes out and comes back once: its far end at `far`, its start at 0. */
+const outAndBack = (t: number, ms: number, from: number, to: number): number => (between(loop(t, ms), from, to) ? ms / 2 : 0);
+/** Two sides in one loop of `ms`: the first side, the middle and the second side. */
+const bothSides = (t: number, ms: number, first: number, second: number): number => {
+  const p = loop(t, ms);
+  return between(p, 0.1, 0.41) ? first * ms : between(p, 0.6, 0.91) ? second * ms : 0;
+};
+
+const STILL: Record<string, (t: number, lengthMs: number) => number> = {
+  squeezeBlinks: (t) => t,
+  thumbTaps: (t) => t,
+  nearFar: (t) => (between(loop(t, 5000), 0.45, 0.95) ? 3500 : 1000),
+  shoulderRolls: (t) => Math.floor(t / 900) * 900,
+  shrugDrop: (t, length) => outAndBack(Math.min(t, length - 1), length / 2, 0.14, 0.86),
+  turtle: (t, length) => outAndBack(Math.min(t, length - 1), length / 2, 0.075, 0.945),
+  earShoulder: (t) => bothSides(t, 7000, 0.26, 0.76),
+  wristCircles: (t) => Math.floor(t / 550) * 550,
+  starHands: (t) => outAndBack(t, 3200, 0.2, 0.8),
+  shakeOut: (t) => (turn(t, 800) ? 315 : 105),
+  reachSky: (t) => outAndBack(t, 6400, 0.2, 0.8),
+  openWings: (t, length) => (between(t / length, 0.14, 0.84) ? length / 2 : 0),
+  march: (t) => (turn(t, 900) ? 1350 : 450),
+  sideBend: (t) => bothSides(t, 8000, 0.27, 0.77),
+  drink: (t) => outAndBack(t, 3600, 0.2, 0.84),
+  wave: () => 225,
+};
+
+/** The pose to draw at `t` ms with reduced motion on. */
+export function stillPoseAt(name: string, t: number, lengthMs: number): Pose {
+  return poseAt(name, STILL[name]?.(Math.max(0, t), lengthMs) ?? 0, lengthMs);
+}

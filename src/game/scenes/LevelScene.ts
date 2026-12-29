@@ -56,6 +56,7 @@ import { HeroView } from '../player/HeroView';
 import { NORMAL_SURFACE, PlayerController, type Surface } from '../player/PlayerController';
 import { buildRaceScenery } from '../art/raceArt';
 import { RaceController } from '../level/race/RaceController';
+import { reducedMotion } from '../motion';
 import { session } from '../session';
 import { EVENTS, ui } from '../shared';
 
@@ -357,8 +358,10 @@ export class LevelScene extends Phaser.Scene {
       onGround: c.onGround || !this.controlEnabled || this.peek !== null, // standing still while held
       onLadder: c.onLadder !== null,
     });
+    // Protected: the hero blinks; with reduced motion, steadily see-through instead.
     const blinkOff = this.invulnerableMs > 0 && Math.floor(this.invulnerableMs / CONFIG.player.blinkMs) % 2 === 0;
-    this.hero.setAlpha((blinkOff ? 0.25 : 1) * this.cubes.alpha * this.climb.alpha);
+    const shown = this.invulnerableMs > 0 && reducedMotion() ? CONFIG.calm.seeThroughAlpha : blinkOff ? 0.25 : 1;
+    this.hero.setAlpha(shown * this.cubes.alpha * this.climb.alpha);
     this.companion.animate(dt, {
       x: turning?.x ?? c.x,
       feetY: turning?.feetY ?? c.feetY,
@@ -761,7 +764,7 @@ export class LevelScene extends Phaser.Scene {
     session.loseLife();
     if (!shielded) {
       audio.sfx('hurt');
-      this.cameras.main.flash(220, 255, 90, 90);
+      if (!reducedMotion()) this.cameras.main.flash(220, 255, 90, 90); // the tint and the sound still say it
       this.hero.setTint(0xff8080);
     }
     this.movers.release();
@@ -789,7 +792,7 @@ export class LevelScene extends Phaser.Scene {
   stumble(): void {
     this.hurtMs = CONFIG.race.tumbleMs;
     audio.sfx('hurt');
-    this.cameras.main.flash(200, 255, 255, 255);
+    if (!reducedMotion()) this.cameras.main.flash(200, 255, 255, 255);
     this.hero.setTint(0xffd27a);
     this.movers.release();
     this.ladders.release();

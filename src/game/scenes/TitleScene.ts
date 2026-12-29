@@ -6,6 +6,7 @@ import { defaultHero } from '../../rules/newGame';
 import { CHARACTER_KEYS, largeCharacter } from '../art/characters';
 import { largeCoin } from '../art/propArt';
 import { SCENE } from '../flow';
+import { calm, reducedMotion } from '../motion';
 import { drawHeroPreview, type HeroPreview } from '../player/HeroView';
 import { MenuScene } from '../ui/MenuScene';
 import { SettingsPanel } from '../ui/SettingsPanel';
@@ -14,6 +15,8 @@ import { BUTTON, text } from '../ui/widgets';
 
 const GROUND = 430;
 const CHASE_PX_PER_MS = 0.15;
+/** How far into the chase the screen opens, and what it shows with reduced motion. */
+const CHASE_STILL_MS = 2600;
 
 export class TitleScene extends MenuScene {
   private elapsed = 0;
@@ -27,7 +30,7 @@ export class TitleScene extends MenuScene {
   }
 
   protected setup(): void {
-    this.elapsed = 2600; // start with the chase already on screen
+    this.elapsed = CHASE_STILL_MS; // start with the chase already on screen
     this.settings = null;
     this.events.once('shutdown', () => this.settings?.destroy());
   }
@@ -50,7 +53,6 @@ export class TitleScene extends MenuScene {
     this.coins = [0, 1, 2].map(() => this.add.image(0, 0, coinKey));
     this.thief = this.add.image(0, 0, largeCharacter(this, CHARACTER_KEYS.thief, 2)).setOrigin(0.5, 1);
     this.hero = drawHeroPreview(this, defaultHero(), 0, 0, 2);
-    this.hero.running = true;
     this.place();
 
     this.button({
@@ -114,16 +116,19 @@ export class TitleScene extends MenuScene {
   }
 
   private place(): void {
+    // Reduced motion: a still picture of the chase, with nobody hopping and no coin bouncing.
+    const at = reducedMotion() ? CHASE_STILL_MS : this.elapsed;
+    this.hero.running = !reducedMotion();
     const span = this.scale.width + 420;
-    const lead = (this.elapsed * CHASE_PX_PER_MS) % span;
-    const hop = (offset: number): number => Math.abs(Math.sin(this.elapsed / 110 + offset)) * 7;
+    const lead = (at * CHASE_PX_PER_MS) % span;
+    const hop = (offset: number): number => calm(Math.abs(Math.sin(at / 110 + offset)) * 7);
     const thiefX = lead - 40;
     const heroX = thiefX - 210;
     this.thief.setPosition(thiefX, this.hillY(thiefX) - hop(0));
     this.hero.container.setPosition(heroX, this.hillY(heroX) - hop(1.4));
     this.coins.forEach((coin, i) => {
       const x = thiefX - 62 - i * 42;
-      coin.setPosition(x, this.hillY(x) - 24 - Math.abs(Math.sin(this.elapsed / 230 + i * 1.3)) * 52);
+      coin.setPosition(x, this.hillY(x) - 24 - calm(Math.abs(Math.sin(at / 230 + i * 1.3)) * 52));
     });
   }
 

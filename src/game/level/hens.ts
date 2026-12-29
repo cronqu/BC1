@@ -4,6 +4,7 @@ import { canvasTexture, circle, css, ellipse, type C } from '../art/canvas';
 import { audio } from '../audio';
 import { FONT, ui } from '../shared';
 import type { LevelContext } from './context';
+import { calm, reducedMotion } from '../motion';
 
 const W = 38;
 const H = 32;
@@ -68,13 +69,14 @@ export function addHens(ctx: LevelContext): void {
           scene.tweens.killTweensOf(bird);
           const x = flock.home[i] + (near ? away * (HENS.scurryPx + i * 14) : 0);
           bird.setFlipX(x < bird.x).setAngle(0);
-          scene.tweens.add({ targets: bird, x, duration: near ? 520 : 1400, ease: 'Sine.easeOut' });
-          if (near) scene.tweens.add({ targets: bird, y: flock.y - 22 - i * 6, angle: away * 14, duration: 200, yoyo: true, ease: 'Quad.easeOut' });
-          else bird.y = flock.y + 1;
+          // Reduced motion: they are simply over there, with no flutter.
+          scene.tweens.add({ targets: bird, x, duration: reducedMotion() ? 1 : near ? 520 : 1400, ease: 'Sine.easeOut' });
+          if (near && !reducedMotion()) scene.tweens.add({ targets: bird, y: flock.y - 22 - i * 6, angle: away * 14, duration: 200, yoyo: true, ease: 'Quad.easeOut' });
+          else if (!near) bird.y = flock.y + 1;
         });
       }
       // Calm hens peck now and then.
-      if (!flock.scared) flock.birds.forEach((bird, i) => bird.setAngle(Math.sin(clock / 180 + i * 2) > 0.7 ? (bird.flipX ? -18 : 18) : 0));
+      if (!flock.scared) flock.birds.forEach((bird, i) => bird.setAngle(calm(Math.sin(clock / 180 + i * 2) > 0.7 ? (bird.flipX ? -18 : 18) : 0)));
     }
   };
   scene.events.on('update', watch);

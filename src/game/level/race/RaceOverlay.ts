@@ -5,6 +5,7 @@ import { STYLE } from '../../art/style';
 import { session } from '../../session';
 import { FONT, ui, type RaceBanner } from '../../shared';
 import { bevel, faceTexture } from '../../ui/widgets';
+import { calm } from '../../motion';
 
 /** The bar stays between the pause button and notes above, and the jump button below. */
 export const BAR = { top: 162, bottom: 420, fromRight: 30 };
@@ -84,7 +85,7 @@ export class RaceOverlay {
     this.count.setVisible(visible && count !== '').setPosition(width / 2, height / 2 - 90);
     if (count !== this.counted) {
       this.counted = count;
-      this.count.setText(count).setColor(count === 'Go!' ? '#8dff8d' : '#ffffff').setScale(1.4);
+      this.count.setText(count).setColor(count === 'Go!' ? '#8dff8d' : '#ffffff').setScale(1 + calm(0.4)); // reduced motion: no pop
       this.scene.tweens.add({ targets: this.count, scale: 1, duration: 260, ease: 'Back.easeOut' });
     }
 

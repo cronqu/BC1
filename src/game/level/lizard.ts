@@ -3,6 +3,7 @@ import { desertWorld, LIZARD_POTS } from '../../levels/desert';
 import { canvasTexture, circle, css, ellipse, gradient, roundRect, type C } from '../art/canvas';
 import { FONT, ui } from '../shared';
 import type { LevelContext } from './context';
+import { reducedMotion } from '../motion';
 
 const GREET_PX = 110;
 // Greens and clay, clear of coin gold and the hazard colours.
@@ -78,9 +79,11 @@ export function addLizard(ctx: LevelContext): void {
     body.setPosition(spot.x, spot.y - 6);
     hand.setPosition(spot.x + 11, spot.y - 36).setAngle(0);
     hello.setPosition(spot.x, spot.y - 90);
-    scene.tweens.add({ targets: body, y: spot.y - 34, duration: 320, ease: 'Back.easeOut' });
-    scene.tweens.add({ targets: hand, y: spot.y - 64, duration: 320, ease: 'Back.easeOut' });
-    scene.tweens.add({ targets: hand, angle: 40, duration: 220, delay: 330, yoyo: true, repeat: -1 });
+    // Reduced motion: it is simply up, its hand held still.
+    const rise = reducedMotion() ? 1 : 320;
+    scene.tweens.add({ targets: body, y: spot.y - 34, duration: rise, ease: 'Back.easeOut' });
+    scene.tweens.add({ targets: hand, y: spot.y - 64, duration: rise, ease: 'Back.easeOut' });
+    if (!reducedMotion()) scene.tweens.add({ targets: hand, angle: 40, duration: 220, delay: 330, yoyo: true, repeat: -1 });
   };
   scene.events.on('postupdate', watch);
   scene.events.once('shutdown', () => scene.events.off('postupdate', watch));

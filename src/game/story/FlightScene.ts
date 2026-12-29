@@ -1,7 +1,8 @@
 /**
  * The cheese's flight (rules/worldOrder.ts flyToNextWorld): Maya takes off with the hero, crosses the sky and
  * lands in the next world. The game has already moved on when this starts, so skipping or reloading loses
- * nothing: what follows is the next world's own start. Gentle movement only, and nothing flashes.
+ * nothing: what follows is the next world's own start. Gentle movement only, and nothing flashes. With reduced
+ * motion it is the same flight, as long and with the same words, told in still pictures that fade in.
  */
 import Phaser from 'phaser';
 import { CONFIG } from '../../config';
@@ -99,7 +100,14 @@ export class FlightScene extends MenuScene {
   }
 
   protected debugInfo(): Record<string, unknown> {
-    return { from: this.from, to: this.to, elapsed: this.elapsed, length: LENGTH, phase: this.phase, caption: this.caption, wings: this.wings.visible };
+    return { from: this.from, to: this.to, elapsed: this.elapsed, length: LENGTH, phase: this.phase, caption: this.caption, wings: this.wings.visible,
+      // What is drawn of the things that move, for the development test hooks.
+      drawn: {
+        riders: { x: this.riders.x, y: this.riders.y, alpha: this.riders.alpha },
+        cloud: this.clouds[0]?.x ?? null,
+        wing: (this.riders.list.find((o) => o.name === 'maya-wing-near') as Phaser.GameObjects.Image | undefined)?.angle ?? null,
+      },
+    };
   }
 
   /** A soft bank of cloud in the light of a world's sky. */
@@ -151,7 +159,7 @@ export class FlightScene extends MenuScene {
     };
 
     const before = this.children.length;
-    this.wings = new MayaWings(this, reducedMotion());
+    this.wings = new MayaWings(this);
     this.hero = new HeroView(this);
     this.maya = new MayaView(this, this.theme(this.from));
     this.pose(0, 'stand'); // makes the rider's leg too, so it goes into the group with the rest
@@ -175,6 +183,20 @@ export class FlightScene extends MenuScene {
     this.wings.show(deltaMs, { x: MAYA.ahead, y: 0, facing: 1, flying });
   }
 
+  /** Reduced motion: where they are pictured at this moment, and since when. They never travel between two. */
+  private stillPicture(): { x: number; y: number; action: MayaAction; since: number } {
+    const mid = this.scale.width / 2;
+    const up = F.takeoffMs * 0.45;
+    const landing = F.takeoffMs + F.cruiseMs;
+    const down = landing + F.landMs * 0.65;
+    const t = this.elapsed;
+    if (t < up) return { x: mid - 180, y: GROUND, action: 'stand', since: 0 };
+    if (t < F.takeoffMs) return { x: mid - 90, y: SKY_Y, action: 'jump', since: up };
+    if (t < landing) return { x: mid, y: SKY_Y, action: 'jump', since: F.takeoffMs };
+    if (t < down) return { x: mid + 90, y: SKY_Y, action: 'jump', since: landing };
+    return { x: mid, y: GROUND, action: 'stand', since: down };
+  }
+
   private place(deltaMs: number): void {
     const { width } = this.scale;
     const t = this.elapsed;
@@ -182,8 +204,10 @@ export class FlightScene extends MenuScene {
     let x: number;
     let y: number;
     let action: MayaAction = 'jump';
+    const still = reducedMotion() ? this.stillPicture() : null;
     // Each part starts where the one before ended, so they never jump across the screen.
-    if (this.phase === 'takeoff') {
+    if (still) ({ x, y, action } = still);
+    else if (this.phase === 'takeoff') {
       const run = part(t, 0, F.takeoffMs * 0.45);
       const up = ease(part(t, F.takeoffMs * 0.45, F.takeoffMs * 0.55));
       x = mid - 300 + run * 120 + up * 90;
@@ -191,7 +215,7 @@ export class FlightScene extends MenuScene {
       if (up === 0) action = 'run';
     } else if (this.phase === 'cruise') {
       const k = part(t, F.takeoffMs, F.cruiseMs);
-      const bob = reducedMotion() ? 0 : Math.sin((t / 1600) * Math.PI * 2) * 9 * Math.min(1, k * 4, (1 - k) * 4);
+      const bob = Math.sin((t / 1600) * Math.PI * 2) * 9 * Math.min(1, k * 4, (1 - k) * 4);
       x = mid - 90 + k * 180;
       y = SKY_Y + bob;
     } else {
@@ -200,8 +224,9 @@ export class FlightScene extends MenuScene {
       y = SKY_Y + down * (GROUND - SKY_Y);
       if (down === 1) action = 'stand';
     }
-    this.pose(deltaMs, action);
+    this.pose(still ? 0 : deltaMs, action); // a still picture: not a blink either
     this.riders.setPosition(x, y).sort('depth');
+    this.riders.setAlpha(still ? part(t, still.since, CONFIG.calm.fadeMs) : 1);
     this.views.cruise.setAlpha(part(t, F.takeoffMs - FADE_MS / 2, FADE_MS));
     this.views.landing.setAlpha(part(t, F.takeoffMs + F.cruiseMs - FADE_MS / 2, FADE_MS));
     if (this.words.text !== this.caption) this.words.setText(this.caption);
@@ -213,7 +238,7 @@ export class FlightScene extends MenuScene {
     if (before < F.takeoffMs * 0.45 && this.elapsed >= F.takeoffMs * 0.45) audio.sfx('jump');
     const landed = F.takeoffMs + F.cruiseMs + F.landMs * 0.65;
     if (before < landed && this.elapsed >= landed) audio.sfx('bark');
-    for (const [i, cloud] of this.clouds.entries()) {
+    for (const [i, cloud] of reducedMotion() ? [] : this.clouds.entries()) {
       cloud.x -= (delta / 1000) * (60 + (i % 3) * 35);
       if (cloud.x < -320) cloud.x = this.scale.width + 320;
     }

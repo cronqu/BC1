@@ -22,7 +22,7 @@ import { registerPrompt } from './actionPrompts';
 import { makeCover, type Cover } from './companionCover';
 import type { PromptItem } from './actionPromptPlan';
 import { burst } from './effects';
-import { calm, reducedMotion } from '../motion';
+import { calm } from '../motion';
 import { manorSetOf } from './manorLevels';
 
 const K = CONFIG.companion;
@@ -321,7 +321,7 @@ export class Companion {
       this.wings?.hide();
       return;
     }
-    this.wings ??= new MayaWings(this.level, reducedMotion());
+    this.wings ??= new MayaWings(this.level);
     const ahead = action === 'climb' ? MAYA.climbAhead : MAYA.ahead;
     const flying = action === 'jump' || action === 'fall';
     this.wings.show(ms, { x: hero.x + ahead * hero.facing, y: hero.feetY, facing: hero.facing, flying, alpha: hero.alpha });
@@ -398,6 +398,7 @@ export class Companion {
       place: this.spot ? this.places.indexOf(this.spot) : null,
       covers: this.coverCount,
       wings: this.wings?.visible ?? false,
+      wingAngle: this.wings?.angle ?? null,
       dog: this.at ? { ...this.at } : null,
       frame: this.view?.visible ? this.view.frame : null,
       painted: this.view?.ready ?? false,

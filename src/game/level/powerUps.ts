@@ -10,6 +10,7 @@ import { bubbleTexture } from '../art/powerUpArt';
 import { audio } from '../audio';
 import { session } from '../session';
 import { EVENTS } from '../shared';
+import { calm } from '../motion';
 
 /** The banner when one is gained. Short words for a young player. */
 export const POWER_UP_WORDS: Record<PowerUpId, string> = {
@@ -40,7 +41,7 @@ export class PowerUpView {
     this.clockMs += ms;
     const shielded = session.hasPowerUp('shield');
     const y = feetY - CONFIG.player.height / 2;
-    const wobble = Math.sin(this.clockMs / 260) * 0.035;
+    const wobble = calm(Math.sin(this.clockMs / 260) * 0.035);
     this.bubble.setVisible(shielded).setPosition(x, y).setScale(1 + wobble, 1 - wobble);
     if (this.wasShielded && !shielded && session.isPowerUpSpent('shield')) this.pop(x, y);
     this.wasShielded = shielded;

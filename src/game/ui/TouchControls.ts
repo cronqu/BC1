@@ -11,6 +11,7 @@ import { canvasTexture, circle, css, gradient, path, roundRect } from '../art/ca
 import { touchSource } from '../input';
 import type { Button } from '../input/InputState';
 import { ui } from '../shared';
+import { calm } from '../motion';
 
 const INK = 0x1d2433;
 
@@ -318,7 +319,7 @@ export class TouchControls {
     const use = this.button('action');
     use.enabled = ui.canInteract;
     const { view } = this.views.get('action')!;
-    const beat = Math.sin((this.scene.time.now / CONFIG.touch.usePulseMs) * Math.PI * 2);
+    const beat = calm(Math.sin((this.scene.time.now / CONFIG.touch.usePulseMs) * Math.PI * 2));
     view.setAlpha(use.enabled ? 1 : CONFIG.touch.useDimAlpha);
     if (use.enabled && !pressed) view.setScale(1 + 0.05 * beat);
     this.halo.setVisible(use.visible && use.enabled).setAlpha(0.65 + 0.3 * beat);

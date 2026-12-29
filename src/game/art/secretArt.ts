@@ -6,6 +6,7 @@
 import type Phaser from 'phaser';
 import { canvasTexture, circle, css, ellipse, glow, gradient, path, roundRect, type C } from './canvas';
 import { edge, lighten, shade, STYLE } from './style';
+import { calm } from '../motion';
 
 export interface SecretSkin {
   bells: readonly [number, number, number, number]; // one colour for each chime, easy to tell apart
@@ -259,7 +260,7 @@ export function bonusCoin(scene: Phaser.Scene, x: number, y: number) {
     coin,
     moveTo(nx: number, ny: number, timeMs: number): void {
       coin.setPosition(nx, ny);
-      glint.setPosition(nx + 9, ny - 9).setScale(0.38 + 0.16 * Math.sin(timeMs / 130 + nx));
+      glint.setPosition(nx + 9, ny - 9).setScale(0.38 + calm(0.16 * Math.sin(timeMs / 130 + nx)));
     },
     setAlpha(a: number): void {
       coin.setAlpha(a);

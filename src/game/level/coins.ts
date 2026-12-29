@@ -13,6 +13,7 @@ import { manorCoinsElsewhere } from './manorLevels';
 import { coinPrefix } from './mansionPlan';
 import { overlaps, type LevelContext } from './context';
 import { burst } from './effects';
+import { calm } from '../motion';
 
 interface Coin {
   data: CoinData;
@@ -91,7 +92,7 @@ export class Coins {
       coin.image.setPosition(coin.data.x + coin.dx, coin.data.y + coin.dy);
       if (near) {
         coin.sparkle ??= this.ctx.scene.add.image(0, 0, magnetSparkleTexture(this.ctx.scene)).setDepth(11);
-        coin.sparkle.setPosition(coin.image.x + 10, coin.image.y - 10).setScale(1.4).setAngle(coin.sparkle.angle + 9);
+        coin.sparkle.setPosition(coin.image.x + 10, coin.image.y - 10).setScale(1.4).setAngle(coin.sparkle.angle + calm(9));
       } else {
         coin.sparkle?.destroy();
         coin.sparkle = null;

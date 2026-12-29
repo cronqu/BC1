@@ -8,6 +8,7 @@ import { canvasTexture, circle, css, ellipse, gradient, roundRect, type C } from
 import { GHOST_SIZE, ghostTexture } from '../art/scaryFx';
 import { FONT } from '../shared';
 import type { LevelContext } from './context';
+import { ambientTween } from './stillness';
 
 /** It hides when the hero is this close to the turret, and waves again when they are this far off. */
 const SHY_PX = 150;
@@ -115,7 +116,8 @@ export function addShyGhost(ctx: LevelContext, heroX: () => number): void {
   shyGhost.hides = 0;
   shyGhost.waves = 0;
   show();
-  scene.tweens.add({ targets: paw, angle: 38, duration: 240, yoyo: true, repeat: -1 });
+  const rest = paw.angle;
+  ambientTween(scene, { targets: paw, angle: 38, duration: 240, yoyo: true, repeat: -1 }, () => void paw.setAngle(rest));
 
   let shy = false;
   const watch = (): void => {

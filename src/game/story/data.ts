@@ -957,8 +957,11 @@ export interface ActorState {
   alarm: boolean;
 }
 
-/** Where everyone is at time t. `margin` is the screen to each side of the stage. */
-export function stateAt(story: Story, t: number, margin = 0): Record<string, ActorState> {
+/**
+ * Where everyone is at time t. `margin` is the screen to each side of the stage. `lively` is 0 with reduced
+ * motion: nobody hops, shakes, spins or bounces along, and they still get where the story takes them.
+ */
+export function stateAt(story: Story, t: number, margin = 0, lively = 1): Record<string, ActorState> {
   const px = (x: StageX): number => (x === 'offLeft' ? -margin - 90 : x === 'offRight' ? STAGE_WIDTH + margin + 90 : x);
   const out: Record<string, ActorState> = {};
   for (const actor of story.actors) {
@@ -992,17 +995,17 @@ export function stateAt(story: Story, t: number, margin = 0): Record<string, Act
           if (tx !== x && p < 1) facing = tx > x ? 1 : -1;
           moving = p < 1 && !beat.arc;
           dashing = p < 1 && !!beat.dash;
-          rotation = beat.spin && p < 1 ? p * Math.PI * 2 * facing : 0;
+          rotation = beat.spin && p < 1 && lively ? p * Math.PI * 2 * facing : 0;
           x += (tx - x) * p;
           y += (beat.y - y) * p;
           if (beat.arc) y -= Math.sin(p * Math.PI) * beat.arc;
           break;
         }
         case 'hop':
-          if (since < beat.ms) dy -= Math.abs(Math.sin((since / 260) * Math.PI)) * 18;
+          if (since < beat.ms) dy -= Math.abs(Math.sin((since / 260) * Math.PI)) * 18 * lively;
           break;
         case 'shake':
-          if (since < beat.ms) dx += Math.sin(since / 28) * 4;
+          if (since < beat.ms) dx += Math.sin(since / 28) * 4 * lively;
           break;
         case 'alarm':
           alarm = since < beat.ms;
@@ -1013,7 +1016,7 @@ export function stateAt(story: Story, t: number, margin = 0): Record<string, Act
           break;
       }
     }
-    if (moving) dy -= Math.abs(Math.sin(t / 90)) * 7;
+    if (moving) dy -= Math.abs(Math.sin(t / 90)) * 7 * lively;
     out[actor.id] = { x: x + dx, y: y + dy, facing, visible, size, rotation, moving, dashing, alarm };
   }
   return out;

@@ -6,6 +6,7 @@
 import { CONFIG } from '../../config';
 import type { QuicksandData } from '../../levels/types';
 import { quicksandView } from '../art/desertFx';
+import { calm } from '../motion';
 import { session } from '../session';
 import type { Surface } from '../player/PlayerController';
 import type { LevelContext, PlayerRef } from './context';
@@ -61,7 +62,7 @@ export class Quicksand {
   /** Ripples and bubbles. Keeps going while the player is held still. */
   animate(dt: number): void {
     this.ms += dt * 1000;
-    for (const view of this.views) view.update(this.ms);
+    for (const view of this.views) view.update(calm(this.ms)); // reduced motion: no ripples or bubbles rising
   }
 
   /** Runs once per physics step, before the player moves. */

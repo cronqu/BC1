@@ -4,6 +4,11 @@
  * Values marked ASSUMPTION are defaults the game's owner has not confirmed.
  */
 export const CONFIG = {
+  // Reduced motion (game/motion.ts): where something would travel, a still picture and this quick fade.
+  calm: {
+    fadeMs: 320,
+    seeThroughAlpha: 0.6, // where something would blink (a protected hero, coins about to fade), it is steadily see-through
+  },
   saveVersion: 6, // 2 secrets, 3 power-ups, 4 Maya mode, 5 the settings and the wait for Maya, 6 treats, hiding places and the get-ready break; older saves are upgraded on load (rules/save.ts)
 
   points: {

@@ -24,6 +24,11 @@ export interface PeekPlan {
   totalMs: number;
   stops: number;
   at(ms: number): PeekFrame;
+  /**
+   * The same fly-over without the flying, for reduced motion: each stop as a still view, changing half way
+   * through the leg that would have flown there. `veil` (0 to 1) dims the view about the change, over `fadeMs`.
+   */
+  stillAt(ms: number, fadeMs: number): PeekFrame & { veil: number };
 }
 
 /** The level's own stops, or sensible ones worked out from what is in it. */
@@ -90,23 +95,45 @@ export function planPeek(level: LevelData, home: Scroll, view: View): PeekPlan {
   const totalMs = Math.min(timing.maxMs, Math.max(timing.minMs, sum));
   for (const part of parts) part.ms *= totalMs / sum;
 
+  /** The leg or hold running at `ms`, its place in the list and how far into it; null once all are done. */
+  const partAt = (ms: number): { part: Part; index: number; left: number } | null => {
+    let left = Math.max(0, ms);
+    for (const [index, part] of parts.entries()) {
+      if (left < part.ms) return { part, index, left };
+      left -= part.ms;
+    }
+    return null;
+  };
+
   return {
     totalMs,
     stops: points.length,
     at(ms: number): PeekFrame {
-      let left = Math.max(0, ms);
-      for (const part of parts) {
-        if (left < part.ms) {
-          const p = part.hold ? 1 : ease(left / part.ms);
-          return {
-            x: part.from.x + (part.to.x - part.from.x) * p,
-            y: part.from.y + (part.to.y - part.from.y) * p,
-            caption: part.caption,
-          };
-        }
-        left -= part.ms;
-      }
-      return { ...home, caption: '' };
+      const now = partAt(ms);
+      if (!now) return { ...home, caption: '' };
+      const { part, left } = now;
+      const p = part.hold ? 1 : ease(left / part.ms);
+      return {
+        x: part.from.x + (part.to.x - part.from.x) * p,
+        y: part.from.y + (part.to.y - part.from.y) * p,
+        caption: part.caption,
+      };
+    },
+    stillAt(ms: number, fadeMs: number): PeekFrame & { veil: number } {
+      const now = partAt(ms);
+      if (!now) return { ...home, caption: '', veil: 0 };
+      const { part, index, left } = now;
+      if (part.hold) return { x: part.to.x, y: part.to.y, caption: part.caption, veil: 0 };
+      const past = left - part.ms / 2;
+      const moves = part.from.x !== part.to.x || part.from.y !== part.to.y;
+      const view = past < 0 ? part.from : part.to;
+      return {
+        x: view.x,
+        y: view.y,
+        // The words change with the view they belong to.
+        caption: past < 0 ? (parts[index - 1]?.caption ?? '') : part.caption,
+        veil: moves ? Math.max(0, 1 - Math.abs(past) / (fadeMs / 2)) : 0,
+      };
     },
   };
 }

@@ -4,6 +4,7 @@
  * so the rider, her tail and her red scarf with its name stay in view whichever way she faces.
  */
 import type Phaser from 'phaser';
+import { reducedMotion } from '../motion';
 import { Brush, DEFAULT_THEME, friendRim, inkOf, lightFor, paintCharacter, tones, type Pt } from './characterPaint';
 import { mix, shade } from './style';
 
@@ -80,8 +81,7 @@ export class MayaWings {
   private near: Phaser.GameObjects.Image;
   private clock = 0;
 
-  /** `still` holds them in one place, for reduced motion. */
-  constructor(scene: Phaser.Scene, private still = false) {
+  constructor(scene: Phaser.Scene) {
     const wing = (far: boolean): Phaser.GameObjects.Image =>
       scene.add.image(0, 0, wingTexture(scene, far)).setName(far ? 'maya-wing-far' : 'maya-wing-near').setVisible(false);
     this.far = wing(true);
@@ -92,10 +92,15 @@ export class MayaWings {
     return this.near.visible;
   }
 
+  /** How the near wing is turned, for the development test hooks. */
+  get angle(): number {
+    return this.near.angle;
+  }
+
   show(deltaMs: number, p: WingPose): void {
     this.clock += deltaMs;
-    // A slow, soft beat: never fast enough to flicker.
-    const beat = this.still ? 0 : Math.sin((this.clock / (p.flying ? 620 : 1100)) * Math.PI * 2) * (p.flying ? 15 : 5);
+    // A slow, soft beat: never fast enough to flicker. Held still with reduced motion.
+    const beat = reducedMotion() ? 0 : Math.sin((this.clock / (p.flying ? 620 : 1100)) * Math.PI * 2) * (p.flying ? 15 : 5);
     const { facing, depth = 20.2, alpha = 1 } = p;
     const place = (image: Phaser.GameObjects.Image, back: number, up: number, size: number, lean: number, at: number): void => {
       // Flipped for the other way, so the origin and the turn are mirrored too.

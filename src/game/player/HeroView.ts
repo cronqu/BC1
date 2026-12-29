@@ -6,6 +6,7 @@ import { DEFAULT_THEME } from '../art/characterPaint';
 import { lightCharacters } from '../art/characters';
 import { HERO_UPPER, ensureHeroTextures, setHeroLight, type HeroTextures } from '../art/heroArt';
 import type { ThemeId } from '../art/style';
+import { calm } from '../motion';
 import { session } from '../session';
 
 const HIP = 6; // legs sit this far either side of the centre
@@ -77,7 +78,7 @@ export class HeroView {
       front = -back;
     } else {
       this.stride = 0;
-      bob = Math.sin((this.clock / CONFIG.menu.bobMs) * Math.PI * 2) > 0.4 ? 1 : 0;
+      bob = calm(Math.sin((this.clock / CONFIG.menu.bobMs) * Math.PI * 2) > 0.4 ? 1 : 0);
     }
     this.legBack.setPosition(-HIP + back, -Math.max(0, lift));
     this.legFront.setPosition(HIP + front, -Math.max(0, -lift));
@@ -112,7 +113,7 @@ export function drawHeroPreview(scene: Phaser.Scene, look: HeroLook, x: number, 
     const swing = preview.running ? Math.sin(clock / 70) * CONFIG.effects.legSwingPixels * 0.6 : 0;
     legBack.x = (-HIP + swing) * scale;
     legFront.x = (HIP - swing) * scale;
-    upper.y = (-HERO_UPPER.lift + Math.sin((clock / CONFIG.menu.bobMs) * Math.PI * 2) * 0.6) * scale;
+    upper.y = (-HERO_UPPER.lift + calm(Math.sin((clock / CONFIG.menu.bobMs) * Math.PI * 2) * 0.6)) * scale;
   };
   scene.events.on(Phaser.Scenes.Events.UPDATE, tick);
   const stop = (): void => {

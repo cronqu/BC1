@@ -14,6 +14,7 @@ import { awning } from '../art/landmarks';
 import { PALETTES, STYLE } from '../art/style';
 import { audio, type TrackId } from '../audio';
 import { SCENE, nextStop, withPeek } from '../flow';
+import { calm } from '../motion';
 import { drawHeroPreview, type HeroPreview } from '../player/HeroView';
 import { session } from '../session';
 import { MenuScene } from '../ui/MenuScene';
@@ -143,21 +144,21 @@ export class IntroScene extends MenuScene {
     // The thief tiptoes in, scoops the coins, runs to the building and climbs it.
     let x = lerp(offstage, 262, span(t, TIPTOE[0], TIPTOE[1]));
     let y = FRONT;
-    if (t < TIPTOE[1]) y -= Math.abs(Math.sin(t / 190)) * 13;
-    else if (t < SCOOP[1]) y -= Math.abs(Math.sin(t / 140)) * 5;
+    if (t < TIPTOE[1]) y -= calm(Math.abs(Math.sin(t / 190)) * 13);
+    else if (t < SCOOP[1]) y -= calm(Math.abs(Math.sin(t / 140)) * 5);
     else if (t < RUN[1]) {
       x = lerp(262, DOOR, span(t, RUN[0], RUN[1]));
-      y = lerp(FRONT, BACK, span(t, RUN[1] - 500, RUN[1])) - Math.abs(Math.sin(t / 90)) * 8;
+      y = lerp(FRONT, BACK, span(t, RUN[1] - 500, RUN[1])) - calm(Math.abs(Math.sin(t / 90)) * 8);
     } else {
-      x = DOOR - 14 + Math.sin(t / 150) * 8;
+      x = DOOR - 14 + calm(Math.sin(t / 150) * 8);
       y = lerp(BACK, -40, span(t, CLIMB[0], CLIMB[1]));
     }
-    this.thief.setPosition(x, y).setScale(t > SCOOP[0] && t < SCOOP[1] ? 1 + Math.abs(Math.sin(t / 140)) * 0.08 : 1);
+    this.thief.setPosition(x, y).setScale(t > SCOOP[0] && t < SCOOP[1] ? 1 + calm(Math.abs(Math.sin(t / 140)) * 0.08) : 1);
 
     // Each coin bobs over its owner, then flies to the sack.
     this.coins.forEach((coin, i) => {
       const fly = span(t, SCOOP[0] + i * 230, SCOOP[0] + i * 230 + 600);
-      const homeY = BACK - 108 + Math.sin(t / 250 + i) * 5;
+      const homeY = BACK - 108 + calm(Math.sin(t / 250 + i) * 5);
       coin.setPosition(
         lerp(FOLK_X[i], x - 34, fly),
         lerp(homeY, y - 46, fly) - Math.sin(fly * Math.PI) * 70,
@@ -165,7 +166,7 @@ export class IntroScene extends MenuScene {
       coin.setVisible(fly < 1);
       const upset = fly >= 1;
       this.alarms[i].setVisible(upset);
-      this.folk[i].y = BACK + 6 - (upset ? Math.abs(Math.sin(t / 160 + i)) * 12 : Math.abs(Math.sin(t / 500 + i)) * 3);
+      this.folk[i].y = BACK + 6 - calm(upset ? Math.abs(Math.sin(t / 160 + i)) * 12 : Math.abs(Math.sin(t / 500 + i)) * 3);
     });
 
     // The hero sets off after the thief.
@@ -173,8 +174,8 @@ export class IntroScene extends MenuScene {
     const up = span(t, 12300, 14200);
     this.hero.running = run > 0 && run < 1;
     this.hero.container.setPosition(
-      up > 0 ? DOOR + 10 + Math.sin(t / 150) * 8 : lerp(offstage, DOOR, run),
-      up > 0 ? lerp(BACK, 120, up) : lerp(FRONT, BACK, span(run, 0.75, 1)) - (this.hero.running ? Math.abs(Math.sin(t / 90)) * 8 : 0),
+      up > 0 ? DOOR + 10 + calm(Math.sin(t / 150) * 8) : lerp(offstage, DOOR, run),
+      up > 0 ? lerp(BACK, 120, up) : lerp(FRONT, BACK, span(run, 0.75, 1)) - (this.hero.running ? calm(Math.abs(Math.sin(t / 90)) * 8) : 0),
     );
 
     const line =

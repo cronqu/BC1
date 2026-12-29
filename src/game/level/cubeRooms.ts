@@ -18,7 +18,7 @@ import { STYLE } from '../art/style';
 import { audio } from '../audio';
 import type { Coins } from './coins';
 import { staticBox, type LevelContext, type PlayerRef } from './context';
-import { reducedMotion } from '../motion';
+import { calm, reducedMotion } from '../motion';
 
 const C = CONFIG.cube;
 const PANEL_DEPTH = 1.6;
@@ -395,7 +395,7 @@ export class CubeRooms {
     if (this.now) this.pose(this.now);
     if (!this.halo) return;
     this.halo.setVisible(dial !== null && !this.now);
-    if (dial) this.halo.setPosition(dial.x, dial.y).setAlpha(0.7 + 0.3 * Math.sin((this.clockMs / CONFIG.touch.usePulseMs) * Math.PI * 2));
+    if (dial) this.halo.setPosition(dial.x, dial.y).setAlpha(0.7 + calm(0.3 * Math.sin((this.clockMs / CONFIG.touch.usePulseMs) * Math.PI * 2)));
   }
 
   /**

@@ -7,6 +7,7 @@ import { FONT } from '../../shared';
 import { overlaps } from '../context';
 import { burst } from '../effects';
 import type { GameHost, GamePlayer, MiniGame } from './base';
+import { calm } from '../../motion';
 
 type Stage = 'rest' | 'show' | 'answer' | 'cheer';
 
@@ -88,7 +89,7 @@ export class ChimeGame implements MiniGame {
     const S = CONFIG.secrets;
     if (this.lit !== null) {
       this.litMs -= ms;
-      this.bells[this.lit].setAngle(Math.sin(this.litMs / 45) * 9);
+      this.bells[this.lit].setAngle(calm(Math.sin(this.litMs / 45) * 9)); // its lit picture still shows which rang
       if (this.litMs <= 0) this.light(null);
     }
     if (player.onGround) this.bumped = false;

@@ -114,7 +114,7 @@ export class StoryScene extends MenuScene {
 
   private place(): void {
     const margin = (this.scale.width - STAGE_WIDTH) / 2;
-    const state = stateAt(this.story, this.elapsed, margin);
+    const state = stateAt(this.story, this.elapsed, margin, calm(1));
     this.effects.clear();
     for (const [id, view] of this.views) {
       const s = state[id];
@@ -132,7 +132,7 @@ export class StoryScene extends MenuScene {
         }
       }
       this.marks.get(id)!.setPosition(s.x, s.y - 122).setVisible(s.alarm && s.visible);
-      if (s.dashing && s.visible) speedLines(this.effects, s.x, s.y, Math.abs(s.x - 540) < 2, s.facing);
+      if (s.dashing && s.visible && calm(1)) speedLines(this.effects, s.x, s.y, Math.abs(s.x - 540) < 2, s.facing);
     }
     if (this.flakes) snow(this.flakes, calm(this.elapsed), this.scale.width); // held still with reduced motion
     const caption = captionAt(this.story, this.elapsed);

@@ -7,6 +7,7 @@ import { session } from '../session';
 import { standsOn, staticBox, type LevelContext, type PlayerRef } from './context';
 import { burst } from './effects';
 import { eased } from '../../rules/easyMode';
+import { calm } from '../motion';
 
 type State = 'whole' | 'cracking' | 'broken';
 
@@ -73,7 +74,8 @@ export class Crumbling {
       }
       p.ms -= dt * 1000;
       if (p.state === 'cracking') {
-        p.image.setPosition(x + (Math.floor(p.ms / 40) % 2 === 0 ? C.shakePx : -C.shakePx), y - 2);
+        // The cracked picture is the warning; reduced motion leaves it unshaken.
+        p.image.setPosition(x + calm(Math.floor(p.ms / 40) % 2 === 0 ? C.shakePx : -C.shakePx), y - 2);
         if (p.ms > 0) continue;
         p.state = 'broken';
         p.ms = C.brokenMs;

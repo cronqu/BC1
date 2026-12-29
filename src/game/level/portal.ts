@@ -12,6 +12,7 @@ import type { HudScene } from '../scenes/HudScene';
 import { session } from '../session';
 import { FONT } from '../shared';
 import type { LevelContext } from './context';
+import { calm, reducedMotion } from '../motion';
 
 export type PortalMood = 'awake' | 'asleep' | 'used';
 
@@ -124,7 +125,7 @@ export class Portal {
     const mood = this.mood;
     const distance = player ? Math.hypot(player.x - this.at.x, player.feetY - this.at.y) : Infinity;
     const reveal = Math.min(1, Math.max(0, (P.revealFarPx - distance) / (P.revealFarPx - P.revealNearPx)));
-    const turn = mood === 'awake' ? P.swirlDegPerSec : P.asleepSwirlDegPerSec;
+    const turn = calm(mood === 'awake' ? P.swirlDegPerSec : P.asleepSwirlDegPerSec);
     for (const gate of [this.back, this.front]) {
       gate.swirl.angle += (turn * dt) / 1000;
       gate.swirl.setVisible(mood !== 'used');
@@ -134,9 +135,9 @@ export class Portal {
       for (const part of [gate.frame, gate.pool, gate.swirl]) part.setTint(tint);
     }
     this.front.box.setAlpha(reveal * P.frontAlpha);
-    this.glowImage.setAlpha(mood === 'awake' ? 0.42 + Math.sin(this.time / 500) * 0.12 : 0.08);
+    this.glowImage.setAlpha(mood === 'awake' ? 0.42 + calm(Math.sin(this.time / 500) * 0.12) : 0.08);
     this.zzz.setVisible(mood === 'asleep');
-    this.zzz.y = this.at.y - PORTAL_SIZE.h - 4 + Math.sin(this.time / 700) * 5;
+    this.zzz.y = this.at.y - PORTAL_SIZE.h - 4 + calm(Math.sin(this.time / 700) * 5);
     this.updateMotes(dt, mood === 'awake');
     this.updateHum(dt, mood === 'awake' ? distance : Infinity);
   }
@@ -159,7 +160,7 @@ export class Portal {
       if (m.age >= P.moteLifeMs) continue;
       m.age += dt;
       const t = m.age / P.moteLifeMs;
-      const shown = awake && t >= 0 && t < 1;
+      const shown = awake && t >= 0 && t < 1 && !reducedMotion(); // no drifting motes
       m.image.setVisible(shown);
       if (!shown) continue;
       m.image.setPosition(

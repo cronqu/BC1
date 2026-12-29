@@ -14,7 +14,7 @@ import { EVENTS, FONT, ui, type RaceBanner, type RaceHud } from '../../shared';
 import { overlaps } from '../context';
 import { burst } from '../effects';
 import { heightProgress, Runner, thiefSpeed, type RunnerWorld } from './runner';
-import { reducedMotion } from '../../motion';
+import { calm, reducedMotion } from '../../motion';
 import { eased } from '../../../rules/easyMode';
 
 /** Development only: set through the test hooks to make racers very slow or very fast. */
@@ -310,11 +310,11 @@ export class RaceController {
       let x = pose.x;
       let hop = 0;
       let angle = 0;
-      if (r.runner.slipMs > 0) angle = Math.sin(now / 70) * 16; // dizzy
+      if (r.runner.slipMs > 0) angle = reducedMotion() ? 16 : Math.sin(now / 70) * 16; // dizzy: reduced motion holds the tilt
       else if (moving && pose.climbing) {
-        angle = Math.sin(r.stride) * 9;
-        x += Math.sin(r.stride) * 3;
-      } else if (moving && !pose.leaping && !pose.riding && !pose.waiting) hop = Math.abs(Math.sin(r.stride)) * R.hopPx;
+        angle = calm(Math.sin(r.stride) * 9);
+        x += calm(Math.sin(r.stride) * 3);
+      } else if (moving && !pose.leaping && !pose.riding && !pose.waiting) hop = calm(Math.abs(Math.sin(r.stride)) * R.hopPx);
       r.image
         .setPosition(x, pose.y - hop)
         .setFlipX(pose.facing < 0)

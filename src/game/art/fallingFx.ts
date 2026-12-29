@@ -91,7 +91,7 @@ export function gliderView(scene: Phaser.Scene): {
     update(on, x, feetY, vx, ms, size = 1): void {
       clock += ms;
       open = on ? Math.min(1, open + ms / OPEN_MS) : 0;
-      const tilt = Math.max(-1, Math.min(1, vx / CONFIG.player.runSpeed)) * 9 + Math.sin(clock / 260) * 3;
+      const tilt = Math.max(-1, Math.min(1, vx / CONFIG.player.runSpeed)) * 9 + calm(Math.sin(clock / 260) * 3);
       leaf
         .setVisible(on)
         .setPosition(x, feetY - HANDS)
@@ -100,7 +100,7 @@ export function gliderView(scene: Phaser.Scene): {
       streaks.forEach((s, i) => {
         const k = (clock / 520 + i * 0.37) % 1;
         const side = i % 2 ? 1 : -1;
-        s.setVisible(on)
+        s.setVisible(on && calm(1) > 0) // reduced motion: no streaks rushing past
           .setPosition(x + side * (24 + ((i * 13) % 26)), feetY + 18 - k * 96)
           .setAlpha(Math.sin(k * Math.PI) * 0.85);
       });
