@@ -1,6 +1,6 @@
 /* Written by scripts/build-offline.cjs. */
 const PREFIX = 'coin-chase-';
-const CACHE = PREFIX + '6eb86f319fa9';
+const CACHE = PREFIX + 'a74be4daf83c';
 const FILES = ["./","index.html","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png","icon-maskable-512.png"];
 const TIMEOUT_MS = 3000;
 
