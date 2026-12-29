@@ -5,7 +5,7 @@ BC1 game few shot
 
 A 2D side-scrolling platform game for the browser, built with Phaser 3.90.0, TypeScript and Vite. The full design is in `coin-chase-game-prompt.md`.
 
-**Status: phase 6 of 7 (World 8, the Mansion, and the victory scene), including a round of feedback changes and a round of additions (Maya mode, hidden "cinnamon" things, action bubbles and real racer jumps).** The game plays from the title screen to the victory scene: title, save slots, your hero, the intro, the opening race, the waterslides, then the Ice world, the Desert (quicksand and sandstorms), the Normal world (a sunny town and countryside), the Falling world (gliding and scrolling drops), the Cube world (turning rooms), the Ladder world (a town built upward, with moving ladders), the Scary world (a cosy night walk with lanterns and shy ghosts) and the Mansion (five floors reached by elevator), each with a thief's house and a race against the thief. Worlds 1 to 7 each hide a time travel portal that can swap the order of the worlds for 59 points (the Mansion's portal is always asleep), and every portal sells treats for Maya, and every world has two secret mini games, each of which gives a power-up for that world. Play is gentle for young players: a helper bump costs coins rather than a life, and long falls in the race towers and the tall parts of Worlds 6 and 7 are caught. The waterslides come in eight different shapes. There are short story scenes with music at the start and end of each level, a camera fly-over of a level before it starts, and sound settings. On a touch screen there is a four-way pad on the left and jump and use buttons on the right, on side panels beside the picture where the screen is wide enough. A settings panel holds the sound volumes, reduced motion and Easy mode.
+**Status: phase 7 of 7 (polish and the playtest record).** All eight worlds are built, with the later rounds of changes: Maya mode, random hiding places, the treat shop and the flight, side-panel touch controls, four-floor thief races, the get-ready break, the grown-up check and the settings panel. What is still open is listed under "Done means" and "Known limits" below. The game plays from the title screen to the victory scene: title, save slots, your hero, the intro, the opening race, the waterslides, then the Ice world, the Desert (quicksand and sandstorms), the Normal world (a sunny town and countryside), the Falling world (gliding and scrolling drops), the Cube world (turning rooms), the Ladder world (a town built upward, with moving ladders), the Scary world (a cosy night walk with lanterns and shy ghosts) and the Mansion (five floors reached by elevator), each with a thief's house and a race against the thief. Worlds 1 to 7 each hide a time travel portal that can swap the order of the worlds for 59 points (the Mansion's portal is always asleep), and every portal sells treats for Maya, and every world has two secret mini games, each of which gives a power-up for that world. Play is gentle for young players: a helper bump costs coins rather than a life, and long falls in the race towers and the tall parts of Worlds 6 and 7 are caught. The waterslides come in eight different shapes. There are short story scenes with music at the start and end of each level, a camera fly-over of a level before it starts, and sound settings. On a touch screen there is a four-way pad on the left and jump and use buttons on the right, on side panels beside the picture where the screen is wide enough. A settings panel holds the sound volumes, reduced motion and Easy mode.
 
 The flow: Title → Slots → Customize → Intro → opening race → end story → Slides → Ice world story and fly-over → Ice world (reach 100 points, and Maya) → race story and fly-over → thief race → end story → the same steps in the Desert, Normal, Falling, Cube, Ladder and Scary worlds → Mansion story and fly-over → the Mansion (all five floors and 100 points) → roof race → ending story → victory scene → title. The game saves to the chosen slot by itself (save format version 6; older saves are upgraded when loaded).
 
@@ -219,7 +219,17 @@ Music and effects are made with the Web Audio API and start after the first tap 
 
 The settings are kept for the device (under `coin-chase-settings`) and also in each saved game. Opening a saved game brings its settings back, except for anything changed on the title screen just before.
 
-**Reduced motion** is on by default when the device asks for it (`prefers-reduced-motion`); once the player chooses, their choice wins. With it on, the far scenery and snow hold still, drifting clouds, smoke and motes are stilled or hidden, bobbing, wobbling and blinking decorations hold still, the cube rooms turn with a quick fade, the Falling world scrolls more slowly and the sandstorm dust is gentler. The numbers are `falling.reducedMotionSpeedFactor` and `desert.storm.calmDust` in `src/config.ts`; the switch itself is `src/game/motion.ts`.
+**Reduced motion** is on by default when the device asks for it (`prefers-reduced-motion`); once the player chooses, their choice wins. It calms what moves for show. Lengths, words, counts and the clock are the same either way.
+
+| With reduced motion on | |
+|---|---|
+| Held still or put away | Far scenery and snow, drifting clouds, smoke, motes and glints, flying birds that are only scenery, bobbing, wobbling, swaying and blinking decorations, the title screen's chase, flickering lantern light, the waggle of cracking pieces, quicksand ripples, ghost bobbing |
+| Replaced | The fly-over shows still views that fade; the waterslide ride fades from top to pool; cube rooms turn with a quick fade; the safe-climb rescue fades; the flight to the next world is told in still pictures; break moves are shown as still poses; blinking (a protected hero, coins about to fade) becomes a steady see-through |
+| Removed | The red and white screen flashes on a lost life or a rescue (the tint and the sound still say it) |
+| Gentler | The Falling world scrolls at 0.65 of its speed and the sandstorm dust is thinner |
+| Stays as it is | Everything that is part of play: the hero, rivals, thief and helpers walk, run and jump, platforms, ladders, swings and ferries move, and the camera follows the hero. Story actors still walk from place to place. The small ring of dots when a coin, the stash or Maya is picked up, and the collected coin's short rise, still show |
+
+The numbers are `calm` (the fade and see-through amounts), `falling.reducedMotionSpeedFactor`, `desert.storm.calmDust` and `slides.ride.reducedMotionMs` in `src/config.ts`; the switch itself is `src/game/motion.ts`. There is no screen shake in either setting.
 
 **Easy mode** gives 12 lives instead of 8. Turning it on adds 4 lives, once per world attempt; turning it off lowers them to 8 if there are more. A world restarted after the last life starts with 12. It also slows what comes after the player and lengthens every warning. All of these are in `src/config.ts`, and normal mode does not use them:
 
@@ -277,7 +287,7 @@ Browser playtests run with Playwright against a dev server that is already runni
 npm run playtest:all
 ```
 
-Runs these thirty in order and stops at the first failure. Screenshots go to `playtest-shots/`.
+Runs these thirty-two in order and stops at the first failure. It takes several hours. Screenshots go to `playtest-shots/`.
 
 | Script (`scripts/`) | What it covers |
 |---|---|
@@ -312,6 +322,16 @@ Runs these thirty in order and stops at the first failure. Screenshots go to `pl
 | `playtest-settings.cjs` (also `npm run playtest:settings`) | The settings panel on keys and touch, saving the settings, Easy mode's lives, reduced motion, and every world and its race with both switched on (about an hour and a half) |
 | `playtest-break.cjs` (also `npm run playtest:break`) | The get-ready break and the tennis ball, on keys and touch |
 | `playtest-full.cjs` | The whole loop, from the title through the Mansion to the victory scene and back: real keys into the Desert, shortcuts after that; saving and resuming, losing, and a touch pass |
+| `playtest-journey.cjs` | One new game from the title to the victory scene with no shortcuts, at 844x390 with touch (about 35 minutes) |
+
+Most scripts use the development shortcuts below to set a scene up. The journey does not:
+
+```bash
+node scripts/playtest-journey.cjs http://localhost:5173 phone
+node scripts/playtest-journey.cjs http://localhost:5173 desktop
+```
+
+It starts a new game on the title screen and plays it through with real taps (or real keys on the desktop, where the Mansion pad buttons that have no key, a known floor and the roof race, are clicked with the mouse): the opening race, the slides, all eight worlds, every break at full length with the grown-up check on, every thief race and the victory scene. It sets no score, lives or save data, pins nothing and teleports nowhere; the hooks that could are replaced with ones that fail the run. It reads the game's state to steer, including where Maya is hiding (a child finds her by ear), and it leaves stories and fly-overs with their Skip button. It prints a line for each world: time, coins, lives lost, break chosen, whether Maya was found, and anywhere it got stuck, with a picture in `playtest-shots/`. It is a bot, so it says nothing about how hard or clear the game is for a child.
 
 Development shortcuts (dev server only, not in builds): `?level=practice`, `?level=openingRace`, `?level=world:ice&score=64&lives=3`, `?level=race:ice`, `?level=floor:attic&floor=42&chased=2` (a Mansion floor, with two others already chased), add `&maya=2` to fix her hiding place (0 is the one up the ledge), add `&ride=1` to a world to start on Maya with the whole ride (`&ride=8` for 8 seconds), `?scene=Slides` (also `Intro`, `Customize`, `ComingSoon`, `VictoryScene`), `?scene=Story&story=world:ice:start`. Add `&peek=1` to a `?level=` shortcut to see its fly-over. Games started this way are not saved.
 
@@ -332,6 +352,51 @@ npm run build:single
 ```
 
 Packs the build into one file, `dist/coin-chase.html`, that opens straight from disk in a browser. Useful for sending a test build to someone.
+
+#### The offline package
+
+An installable copy that keeps working without a network, made from the single file. The `docs/` folder holds the hosted test build in this form. The last two commands need Playwright (the first draws the icons with it).
+
+```bash
+npm run build:single
+node scripts/build-offline.cjs dist/coin-chase.html docs
+node scripts/playtest-offline.cjs docs
+```
+
+The second command writes `index.html`, a service worker, a web manifest and the icons into the folder given, so it replaces what is in `docs/`. Give it another folder to try it without doing that. The third command serves the folder itself, on port 5290, and tests it.
+
+### Choices to confirm
+
+The design prompt marks some defaults as not confirmed by the game's owner. Each is built as written, except where the line says otherwise.
+
+| Assumption in the design prompt | As built | Where to change it |
+|---|---|---|
+| Phaser 3 (pinned to 3.90.0), TypeScript and Vite | As written | `package.json` |
+| 3 computer racers in the opening race | As written | `race.rivals` in `src/config.ts`, names in `src/names.ts`, the course in `src/levels/openingRace.ts` |
+| A game over puts the score back to what it was on entering the world | As written | `src/rules/lives.ts` |
+| A lost thief race costs a life and 10 points and is run again, with nothing to earn back | As written | `src/rules/race.ts`, `lives.lifeLostPointCost` in `src/config.ts` |
+| The Mansion always comes last | As written | `worlds.defaultOrder` in `src/config.ts`, `src/rules/portal.ts` |
+| The portal works once per world | As written. `worlds.portalUsesPerWorld` in `src/config.ts` is not read by the code; changing it does nothing | the `used` flag in `src/rules/portal.ts` |
+| 3 portal hiding spots per world, one picked on entry and saved | As written | `worlds.portalSpotsPerWorld` in `src/config.ts`, `portalSpots` in each level file |
+| Easy mode gives 12 lives | As written | `lives.easyStart` and `lives.easyBonus` in `src/config.ts` (keep them in step) |
+
+Readings the builders chose where a request left room:
+
+| Reading | Where to change it |
+|---|---|
+| Maya's other hiding places are all at or before the one past the house, and every place keeps its cover as scenery | `companion` and `companionElsewhere` in `src/levels/` |
+| The thief's call waits until Maya is reached or walked past by 260 px; the Mansion has no call | `companion.alertWaitsForMaya`, `passPx`, `passSlackPx` |
+| Dog treats are held until the next ride, in this world or a later one, and are all eaten then; at most 4 are held | `companion.treat`, `companion.maxTreats`, `src/rules/shop.ts` |
+| One cheese is held at most; the ride runs its time, then Maya flies; it is not sold where it would be wasted, and turns back into coins in the Mansion | `companion.cheese`, `flight`, `src/rules/shop.ts` |
+| "Four floors" means the street and then four climbs, the fourth landing on the roof; each tower keeps about the coins it had | `src/levels/*Race.ts` |
+| The break comes once per completed world, not before the opening race or a lost race run again; a world won again after a game over has a new break | `src/game/flow.ts`, `src/rules/breaks.ts` |
+| Break times: safety line 3 s, 13 s a move, water at least 30 s away, bathroom and fresh air 45 s | the `breaks` block of `src/config.ts` |
+| The break's clock runs only while the device is left alone, and starts again after 1.5 s of quiet | `breaks.handsOff` |
+| The grown-up check is on by default and "Yes" is held for 2 s | `breaks.grownUp` |
+| The ball is used by the next Maya ride and makes her jumps 3 times as high; the ball won after the Mansion is not used | `companion.ball` |
+| Reduced motion follows the device until the player chooses | `src/rules/settings.ts`, `src/game/motion.ts` |
+
+Other values marked `ASSUMPTION` in `src/config.ts` (the ride's speed, the how-to picture times, one breath's length, how far the mouse may stir) have the note beside them.
 
 ### Where to change things
 
@@ -383,14 +448,32 @@ Fields of a level (see `src/levels/types.ts`; `validate.ts` checks them):
 
 A floor's ids are `floor:<style>`; the hall is `world:mansion`. The thief runs straight to the nearest elevator, so keep that path clear.
 
-### Known gaps
+### Done means
 
-- A child has played Worlds 1 to 7 as they were before the latest round of additions. The Mansion, the victory scene and everything in that round (Maya mode, the "cinnamon" things, the action bubbles, the new racer jumps and race timing) have only been played by the playtest bots.
-- The bark and the other new sounds have not been judged by ear.
-- The latest round has not been tried on a real phone or tablet.
+The six items of section 14 of the design prompt. A tick means the item was checked in the way the line says, by a machine. No person has judged any of it on a real device.
+
+- [x] **The game can be played from title to victory, with all 8 worlds.** `playtest-journey.cjs`, with no shortcuts: 37 of 37 checks at 844x390 with touch (8 worlds, 8 breaks, 8 thief races, 0 lives lost) and 36 of 36 at 1280x720 with keys.
+- [x] **All automated tests pass.** `npm test`: 976 of 976. The 31 other browser scripts in `playtest:all` passed in their last run; `playtest-powerups.cjs` failed 2 of its 70 checks once and passed 70 of 70 when run again alone with nothing changed.
+- [x] **Every world passed its browser playtest at both screen sizes, with no console errors.** The eight world scripts (`playtest-ice.cjs` to `playtest-mansion.cjs`: 61, 82, 99, 78, 85, 87, 103 and 113 checks) walk each whole world on the desktop and only part of it by touch; `playtest-journey.cjs` covers the whole of each world at both sizes, and `playtest-settings.cjs` does so with Easy mode and reduced motion on (689 checks).
+- [ ] **Closing and reopening the browser resumes the game correctly.** Not done as written. Reloading the page and Continue are tested (`playtest-full.cjs`, 106 checks), but no script closes the browser and opens it again.
+- [x] **Reduced motion and Easy mode work in every world.** `playtest-settings.cjs`: 689 of 689, every world and every thief race with both switched on, at both sizes.
+- [x] **The README explains how to run, test, build and host the game, and where to change names and numbers.** The sections Run, Test, Build and host, Choices to confirm and Where to change things above. Checked by reading, not by a script.
+
+### Known limits
+
+Not checked:
+
+- Not checked on a real phone or tablet. The playtests emulate touch screens.
+- Sound is checked by counters, not by ear. The bark and the other new sounds have not been judged.
+- No child has played the Mansion, the get-ready break, the shop or the flight. A child has played Worlds 1 to 7 only as they were before the later rounds, so Maya mode, the "cinnamon" things, the action bubbles, the newer racer jumps and timing and the four-floor towers have only been played by bots. Whether each tower floor reads at a glance still needs a child to try it.
+- Easy mode and reduced motion have only been played by bots. The Easy mode numbers are first guesses.
+- The journey bot reads the game's state to steer, so its times, and its lack of lost lives, say nothing about how hard the game is for a child.
+
+How the game is:
+
+- A child can hold the grown-up check's "Yes" as easily as an adult can. It is a pause to ask, not a lock.
+- The hands-off check in the break sees only this window. It cannot see another app, another device or what the player does.
+- Easy mode changes nothing about treats, the cheese, the break or the tennis ball.
 - In the usual world order, the time travel portals in Worlds 6 and 7 stay asleep: only the Mansion, which never moves, follows the next world.
-- Easy mode and reduced motion have only been played by the playtest bots. The Easy mode numbers are first guesses that no child has tried.
-- With reduced motion on, the short red and white flashes on a lost life or a rescue, and the camera's glide in a fly-over, are as before. There is no screen shake in either setting.
-- The four-floor towers have only been climbed by the playtest bots. Whether each floor reads at a glance, and is easy enough for a young child, still needs a child to try it.
 - "Time played" counts time in levels only (not menus, stories, the waterslides, pauses or the number pad), and each level left can drop up to a second.
-- The playtests emulate touch screens. They do not run on real phones or tablets.
+- There is no screen shake, with reduced motion on or off.
