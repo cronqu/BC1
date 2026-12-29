@@ -706,7 +706,7 @@ async function phone(d) {
   check('phone: the pause menu opens and closes by touch', paused && !(await d.state()).paused);
 }
 
-module.exports = { open, route, budget, race, phone, results, errors };
+module.exports = { open, parts, route, budget, race, phone, results, errors };
 
 if (require.main === module) {
   (async () => {

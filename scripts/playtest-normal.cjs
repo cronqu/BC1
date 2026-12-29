@@ -820,7 +820,7 @@ async function phone(d) {
   await phonePanels(d);
 }
 
-module.exports = { open, mainRun, hundred, race, climbRace, phone, results, errors };
+module.exports = { open, mainParts, mainRun, hundred, race, climbRace, phone, results, errors };
 
 if (require.main === module) {
   (async () => {

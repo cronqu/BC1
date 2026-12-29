@@ -713,7 +713,7 @@ async function phone(d) {
   await forest(d, 'phone');
 }
 
-module.exports = { open, route, budget, race, phone, results, errors };
+module.exports = { open, parts, route, budget, race, phone, results, errors };
 
 if (require.main === module) {
   (async () => {

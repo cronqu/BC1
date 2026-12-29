@@ -884,7 +884,7 @@ async function climbTower(page, id, { io, onFloor } = {}) {
   return { floor, failure };
 }
 
-module.exports = { helpers, bot, openingSteps, iceSteps, TOWERS, heights, climbTower, fullRun, thief, results, errors };
+module.exports = { helpers, fingers, bot, openingSteps, iceSteps, TOWERS, heights, climbTower, fullRun, thief, results, errors };
 
 if (require.main === module) {
   (async () => {

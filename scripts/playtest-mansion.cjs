@@ -767,7 +767,7 @@ async function phone(browser) {
   await d.context.close();
 }
 
-module.exports = { journey, phone, results, errors };
+module.exports = { open, ROUTES, journey, phone, results, errors };
 
 if (require.main === module) {
   (async () => {

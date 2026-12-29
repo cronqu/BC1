@@ -881,7 +881,7 @@ async function frames(d, label) {
   check(`${label}: frames are measured, and the dark adds under 6 ms`, on.work - off.work < 6, `${(on.work - off.work).toFixed(1)} ms`);
 }
 
-module.exports = { open, route, budget, race, phone, results, errors };
+module.exports = { open, parts, route, budget, race, phone, results, errors };
 
 if (require.main === module) {
   (async () => {
