@@ -290,7 +290,8 @@ async function route(p, name) {
   }
   if (name === 'falling') {
     const d = await falling.open(browser, 'journey', options, '', p.touch);
-    return { d, parts: falling.parts(d).map(([part, x, y, run]) => ({ name: part, end: x, done: (s) => s.x >= x - 30 && Math.abs(s.y - y) < 3, run })) };
+    // Done on its island, or once on a lower one: a ride on Maya can carry the hero down past a part.
+    return { d, parts: falling.parts(d).map(([part, x, y, run]) => ({ name: part, end: x, done: (s) => s.y > y + 300 || (s.x >= x - 30 && Math.abs(s.y - y) < 3), run })) };
   }
   const mod = { cube, ladder, scary }[name];
   const d = await mod.open(browser, 'journey', options, '', p.touch);
@@ -319,11 +320,19 @@ async function over(p, levelId) {
 
 const companion = (p) => p.hook(() => window.__coinChase.companion()).catch(() => null);
 
+/**
+ * Puts a ride down in the record. One can start and end inside a single part of the walk, so her visit being
+ * used up counts as much as seeing her being ridden.
+ */
+async function noteMaya(p, w) {
+  const m = await companion(p);
+  if (m && m.phase !== 'waiting' && w.maya === 'not found') w.maya = `found (place ${m.place})`;
+  return m;
+}
+
 /** Waits out a ride, hands off, as a child might who likes sitting on her. */
 async function rideOut(p, d, w) {
-  const m = await companion(p);
-  // A ride can start and end inside one part of the walk, so a used visit counts as found too.
-  if (m && m.phase !== 'waiting' && w.maya === 'not found') w.maya = `found (place ${m.place})`;
+  const m = await noteMaya(p, w);
   if (!m?.riding) return;
   await d.releaseAll();
   await p.shot(`maya-${w.name}`);
@@ -454,6 +463,8 @@ async function world(p, book) {
         why = e.message.split('\n')[0];
       }
       await d.releaseAll();
+      // Met on the way: the ride is waited out before the part is judged, as it may have carried the hero on.
+      await rideOut(p, d, w);
       restarted = await gameOver();
       if (restarted || (await over(p, levelId))) break;
       done = part.done(await p.state());
@@ -484,6 +495,7 @@ async function world(p, book) {
     await book.note(p, `end of the route without the thief's call (Maya ${JSON.stringify((await companion(p))?.spot)})`);
     throw new Error(`${name}: could not reach the thief's call`);
   }
+  await noteMaya(p, w);
   w.called = true; // the screens that follow can take a moment to open
   check(`${name}: 100 points with real input, and the thief calls`, true, `score ${(await p.saved()).score}`);
 }
@@ -544,7 +556,7 @@ async function mansion(p, book) {
       await skipPeek(p);
       continue;
     }
-    await seekRiding(p, d, w);
+    await rideOut(p, d, w);
     const m = await d.manor();
     const style = m.floor;
     if (style && m.thief?.phase === 'waiting') {
@@ -554,7 +566,7 @@ async function mansion(p, book) {
       if (style === 'attic' && maya?.phase === 'waiting' && maya.spot && maya.spot.y > 400) {
         await d.travel(maya.spot.x - 100);
         await d.walk(maya.spot.x, { tolerance: 30 });
-        await seekRiding(p, d, w);
+        await rideOut(p, d, w);
       }
       let worked = {};
       try {
@@ -564,7 +576,7 @@ async function mansion(p, book) {
       }
       await d.releaseAll();
       for (const [what, ok] of Object.entries(worked)) if (!ok) await book.note(p, `${style}: did not manage to ${what}`);
-      await seekRiding(p, d, w);
+      await rideOut(p, d, w);
       const thiefX = await p.hook(async () => {
         const { getLevel } = await import('/src/levels/index.ts');
         return getLevel(window.__coinChase.getState().levelId).mansion.thief.x;
@@ -619,10 +631,6 @@ async function mansion(p, book) {
     if (!(await arrive(from))) await book.note(p, 'the elevator did not arrive');
   }
   throw new Error('the Mansion took more than 60 elevator stops');
-}
-
-async function seekRiding(p, d, w) {
-  await rideOut(p, d, w);
 }
 
 // ----- The end -----
