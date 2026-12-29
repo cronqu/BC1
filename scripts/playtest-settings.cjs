@@ -2,7 +2,7 @@
    panel. Then, with both settings on, every world and its race is played at both window sizes: its effect,
    the road to 100 points (the route and coin checks of that world's own playtest), and a race won and lost.
    Usage: node scripts/playtest-settings.cjs [base URL]
-   ONLY=panel,saved,sound,lives,motion,ice,desert,normal,falling,cube,ladder,scary,mansion runs some parts.
+   ONLY=panel,saved,sound,lives,easy,motion,ice,desert,normal,falling,cube,ladder,scary,mansion runs some parts.
    SIZE=desktop or SIZE=phone runs one window size of the world parts. */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -353,6 +353,84 @@ async function lives(browser) {
   await t.context.close();
 }
 
+// ----- Easy mode in every world and race tower -----
+
+/**
+ * The helpers' speed, the racers' speeds and the traps' warning, level by level, so that nothing built after
+ * Easy mode was is left at the usual pace. The other warnings (crumbling ground, sandstorms, ladders, ghosts,
+ * quicksand, the falling view) each have one piece of code for every level, checked in its own world below.
+ */
+async function easyChecks(browser) {
+  const t = await open(browser, 'desktop', '?level=practice');
+  const C = await config(t.page);
+  const levels = await t.hook(async () => {
+    const { levelIds, getLevel } = await import('/src/levels/index.ts');
+    return levelIds()
+      .filter((id) => !id.startsWith('test'))
+      .map((id) => {
+        const l = getLevel(id);
+        return { id, race: !!l.race, helpers: l.helpers?.length ?? 0, traps: l.traps?.length ?? 0 };
+      });
+  });
+  const easy = (on) => t.hook((v) => window.__coinChase.changeSettings({ easyMode: v }), on);
+  const at = (id) => t.load(`?level=${id}&score=${levels.find((l) => l.id === id).race ? 100 : 0}`);
+
+  const races = levels.filter((l) => l.race);
+  check('easy: there is a race for every world, and the opening one', races.length >= 9, races.map((l) => l.id).join(' '));
+  for (const { id } of races) {
+    await at(id);
+    await t.hook(() => window.__coinChase.race.skipCountdown());
+    const read = async (on) => {
+      await easy(on);
+      await t.wait(250);
+      return t.hook(() => window.__coinChase.world().racerSpeeds);
+    };
+    const usual = await read(false);
+    const slower = await read(true);
+    const back = await read(false);
+    const ratios = slower.map((r, i) => r.speed / usual[i].speed);
+    check(
+      `easy: ${id}: every racer runs slower, and as before once it is off`,
+      usual.length > 0 && ratios.every((r) => Math.abs(r - C.race.easySpeedMultiplier) < 0.001) && back.every((r, i) => r.speed === usual[i].speed),
+      slower.map((r, i) => `${r.key} ${usual[i].speed.toFixed(0)} to ${r.speed.toFixed(0)}`).join(', '),
+    );
+  }
+
+  /** The fastest any helper is seen walking, in pixels per second of game time. */
+  const pace = () =>
+    t.hook(async () => {
+      const read = () => ({ x: window.__coinChase.elements().helpers.map((h) => h.x), t: window.__coinChase.desert().clockMs });
+      let best = 0;
+      for (let i = 0; i < 6; i++) {
+        const a = read();
+        await new Promise((r) => setTimeout(r, 250));
+        const b = read();
+        if (b.t > a.t) best = Math.max(best, ...b.x.map((x, k) => Math.abs(x - a.x[k]) / ((b.t - a.t) / 1000)));
+      }
+      return best;
+    });
+  for (const { id } of levels.filter((l) => l.helpers && !l.race)) {
+    await at(id);
+    await t.wait(300);
+    const usual = await pace();
+    await easy(true);
+    await t.wait(300);
+    const slower = await pace();
+    await easy(false);
+    check(`easy: ${id}: the helpers walk more slowly`, usual > 0 && Math.abs(slower / usual - C.helper.easySpeedMultiplier) < 0.05, `${usual.toFixed(1)} to ${slower.toFixed(1)} px/s`);
+  }
+
+  for (const { id } of levels.filter((l) => l.traps)) {
+    await at(id);
+    await easy(true);
+    const warned = await lasts(t.page, () => window.__coinChase.elements().traps[0].phase, 'warn');
+    await easy(false);
+    check(`easy: ${id}: a trap warns for longer`, near(warned, C.trap.warnMs * C.trap.easyWarnMultiplier), `${ms(warned)}, normal ${C.trap.warnMs}`);
+  }
+  console.log(`      levels looked at: ${levels.length}; with helpers ${levels.filter((l) => l.helpers).length}, with traps ${levels.filter((l) => l.traps).length}`);
+  await t.context.close();
+}
+
 // ----- Reduced motion -----
 
 async function motionChecks(browser) {
@@ -679,6 +757,7 @@ const WORLDS = ['ice', 'desert', 'normal', 'falling', 'cube', 'ladder', 'scary',
   await own('saved', () => saved(browser));
   await own('sound', () => sound(browser));
   await own('lives', () => lives(browser));
+  await own('easy', () => easyChecks(browser));
   await own('motion', () => motionChecks(browser));
   let fromWorlds = { passed: 0, failed: 0 };
   for (const name of WORLDS) {

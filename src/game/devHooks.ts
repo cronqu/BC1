@@ -7,7 +7,7 @@ import type { FloorStyle, PowerUpId, Preferences, ShopItems, WorldId } from '../
 import { registerPrompt } from './level/actionPrompts';
 import { mansionLevelId } from './level/mansionPlan';
 import { audio } from './audio';
-import { devManorArrive, nextStop } from './flow';
+import { SCENE, devManorArrive, nextStop } from './flow';
 import { darkTuning } from './level/dark';
 import { fallTuning } from './level/falling';
 import { motion, reducedMotion } from './motion';
@@ -260,6 +260,30 @@ export function installDevHooks(game: Phaser.Game): void {
         game.events.on('prestep', before);
         game.events.on('postrender', after);
       }),
+    /** What is alive: game objects, per-frame listeners and textures, to catch things that pile up. */
+    objects() {
+      const scenes: Record<string, { objects: number; shown: number; graphics: number; texts: number; tweens: number; updaters: number; commands: number }> = {};
+      for (const scene of game.scene.getScenes(true)) {
+        const n = { objects: 0, shown: 0, graphics: 0, texts: 0, tweens: scene.tweens.getTweens().length, updaters: scene.events.listenerCount('update'), commands: 0 };
+        const walk = (list: Phaser.GameObjects.GameObject[], shown: boolean): void => {
+          for (const o of list) {
+            const seen = shown && (o as unknown as { visible?: boolean }).visible !== false;
+            n.objects++;
+            if (seen) n.shown++;
+            if (o.type === 'Graphics') {
+              n.graphics++;
+              if (seen) n.commands += (o as Phaser.GameObjects.Graphics).commandBuffer.length;
+            }
+            if (o.type === 'Text') n.texts++;
+            const inside = (o as unknown as { list?: Phaser.GameObjects.GameObject[] }).list;
+            if (Array.isArray(inside)) walk(inside, seen);
+          }
+        };
+        walk(scene.children.list, true);
+        scenes[scene.scene.key] = n;
+      }
+      return { scenes, textures: game.textures.getTextureKeys().length, keys: game.textures.getTextureKeys() };
+    },
     /** The hidden mini games, and the pause menu's count of them. */
     secrets: () => level().secrets.states,
     /** Marks a secret done, to check what it says afterwards. */
@@ -356,7 +380,17 @@ export function installDevHooks(game: Phaser.Game): void {
         worldIndex: s.worldIndex,
         worldOrder: [...s.worldOrder],
         thiefSpeedMultiplier: thief ? thief.runner.baseSpeed / standard : null,
+        /** Every computer racer's running speed as it is now, Easy mode included. */
+        racerSpeeds: (racers ?? []).map((r) => ({ key: r.key, speed: r.runner.baseSpeed })),
       };
+    },
+    /** Shows the cheese's flight between two worlds, whatever the game's order is (it moves nothing on). */
+    showFlight(from: WorldId, to: WorldId) {
+      for (const scene of game.scene.getScenes(false)) {
+        const { key } = scene.scene;
+        if (key !== 'Boot' && (scene.scene.isActive() || scene.scene.isPaused())) game.scene.stop(key);
+      }
+      game.scene.start(SCENE.flight, { from, to });
     },
     setWorldOrder: (worldOrder: WorldId[]) => session.override({ worldOrder }),
     levelInfo() {

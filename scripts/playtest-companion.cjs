@@ -592,12 +592,28 @@ async function waitThenRide(t, w, name) {
 
 /**
  * Real input from just before her ledge, along the ground under it, to beyond the pass point. It jumps only
- * once clear of her cover, so she is never found. Returns where the hero was at each look, and what was on.
+ * once clear of her cover, so she is never found. Returns where the hero was after every frame, and what was on.
+ *
+ * Every frame, not only when the bot looks: the thief's call stops the hero's body part way through a frame,
+ * and the next frame puts him back where the last one drew him, a few pixels short of where the call was made
+ * from. A later look reads that spot, and can say 259 for a call made beyond 260.
  */
 async function walkPast(t, w, info) {
   const spot = info.companion;
-  const seen = [];
   await t.teleport(spot.x - 60, floorOf(w, spot), 250);
+  // Asked for from between frames, so it always runs after the game's own frame.
+  await t.hook(() => {
+    const frames = [];
+    window.__passFrames = frames;
+    const note = () => {
+      if (window.__passFrames !== frames) return;
+      const s = window.__coinChase.getState();
+      const m = window.__coinChase.companion();
+      if (s && m) frames.push({ x: s.x, alerting: s.alerting, passed: m.passed, phase: m.phase });
+      requestAnimationFrame(note);
+    };
+    requestAnimationFrame(note);
+  });
   await t.press('right');
   let jumping = 0;
   let lastX = null;
@@ -607,7 +623,6 @@ async function walkPast(t, w, info) {
     const now = await t.look();
     if (!now.enemies) break; // the level has closed for the thief
     const { s, m } = now;
-    seen.push({ x: s.x, alerting: s.alerting, passed: m.passed, phase: m.phase });
     if (s.alerting || (w.name === 'mansion' && m.passed)) break;
     await t.press('right');
     const clear = s.x > spot.x + 90;
@@ -626,7 +641,11 @@ async function walkPast(t, w, info) {
     await t.wait(20);
   }
   await t.releaseAll();
-  return seen;
+  return t.hook(() => {
+    const frames = window.__passFrames;
+    window.__passFrames = null;
+    return frames;
+  });
 }
 
 /** Walked past without touching her cover: the call starts once the hero is far enough beyond her. */
@@ -638,15 +657,18 @@ async function waitThenPass(t, w, name) {
   await over(t);
   await t.poll(async () => (await hintNow(t)) === wordsFor(w), 5000);
   const seen = await walkPast(t, w, info);
-  const before = seen.filter((q) => q.x <= spot.x + PASS - 2);
-  const far = Math.max(...seen.map((q) => q.x));
-  const early = before.some((q) => q.alerting || q.passed);
+  // The first frame that shows the pass: everything before it is short of the point, and it is beyond it.
+  const at = seen.findIndex((q) => q.passed || q.alerting);
+  const before = seen.slice(0, Math.max(0, at));
+  const called = seen[at] ?? {};
+  const early = before.some((q) => q.x > spot.x + PASS);
   const last = seen.at(-1) ?? {};
   const done = w.name === 'mansion' ? last.passed && !last.alerting : last.passed && last.alerting;
+  const beyond = (x) => (x - spot.x).toFixed(1);
   check(
     `${name}: walked past her, no call until ${PASS} px beyond, then ${w.name === 'mansion' ? 'the wait is over' : 'the thief calls'}`,
-    before.length > 5 && !early && done && last.phase === 'waiting' && far > spot.x + PASS && far < spot.x + PASS + 160,
-    `${before.length} looks before, ended ${(far - spot.x).toFixed(0)} px beyond her, ${last.phase}`,
+    before.length > 5 && !early && done && last.phase === 'waiting' && called.x > spot.x + PASS && called.x < spot.x + PASS + 160,
+    `${before.length} frames before, the last ${beyond(before.at(-1)?.x)} px beyond her; called at ${beyond(called.x)}, at rest ${beyond(last.x)}, ${last.phase}`,
   );
 }
 

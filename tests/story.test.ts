@@ -40,6 +40,19 @@ describe('story data', () => {
     expect(stateAt(story, 2000, 100).hero.x).toBe(190);
     expect(stateAt(story, story.ms).thief.visible).toBe(false);
   });
+
+  it('with reduced motion keeps everyone where the story puts them, without the hops and spins', () => {
+    for (const id of storyIds()) {
+      const story = getStory(id)!;
+      for (let t = 0; t <= story.ms; t += 130) {
+        const [lively, calm] = [stateAt(story, t, 100), stateAt(story, t, 100, 0)];
+        for (const actor of story.actors) {
+          expect(calm[actor.id].x, id).toBeCloseTo(lively[actor.id].x, -2);
+          expect(calm[actor.id].visible, id).toBe(lively[actor.id].visible);
+        }
+      }
+    }
+  });
 });
 
 describe('the fly-over before a level', () => {
@@ -57,6 +70,23 @@ describe('the fly-over before a level', () => {
     expect(plan.at(0)).toMatchObject(home(id));
     expect(plan.at(plan.totalMs)).toMatchObject(home(id));
     for (const stop of getLevel(id)!.peek!) expect(stop.caption!.split(/\s+/).length).toBeLessThanOrEqual(8);
+  });
+
+  it('with reduced motion shows the same stops as still views, cut under a veil', () => {
+    const plan = planPeek(getLevel('world:ice')!, home('world:ice'), view);
+    const fade = CONFIG.calm.fadeMs;
+    const frames = Array.from({ length: Math.ceil(plan.totalMs / 20) + 1 }, (_, i) => plan.stillAt(i * 20, fade));
+    const places = new Set(frames.map((f) => `${f.x},${f.y}`));
+    expect(places.size).toBeGreaterThan(1);
+    expect(places.size).toBeLessThanOrEqual(plan.stops + 1);
+    for (const [i, frame] of frames.entries()) {
+      expect(frame.veil).toBeGreaterThanOrEqual(0);
+      expect(frame.veil).toBeLessThanOrEqual(1);
+      const before = frames[i - 1];
+      if (before && (before.x !== frame.x || before.y !== frame.y)) expect(Math.max(before.veil, frame.veil)).toBeGreaterThan(0.8);
+    }
+    expect(plan.stillAt(0, fade)).toMatchObject({ ...home('world:ice'), veil: 0 });
+    expect(plan.stillAt(plan.totalMs, fade)).toMatchObject({ ...home('world:ice'), veil: 0 });
   });
 
   it('keeps a whole intro under 20 seconds', () => {

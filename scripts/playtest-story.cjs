@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 const { pinMaya } = require('./pin-maya.cjs');
 
 const BASE = process.argv[2] || 'http://localhost:5173';
-const ONLY = (process.argv[3] || 'stories,skip,intros,race,ends,sound,shots').split(',');
+const ONLY = (process.argv[3] || 'stories,skip,intros,race,ends,sound,shots,captions,calm').split(',');
 const SHOTS = path.join(__dirname, '..', 'playtest-shots');
 const SETTINGS = 'coin-chase-settings';
 const STORIES = ['openingRace:won', 'openingRace:lost', 'world:ice:start', 'race:ice:start', 'world:ice:end'];
@@ -565,10 +565,124 @@ async function shots(browser) {
   }
 }
 
+// ----- Every arrival caption has room on its panel -----
+
+const WORLD_IDS = ['ice', 'desert', 'normal', 'falling', 'cube', 'ladder', 'scary', 'mansion'];
+/** The panel is 480 wide in both scenes; this leaves a clear margin at each side. */
+const ROOM = 420;
+/** The flight's parts together (CONFIG.companion.flight). */
+const FLIGHT_MS = 7800;
+
+async function captions(browser) {
+  /** Every caption a scene shows until it ends, with its width and type size. */
+  const watch = async (t, key) => {
+    const seen = new Map();
+    for (;;) {
+      const now = await t.menu().catch(() => null);
+      if (now?.scene !== key) return [...seen.values()];
+      seen.set(now.caption, { words: now.caption, width: now.captionWidth, size: now.captionSize });
+      await t.page.waitForTimeout(200);
+    }
+  };
+  const report = (where, list, at) => {
+    const widest = list.reduce((a, b) => (b.width > a.width ? b : a), { width: 0 });
+    const smaller = list.filter((c) => c.size < 27);
+    check(
+      `captions: ${where} all have room on the panel`,
+      list.length >= at && widest.width <= ROOM,
+      `${list.length} captions, widest ${widest.width.toFixed(0)} of ${ROOM} "${widest.words}"${smaller.length ? `; smaller type: ${smaller.map((c) => `"${c.words}" ${c.size}`).join(', ')}` : ''}`,
+    );
+  };
+  await Promise.all(
+    WORLD_IDS.map(async (world) => {
+      const t = await open(browser, 'desktop', `/?scene=Story&story=world:${world}:start`);
+      await t.scene('Story');
+      report(`the arrival story in ${world}`, await watch(t, 'Story'), 2);
+      await t.context.close();
+    }),
+  );
+  for (const [i, to] of WORLD_IDS.entries()) {
+    const size = to === 'mansion' ? 'phone' : 'desktop';
+    const t = await open(browser, size, '/?level=practice', { scale: to === 'mansion' ? 2 : 1 });
+    await t.until(async () => (await t.state()) !== null);
+    await t.hook(([a, b]) => window.__coinChase.showFlight(a, b), [WORLD_IDS[(i + 7) % 8], to]);
+    await t.scene('Flight');
+    const shot = (async () => {
+      if (to !== 'mansion') return;
+      await t.until(async () => /^Here we are/.test((await t.menu())?.caption ?? ''), 12_000);
+      await t.page.waitForTimeout(500);
+      await t.shot('polish-caption-mansion-phone');
+    })();
+    const list = await watch(t, 'Flight');
+    await shot;
+    report(`the flight to ${to}`, list, 2);
+    await t.context.close();
+  }
+}
+
+// ----- Reduced motion: still pictures and still views -----
+
+async function calm(browser) {
+  const kinds = (list, of) => new Set(list.map((q) => JSON.stringify(of(q)))).size;
+  for (const still of [true, false]) {
+    const how = still ? 'reduced motion' : 'without it';
+    const init = `window.localStorage.setItem('coin-chase-settings', '${JSON.stringify({ musicVolume: 0.6, effectsVolume: 0.8, muted: true, reducedMotion: still, easyMode: false })}')`;
+
+    // The cheese's flight: five still pictures, or riders, clouds and wings on the move.
+    const t = await open(browser, 'desktop', '/?level=practice', { init });
+    await t.until(async () => (await t.state()) !== null);
+    await t.hook(() => window.__coinChase.showFlight('ice', 'desert'));
+    const first = await t.scene('Flight');
+    const seen = [];
+    let pictured = false;
+    for (;;) {
+      const now = await t.menu().catch(() => null);
+      if (now?.scene !== 'Flight') break;
+      seen.push(now);
+      if (still && !pictured && now.phase === 'cruise' && now.drawn.riders.alpha === 1) {
+        pictured = true;
+        await t.shot('polish-flight-still');
+      }
+      await t.page.waitForTimeout(60);
+    }
+    const reached = Math.max(...seen.map((q) => q.elapsed));
+    const places = kinds(seen, (q) => [q.drawn.riders.x, q.drawn.riders.y]);
+    const wings = kinds(seen, (q) => q.drawn.wing);
+    const clouds = kinds(seen, (q) => q.drawn.cloud);
+    check(
+      `${how}: in the flight, Maya and the hero ${still ? 'are shown in still pictures' : 'fly across'}`,
+      still ? places >= 3 && places <= 5 && wings === 1 && clouds === 1 : places > 30 && wings > 5 && clouds > 30,
+      `${places} places, ${wings} wing angles, ${clouds} cloud places, ${seen.length} looks`,
+    );
+    if (still) check(`${how}: each picture fades in`, seen.some((q) => q.drawn.riders.alpha < 1) && seen.some((q) => q.drawn.riders.alpha === 1));
+    check(`${how}: the flight keeps its length and its captions`, first.length === FLIGHT_MS && reached > first.length - 600 && kinds(seen, (q) => q.caption) === 3, `${first.length} ms long, seen to ${reached.toFixed(0)} ms, ${[...new Set(seen.map((q) => q.caption))].join(' / ')}`);
+    await t.context.close();
+
+    // The fly-over before a world: still views with a quick fade between, or the camera's glide.
+    const u = await open(browser, 'desktop', '/?level=world:desert&peek=1', { init });
+    const peeked = await u.peeking(10_000);
+    const views = [];
+    while (peeked) {
+      const now = await u.peek().catch(() => null);
+      if (!now) break;
+      views.push(now);
+      await u.page.waitForTimeout(60);
+    }
+    const cameras = kinds(views, (q) => [Math.round(q.camera.x), Math.round(q.camera.y)]);
+    const stops = views[0]?.stops ?? 0;
+    check(
+      `${how}: the fly-over ${still ? 'shows still views with a quick fade between' : 'glides as before, with no fade'}`,
+      still ? cameras > 1 && cameras <= stops + 2 && views.some((q) => q.veil > 0.3) : cameras > 20 && views.every((q) => q.veil === 0),
+      `${cameras} camera places for ${stops} stops in ${views.length} looks, veil up to ${Math.max(0, ...views.map((q) => q.veil)).toFixed(2)}`,
+    );
+    await u.context.close();
+  }
+}
+
 (async () => {
   fs.mkdirSync(SHOTS, { recursive: true });
   const browser = await chromium.launch();
-  const runs = { stories, skip, intros, race: raceStart, ends, sound, shots };
+  const runs = { stories, skip, intros, race: raceStart, ends, sound, shots, captions, calm };
   try {
     for (const name of ONLY) {
       try {

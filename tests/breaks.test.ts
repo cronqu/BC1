@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config';
 import { BREAK_MOVES, breakMove } from '../src/data/breakMoves';
-import { hasPose, poseAt } from '../src/game/art/breakPoses';
+import { hasPose, poseAt, stillPoseAt } from '../src/game/art/breakPoses';
 import {
   BREAK_CHOICES, MOVE_GROUPS, advanceBreak, ballJumpSpeed, breakSteps, breakTimeUp, completeWorld, deserialize, finishBreak,
   newBreakTimer, oweBreak, pickBreak, pickMoves, rememberMoves, restartWorldAfterGameOver, serialize, startRace, startRide, useBallForRide,
@@ -241,5 +241,27 @@ describe('a version 5 save', () => {
     const loaded = deserialize(JSON.stringify(old));
     expect(loaded.ok && [loaded.state.version, loaded.state.ball, loaded.state.breaks, loaded.state.progress.breakOwed, loaded.state.progress.ballRide])
       .toEqual([6, null, NONE, false, false]);
+  });
+});
+
+describe('the moves with reduced motion', () => {
+  /** The different poses shown, looking every 20 ms of the move, and how many times the picture changes. */
+  const looks = (id: string, at: typeof poseAt) => {
+    const { pose, ms } = breakMove(id);
+    // Rounded, and whole turns of a circling hand taken off: two poses that are drawn alike count as one.
+    const drawn = (key: string, value: unknown): unknown => {
+      if (typeof value !== 'number') return value;
+      const v = key === 'spin' ? ((value % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) : value;
+      return Math.round(v * 10) % Math.round(key === 'spin' ? Math.PI * 20 : 1e9);
+    };
+    const seen = Array.from({ length: Math.floor(ms / 20) }, (_, i) => JSON.stringify(at(pose, i * 20, ms), drawn));
+    return { poses: new Set(seen).size, changes: seen.filter((q, i) => i > 0 && q !== seen[i - 1]).length, seconds: ms / 1000 };
+  };
+
+  it.each(BREAK_MOVES.map((m) => m.id))('%s is shown in a few poses, cut at most twice a second', (id) => {
+    const still = looks(id, stillPoseAt);
+    expect(still.poses).toBeLessThanOrEqual(8);
+    expect(still.changes).toBeLessThanOrEqual(still.seconds * 2);
+    expect(still.poses).toBeLessThanOrEqual(looks(id, poseAt).poses);
   });
 });

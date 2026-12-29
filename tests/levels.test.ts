@@ -19,6 +19,16 @@ describe('level data', () => {
   });
 });
 
+describe('coins lie apart', () => {
+  it.each(levelIds().filter((id) => !id.startsWith('test:')))('%s has no coin on top of another', (id) => {
+    const coins = allCoins(getLevel(id)!);
+    const stacked = coins.flatMap((a, i) =>
+      coins.slice(i + 1).filter((b) => Math.hypot(a.x - b.x, a.y - b.y) < 12).map((b) => `${a.id} on ${b.id}`),
+    );
+    expect(stacked).toEqual([]);
+  });
+});
+
 describe('coins in a world with a house', () => {
   // "test:" levels are development fixtures for the engine checks, packed with coins on purpose.
   const worlds = levelIds().filter((id) => !id.startsWith('test:') && getLevel(id)!.kind === 'world' && getLevel(id)!.houses?.[0]);

@@ -75,6 +75,15 @@ describe('easy mode', () => {
     expect(off).toEqual({ ...state, easyMode: false, lives: 8 });
   });
 
+  it('changes nothing about the treats, the cheese, the break or the tennis ball', () => {
+    const fresh = game({ lives: 5 });
+    const state = deepFreeze({ ...fresh, shop: { treats: 2, cheese: true }, ball: 1, progress: { ...fresh.progress, breakOwed: true, ballRide: true } });
+    for (const on of [true, false]) {
+      const after = setEasyMode({ ...state, easyMode: !on }, on);
+      expect(after).toEqual({ ...state, easyMode: on, easyBonusUsed: after.easyBonusUsed, lives: after.lives });
+    }
+  });
+
   it('restarts with 12 lives and a fresh bonus after game over', () => {
     const state = game({ easyMode: true, easyBonusUsed: true, lives: 0 });
     expect(restartWorldAfterGameOver(state)).toMatchObject({ lives: 12, easyBonusUsed: false });

@@ -278,6 +278,34 @@ async function turning(browser) {
   await t.context.close();
 }
 
+/** A screen that redraws itself (a resize, a choice tapped) keeps nothing of what it drew before. */
+async function redraws(browser) {
+  const t = await open(browser, 'desktop', '/?scene=Customize');
+  await t.scene('Customize');
+  const count = () =>
+    t.page.evaluate(() => {
+      const o = window.__coinChase.objects();
+      return { textures: o.textures, updaters: o.scenes.Customize.updaters, objects: o.scenes.Customize.objects };
+    });
+  const round = async () => {
+    for (let i = 0; i < 6; i++) {
+      await t.press('hairStyle-next');
+      await t.page.setViewportSize({ width: i % 2 ? 1280 : 1200, height: 720 });
+      await t.page.waitForTimeout(250);
+    }
+    return count();
+  };
+  const first = await round(); // every hair style has now been painted once, and is kept
+  await round();
+  const last = await round();
+  check(
+    'redrawing a screen over and over leaves no textures or per-frame listeners behind',
+    last.textures <= first.textures + 2 && last.updaters === first.updaters && last.objects === first.objects,
+    `textures ${first.textures} then ${last.textures}, listeners ${first.updaters} then ${last.updaters}, objects ${first.objects} then ${last.objects}`,
+  );
+  await t.context.close();
+}
+
 async function artSheets(browser) {
   const t = await open(browser, 'desktop');
   await t.scene('Title');
@@ -323,6 +351,7 @@ if (require.main === module) {
         }
       }
       await turning(browser);
+      await redraws(browser);
       await artSheets(browser);
     } finally {
       await browser.close();

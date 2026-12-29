@@ -1,6 +1,6 @@
 /* Browser playtest of the get-ready break and Maya's tennis ball, and of where they meet the settings, the treat
    shop and the cheese's flight. Usage: node scripts/playtest-break.cjs [base URL]
-   PART=desktop or PART=phone runs one size; ONLY=break or ONLY=meets one half. Pictures (at twice the size) go
+   PART=desktop or PART=phone runs one size; ONLY=break, ONLY=meets or ONLY=still one part. Pictures (at twice the size) go
    to PLAYTEST_SHOTS, or playtest-shots/. */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -443,6 +443,7 @@ async function run(browser, size) {
   s = await saved();
   ball = await hook(() => window.__coinChase.ball());
   check(name('the ball is used up as the ride starts'), s.ball === null && s.progress.ballRide && ball.held === false && ball.riding === true, JSON.stringify(ball));
+  check(name('in the countdown pill the little ball is clear of the words'), ball.clear >= 6, `${ball.clear?.toFixed(1)} px between`);
   await hook(() => window.__coinChase.setRideTime(19_000));
   const high = await jumpHeight(t, 300);
   check(name('with the ball the ride jumps three times as high'), high.height / plain > 2.75 && high.height / plain < 3.3, `${high.height.toFixed(0)} px against ${plain.toFixed(0)} px`);
@@ -898,6 +899,107 @@ async function meets(browser, size) {
   await t.context.close();
 }
 
+/**
+ * The break's movers, looked at for a while each: with reduced motion on they hold still, with it off they move
+ * as before. The clock, its ring, the words and the breathing count go on either way.
+ */
+async function stillness(browser, size) {
+  const t = await open(browser, size);
+  const { page, touch, hook, inLevel, share } = t;
+  const name = (what) => `${size}: ${what}`;
+  const info = () => breakInfo(page);
+  /** How many different pictures of each mover are seen in `ms`. */
+  const watch = async (ms) => {
+    const seen = [];
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      seen.push(await info());
+      await page.waitForTimeout(70);
+    }
+    const kinds = (of) => new Set(seen.map((q) => JSON.stringify(of(q)))).size;
+    return {
+      pose: kinds((q) => q.drawn.pose),
+      ball: kinds((q) => q.drawn.ballY),
+      breath: kinds((q) => q.drawn.breath),
+      bubbles: kinds((q) => q.drawn.bubbles),
+      bubbleCount: seen.at(-1).drawn.bubbles.length,
+      words: seen.at(-1).words.join(' | '),
+      left: seen[0].msLeft - seen.at(-1).msLeft,
+    };
+  };
+  const start = async (calm) => {
+    await page.goto(`${BASE}/?level=practice`);
+    await page.waitForFunction(() => window.__coinChase?.getState());
+    await hook((on) => window.__coinChase.changeSettings({ reducedMotion: on }), calm);
+    await hook(() => window.__coinChase.newGame('world:ice'));
+    await inLevel('world:ice');
+    await complete(t, 'ice');
+    await phaseIs(page, 'choose', 8000);
+    await settle(page);
+  };
+  for (const calm of [true, false]) {
+    const how = calm ? 'reduced motion' : 'without it';
+    const holds = (what, count, detail) => check(name(`${how}: ${what} ${calm ? 'holds still' : 'moves as before'}`), calm ? count === 1 : count > 4, detail ?? `${count} different pictures`);
+
+    // The cheese's wings on Maya, as she stands.
+    await share(SHARE);
+    await page.goto(`${BASE}/?level=practice`);
+    await page.waitForFunction(() => window.__coinChase?.getState());
+    await hook((on) => window.__coinChase.changeSettings({ reducedMotion: on }), calm);
+    await hook(() => window.__coinChase.setMayaPlace(0));
+    await hook(() => window.__coinChase.newGame('world:ice'));
+    await inLevel('world:ice');
+    await page.waitForTimeout(600);
+    await hook(() => window.__coinChase.setShop({ cheese: true }));
+    check(name(`${how}: Maya is found, with wings`), await findMaya(t));
+    await page.waitForTimeout(1200);
+    const wings = new Set();
+    for (let i = 0; i < 20; i++) {
+      wings.add(await hook(() => window.__coinChase.companion().wingAngle));
+      await page.waitForTimeout(70);
+    }
+    holds('the pair of wings on her', wings.size);
+
+    await start(calm);
+    holds('the wave on the first screen', (await watch(1500)).pose);
+    await press(page, touch, 'move');
+    await until(async () => (await info())?.phase === 'done', 60_000);
+    await settle(page);
+    await press(page, touch, 'break-done');
+    await phaseIs(page, 'grownup', 4000);
+    await settle(page);
+    await holdYes(page, touch ? 'touch' : 'keys', 9000, async () => (await info())?.phase === 'ball');
+    await phaseIs(page, 'ball', 2000);
+    holds('the tennis ball', (await watch(1500)).ball);
+
+    await share('0.5');
+    await start(calm);
+    await press(page, touch, 'air');
+    await until(async () => (await info())?.kind === 'show', 20_000);
+    const air = await watch(3000);
+    holds('the breathing circle', air.breath);
+    check(name(`${how}: the breaths are still counted, and the clock runs`), /(In|Out)  \d of 5/.test(air.words) && air.left > 1500, `${air.words.match(/(In|Out)  \d of \d/)?.[0]}, ${air.left.toFixed(0)} ms in 3 s`);
+    if (calm) await shot(t, `break-still-${size}`);
+
+    await start(calm);
+    await press(page, touch, 'bathroom');
+    await until(async () => (await info())?.drawn.bubbles.length > 0, 30_000);
+    const wash = await watch(1500);
+    holds('the cloud of wash bubbles', wash.bubbles, `${wash.bubbleCount} bubbles, ${wash.bubbles} different pictures`);
+
+    if (calm) {
+      // A movement is shown at its ends, with a cut between: a few poses, not one for every frame.
+      await start(calm);
+      await press(page, touch, 'move');
+      await until(async () => (await info())?.kind === 'move', 20_000);
+      const move = await watch(2500);
+      check(name(`${how}: a led move changes pose in cuts`), move.pose <= 6, `${(await info()).moveId}: ${move.pose} different poses in 2.5 s`);
+    }
+  }
+  await share(null);
+  await t.context.close();
+}
+
 module.exports = { passBreak };
 
 if (require.main === module) {
@@ -906,8 +1008,10 @@ if (require.main === module) {
     const browser = await chromium.launch();
     try {
       for (const size of process.env.PART ? [process.env.PART] : ['desktop', 'phone']) {
-        if (process.env.ONLY !== 'meets') await run(browser, size);
-        if (process.env.ONLY !== 'break') await meets(browser, size);
+        const only = process.env.ONLY;
+        if (!only || only === 'break') await run(browser, size);
+        if (!only || only === 'meets') await meets(browser, size);
+        if (!only || only === 'still') await stillness(browser, size);
       }
     } catch (error) {
       check('the script ran to its end', false, String(error.stack || error));
