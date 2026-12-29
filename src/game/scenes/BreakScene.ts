@@ -15,13 +15,13 @@ import {
 } from '../../rules/breaks';
 import { handsBusy, handsInput, handsPass, newHandsOff, type DeviceInput, type HandsOff } from '../../rules/handsOff';
 import type { BreakHistory } from '../../rules/types';
-import { choiceIcon, drawHands, tennisBallTexture } from '../art/breakArt';
+import { BASIN, basinTexture, bubble, choiceTexture, drawHands, tennisBallTexture } from '../art/breakArt';
 import { BreakHero } from '../art/breakHero';
 import { breathAt, poseAt, type Pose } from '../art/breakPoses';
-import { DEFAULT_THEME, inkOf } from '../art/characterPaint';
+import { DEFAULT_THEME } from '../art/characterPaint';
 import { mayaIconTexture } from '../art/companionArt';
 import { colourNumber } from '../art/heroArt';
-import { STYLE } from '../art/style';
+import { STYLE, lighten } from '../art/style';
 import { audio } from '../audio';
 import { devBreak } from '../devBreak';
 import { watchHands } from '../input/breakHands';
@@ -65,6 +65,7 @@ export class BreakScene extends MenuScene {
   private lastWall = 0;
   private hero: BreakHero | null = null;
   private props: Phaser.GameObjects.Graphics | null = null;
+  private basin: Phaser.GameObjects.Image | null = null;
   private clock: { g: Phaser.GameObjects.Graphics; x: number; y: number; count: Phaser.GameObjects.Text } | null = null;
   private note: Phaser.GameObjects.Text | null = null;
   private hands: HandsOff = newHandsOff();
@@ -239,6 +240,7 @@ export class BreakScene extends MenuScene {
   protected build(): void {
     this.hero = null;
     this.props = null;
+    this.basin = null;
     this.clock = null;
     this.note = null;
     this.handsNote = null;
@@ -284,7 +286,10 @@ export class BreakScene extends MenuScene {
       const y = 140 + h / 2 + Math.floor(i / 2) * (h + 14);
       const item = this.button({ id: choice, label: '', x, y, w, h, onPress: this.guarded(() => this.choose(choice)) });
       item.label = NAMES[choice];
-      choiceIcon(this.add.graphics(), choice, x, y - 22);
+      if (choice === 'move') {
+        // The hero, at it already.
+        new BreakHero(this, session.state.hero, x, y + 32, 1.75).show(poseAt('moveIcon', 0, 1));
+      } else this.add.image(x, y - 24, choiceTexture(this, choice, 100));
       text(this, x, y + h / 2 - 30, NAMES[choice], 30);
     });
   }
@@ -320,7 +325,7 @@ export class BreakScene extends MenuScene {
     if (waiting) this.heading('See you soon!', show.wait ?? show.lines);
     else this.heading(show.title, show.lines);
     this.standHero(x + 210);
-    choiceIcon(this.add.graphics().setScale(1.5), this.choice, (x + 560) / 1.5, 230 / 1.5);
+    this.add.image(x + 560, 230, choiceTexture(this, this.choice, 150));
     if (done) {
       this.button({ id: 'break-back', label: "I'm back!", x: x + 560, y: 390, w: 250, h: 96, colour: BUTTON.go, size: 36, onPress: this.guarded(() => this.finish()) });
     } else if (waiting) {
@@ -391,26 +396,26 @@ export class BreakScene extends MenuScene {
     const g = this.props!;
     g.clear();
     if (pose.hands && this.phase === 'session') {
-      drawHands(g, this.left + 545, 410, 90, pose.hands, colourNumber(session.state.hero.skinTone));
+      drawHands(g, this.left + 545, 410, 90, pose.hands, colourNumber(session.state.hero.skinTone), lighten(colourNumber(session.state.hero.outfitColour), 0.08));
     }
     if (name === 'wash') {
-      // A basin under the hands, a tap and bubbles.
+      // A basin under the hands, with its tap, and bubbles over it.
       const at = hero.at(5, -17);
-      g.fillStyle(0xffffff).fillRoundedRect(at.x - 62, at.y + 14, 124, 26, 12);
-      g.lineStyle(4, STYLE.ink).strokeRoundedRect(at.x - 62, at.y + 14, 124, 26, 12);
-      g.fillStyle(0xbfc7d6).fillRect(at.x - 6, at.y + 40, 12, FLOOR - at.y - 40);
+      this.basin ??= this.add.image(at.x, at.y + 14, basinTexture(this)).setOrigin(BASIN.x / BASIN.w, BASIN.y / BASIN.h);
+      this.children.bringToTop(g);
       for (let i = 0; i < 7; i++) {
         const rise = ((t / 900 + i / 7) % 1) * 44;
-        const bx = at.x - 36 + ((i * 29) % 72);
-        g.fillStyle(0xe8f8ff, 0.9).fillCircle(bx, at.y + 8 - rise, 5 + (i % 3) * 2);
-        g.lineStyle(1.5, inkOf(0x8fd3ff)).strokeCircle(bx, at.y + 8 - rise, 5 + (i % 3) * 2);
+        bubble(g, at.x - 36 + ((i * 29) % 72), at.y + 8 - rise, 5 + (i % 3) * 2);
       }
     }
     if (name === 'breathe') {
       const full = breathAt(t, length);
       const [x, y] = [this.left + 560, 370];
-      g.fillStyle(0xbfe9ff, 0.85).fillCircle(x, y, 26 + full * 44);
-      g.lineStyle(6, 0x2f9be8).strokeCircle(x, y, 26 + full * 44);
+      const r = 26 + full * 44;
+      g.fillStyle(0xbfe9ff, 0.9).fillCircle(x, y, r);
+      g.fillStyle(0xe6f8ff, 0.9).fillCircle(x + r * 0.12, y - r * 0.14, r * 0.74);
+      g.fillStyle(0xffffff).fillEllipse(x + r * 0.36, y - r * 0.42, r * 0.34, r * 0.24);
+      g.lineStyle(6, 0x2f9be8).strokeCircle(x, y, r);
       const breaths = Math.round(this.step!.ms / length);
       const at = Math.min(breaths, Math.floor(t / length) + 1);
       this.note?.setText(`${t % length < length / 2 ? 'In' : 'Out'}  ${at} of ${breaths}`);

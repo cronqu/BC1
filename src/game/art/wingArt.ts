@@ -1,50 +1,67 @@
 /**
  * Maya's wings, for the ride a wheel of cheese gives them: two feathered wings that follow her picture
- * (art/companionArt.ts, which they leave as it is). The far one stands up behind her back; the near one lies along
- * her side, so the rider and her red scarf stay in view.
+ * (art/companionArt.ts, which they leave as it is). Both rise from her shoulders behind the rider and behind her,
+ * so the rider, her tail and her red scarf with its name stay in view whichever way she faces.
  */
 import type Phaser from 'phaser';
-import { canvasTexture, css, gradient, type C } from './canvas';
-import { shade, STYLE } from './style';
+import { Brush, DEFAULT_THEME, friendRim, inkOf, lightFor, paintCharacter, tones, type Pt } from './characterPaint';
+import { mix, shade } from './style';
 
-const W = 76;
-const H = 62;
+const W = 118;
+const H = 104;
+/** Painted at this many times the size it has in a level, so the flight scene can show it larger. */
+const FINE = 2;
 /** Where the wing joins her, in its picture. */
-const ROOT = { x: 66, y: 50 };
+const ROOT = { x: 102, y: 88 };
+const WHITE = 0xfffaf0;
+/** Shade and outline lean to lilac, as on the white puffs she leaves (popPuffTexture). */
+const LILAC = 0x8d7cc4;
 
-/** A wing sweeping up and back (to the left) from its root: a long leading edge and rounded feather tips. */
-function outline(c: C): void {
-  c.beginPath();
-  c.moveTo(ROOT.x, ROOT.y);
-  c.bezierCurveTo(64, 24, 40, 4, 6, 5);
-  c.bezierCurveTo(1, 9, 3, 16, 12, 18);
-  c.bezierCurveTo(5, 23, 9, 31, 20, 30);
-  c.bezierCurveTo(14, 37, 21, 44, 32, 41);
-  c.bezierCurveTo(29, 50, 39, 56, 47, 50);
-  c.bezierCurveTo(50, 59, 62, 59, ROOT.x, ROOT.y);
-  c.closePath();
+/** The wing's arm: up from the root and back to the wrist, `t` from 0 to 1. */
+const bone = (t: number): Pt => {
+  const [a, b, c] = [(1 - t) ** 2, 2 * t * (1 - t), t * t];
+  return [ROOT.x * a + 104 * b + 66 * c, ROOT.y * a + 42 * b + 30 * c];
+};
+
+/** One feather from `from`, `long` and `wide`, pointing at `degrees` (180 is straight back, less is upward). */
+function feather(b: Brush, [x, y]: Pt, degrees: number, long: number, wide: number, colour: number): void {
+  const a = (degrees * Math.PI) / 180;
+  const at = (along: number, across: number): string =>
+    `${(x + Math.cos(a) * along + Math.sin(a) * across).toFixed(2)} ${(y - Math.sin(a) * along - Math.cos(a) * across).toFixed(2)}`;
+  const h = wide / 2;
+  const xs = [x, x + Math.cos(a) * long];
+  const ys = [y, y - Math.sin(a) * long];
+  b.shape(
+    `M${at(-2, -h * 0.7)} C${at(long * 0.4, -h * 1.1)} ${at(long * 0.75, -h * 1.2)} ${at(long * 0.95, -h * 0.55)} Q${at(long * 1.04, 0)} ${at(long * 0.93, h * 0.6)} C${at(long * 0.75, h * 1.2)} ${at(long * 0.4, h * 1.1)} ${at(-2, h * 0.7)}Z`,
+    [Math.min(...xs) - h, Math.min(...ys) - h, Math.abs(xs[1] - xs[0]) + wide, Math.abs(ys[1] - ys[0]) + wide],
+    colour,
+    { line: 2, rim: 0, bounce: 0, detail: () => b.line(`M${at(long * 0.3, 0)} L${at(long * 0.86, 0)}`, mix(colour, LILAC, 0.6), 0.9, 0.7) },
+  );
 }
 
+/** A wing sweeping up and back (to the left) from its root: long feathers, a row of short ones, then its rounded arm. */
 export function wingTexture(scene: Phaser.Scene, far: boolean): string {
-  return canvasTexture(scene, `maya-wing-${far ? 'far' : 'near'}`, W, H, (c) => {
-    const white = far ? 0xe4dcfa : 0xfffdf6;
-    outline(c);
-    c.lineJoin = 'round';
-    c.strokeStyle = css(STYLE.ink);
-    c.lineWidth = 3.4;
-    c.stroke();
-    c.fillStyle = gradient(c, 10, 6, 60, 54, [[0, white], [0.6, white], [1, shade(white, 0.14)]]);
-    c.fill();
-    c.strokeStyle = css(0x8d7cc4, 0.85);
-    c.lineWidth = 1.8;
-    c.lineCap = 'round';
-    c.beginPath();
-    for (const [x0, y0, cx, cy, x1, y1] of [[54, 30, 34, 16, 14, 17], [56, 38, 40, 28, 22, 30], [58, 44, 46, 39, 34, 41]] as const) {
-      c.moveTo(x0, y0);
-      c.quadraticCurveTo(cx, cy, x1, y1);
-    }
-    c.stroke();
-  });
+  const light = lightFor(DEFAULT_THEME);
+  return paintCharacter(scene, `maya-wing-${far ? 'far' : 'near'}`, W, H, FINE, light, (b) => {
+    const white = far ? mix(WHITE, LILAC, 0.26) : WHITE;
+    const { c } = b;
+    // The longest are at the wrist and point up and back; the ones by her side are short and hang down a little.
+    const row = (n: number, from: number, to: number, long0: number, long1: number, wide: number, colour: number): void => {
+      for (let i = 0; i < n; i++) {
+        const t = i / (n - 1);
+        feather(b, bone(from + (to - from) * t), 214 - t * 58, long0 + (long1 - long0) * t, wide, colour);
+      }
+    };
+    row(6, 0.14, 1, 26, 46, 16, white);
+    row(5, 0.16, 0.96, 15, 24, 14.5, far ? shade(white, 0.02) : mix(white, 0xffffff, 0.5));
+    const spine = Array.from({ length: 13 }, (_, i) => bone(i / 12)).map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L');
+    b.line(`M${spine}`, inkOf(white), 10.4);
+    b.line(`M${spine}`, tones(white, light).base, 8.2);
+    c.save();
+    c.translate(1.2, -1.2);
+    b.line(`M${spine}`, 0xffffff, 3, far ? 0.45 : 0.9);
+    c.restore();
+  }, false, friendRim(light));
 }
 
 export interface WingPose {
@@ -86,15 +103,15 @@ export class MayaWings {
         .setFlipX(facing < 0)
         .setOrigin(facing < 0 ? 1 - ROOT.x / W : ROOT.x / W, ROOT.y / H)
         .setPosition(p.x - back * facing, p.y - up)
-        .setAngle((lean + beat) * facing)
-        .setScale(size)
+        .setAngle(lean * facing)
+        .setScale(size / FINE)
         .setDepth(at)
         .setAlpha(alpha)
         .setVisible(true);
     };
-    // Behind the rider and behind her; and along her side, under the rider's leg.
-    place(this.far, -2, 50, 1.12, 14, depth - 0.3);
-    place(this.near, -4, 36, 0.82, -24, depth + 0.02);
+    // Both behind the rider and behind her; the far one stands a little higher and further forward.
+    place(this.far, -4, 46, 0.8, 9 + beat * 0.7, depth - 0.32);
+    place(this.near, 5, 43, 0.9, -16 + beat * 0.9, depth - 0.3);
   }
 
   hide(): void {

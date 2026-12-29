@@ -8,9 +8,12 @@ import { CONFIG } from '../../config';
 import { NAMES } from '../../names';
 import type { WorldId } from '../../rules/types';
 import { MAYA, MayaView, riderSeat, type MayaAction } from '../art/companionArt';
+import { cloudBank } from '../art/backdrop';
+import { canvasTexture } from '../art/canvas';
+import { cubeCloud } from '../art/cubeScenery';
 import { MayaWings } from '../art/wingArt';
 import { ensureHeroTextures } from '../art/heroArt';
-import type { ThemeId } from '../art/style';
+import { PALETTES, type ThemeId } from '../art/style';
 import { audio, type TrackId } from '../audio';
 import { SCENE } from '../flow';
 import { reducedMotion } from '../motion';
@@ -19,7 +22,8 @@ import { session } from '../session';
 import { MenuScene } from '../ui/MenuScene';
 import { ground, hills, sky } from '../ui/scenery';
 import { BUTTON, panel, text } from '../ui/widgets';
-import { GROUND, getStory } from './data';
+import { GROUND, STAGE_WIDTH, getStory } from './data';
+import { PIECES } from './props';
 
 export type FlightPhase = 'takeoff' | 'cruise' | 'landing';
 
@@ -31,6 +35,10 @@ const FADE_MS = 500;
 const SIZE = 1.7;
 /** How high they fly across the sky: clear of the words above. */
 const SKY_Y = 320;
+
+/** The clouds they fly past: how wide each kind of picture is, and how tall. In blocks: how many in each row, the lowest first. */
+const CLOUDS = [[300, 74], [220, 60], [380, 88]] as const;
+const CUBE_CLOUDS = [[9, 6, 3], [7, 5, 2], [11, 7, 4]] as const;
 
 const ease = (t: number): number => t * t * (3 - 2 * t);
 const part = (ms: number, from: number, length: number): number => Math.max(0, Math.min(1, (ms - from) / length));
@@ -94,6 +102,17 @@ export class FlightScene extends MenuScene {
     return { from: this.from, to: this.to, elapsed: this.elapsed, length: LENGTH, phase: this.phase, caption: this.caption, wings: this.wings.visible };
   }
 
+  /** A soft bank of cloud in the light of a world's sky. */
+  private cloud(theme: ThemeId, kind: number): string {
+    const [w, h] = CLOUDS[kind];
+    return canvasTexture(this, `flight-cloud-${theme}-${kind}`, w + h * 2.4, h * 2.2, (c) => {
+      const p = PALETTES[theme];
+      // The Cube world's clouds are built of blocks.
+      if (theme === 'cube') cubeCloud(c, w / 2 + h * 1.2, h * 1.9, h / 3, CUBE_CLOUDS[kind], p.cloudShade, p.cloud);
+      else cloudBank(c, w / 2 + h * 1.2, h * 1.1, w, h, p, 31 + kind * 12, 1, true);
+    });
+  }
+
   /** The look of a world, as its story has it. */
   private theme(world: WorldId): ThemeId {
     return getStory(`world:${world}:start`)?.theme ?? 'ice';
@@ -110,7 +129,10 @@ export class FlightScene extends MenuScene {
     const place = (world: WorldId): void => {
       const theme = this.theme(world);
       sky(this, theme, 0, width);
-      hills(this, theme, 400, 0, width);
+      // The same set pieces as in the world's own story, so that it is known at once, spread over the wider view.
+      const side = (width - STAGE_WIDTH) / 2;
+      const pieces = PIECES[theme].map((q) => ({ ...q, x: q.x + side + Math.sign(q.x - STAGE_WIDTH / 2) * side * 0.35 }));
+      hills(this, theme, 400, 0, width, pieces);
       ground(this, theme, GROUND, 0, width);
     };
     // Back to front, so that each later view fades in over the one before.
@@ -120,9 +142,9 @@ export class FlightScene extends MenuScene {
         sky(this, this.theme(this.to), 0, width);
         this.clouds = Array.from({ length: 9 }, (_, i) =>
           this.add
-            .image((i * 211) % width, 70 + ((i * 97) % 400), 'soft-glow')
-            .setDisplaySize(190 + (i % 3) * 70, 58 + (i % 2) * 26)
-            .setAlpha(0.75),
+            .image((i * 211) % width, 120 + ((i * 97) % 400), this.cloud(this.theme(this.to), i % CLOUDS.length))
+            .setScale(0.7 + (i % 3) * 0.25)
+            .setAlpha(0.9),
         );
       }),
       landing: this.view(() => place(this.to)),
@@ -193,7 +215,7 @@ export class FlightScene extends MenuScene {
     if (before < landed && this.elapsed >= landed) audio.sfx('bark');
     for (const [i, cloud] of this.clouds.entries()) {
       cloud.x -= (delta / 1000) * (60 + (i % 3) * 35);
-      if (cloud.x < -160) cloud.x = this.scale.width + 160;
+      if (cloud.x < -320) cloud.x = this.scale.width + 320;
     }
     if (this.elapsed >= LENGTH) return this.goNext();
     this.place(delta);

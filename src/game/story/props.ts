@@ -20,7 +20,7 @@ const WATER = 0x6fd3f2;
 const EDGE = 280;
 
 /** Set pieces that stand behind each kind of scene, by theme. They keep clear of the middle, where the story plays. */
-const PIECES: Record<Story['theme'], readonly Piece[]> = {
+export const PIECES: Record<Story['theme'], readonly Piece[]> = {
   ice: [
     { id: 'cabinRock', x: 40, scale: 0.95 }, { id: 'crystals', x: 330, scale: 0.72 }, { id: 'frostTree', x: 700 },
     { id: 'iceArch', x: -210 }, { id: 'crystals', x: 950, flip: true },
