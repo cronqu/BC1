@@ -82,8 +82,9 @@ const optional: Point[] = [
   ...row(8925, 316, 4, 30),
 ];
 
-// Moved from before Maya to past her, so that she is met before 100 points (CONFIG.points.beforeCompanionMax).
-const pastMaya: CoinMoves = {
+// Moved from before Maya to past her, so that she is met before 100 points (CONFIG.points.beforeCompanionMax),
+// and one that lay exactly on top of another.
+const moves: CoinMoves = {
   // Past the spikes
   m0: [7985, 396], m9: [8015, 396], m14: [8045, 396],
   // After the shady hollow
@@ -92,6 +93,8 @@ const pastMaya: CoinMoves = {
   m28: [8000, 340], m29: [8028, 340], m31: [8056, 340],
   // After the long leap
   m33: [8840, 396], m36: [8870, 396],
+  // The two rows before the rug ferry overlapped: this one goes on to the end of the bank
+  m58: [9180, 396],
   // The last run to the tall building
   o2: [10270, 396], o5: [10310, 396], o6: [10346, 396], o8: [10382, 396], o9: [10500, 396], o11: [10536, 396], o13: [10572, 396],
 };
@@ -101,7 +104,7 @@ const coins: CoinData[] = moveCoins(
     ...main.map(([x, y], i) => ({ id: `m${i}`, x, y })),
     ...optional.map(([x, y], i) => ({ id: `o${i}`, x, y })),
   ],
-  pastMaya,
+  moves,
 );
 
 /** The row of clay pots in the camp, one of which hides a friendly lizard (see game/level/lizard.ts). */

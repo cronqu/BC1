@@ -33,6 +33,9 @@ const SCORE_PILL = { right: 300, bottom: 58 };
 /** The size of Maya mode's countdown. */
 const RIDE_W = 176;
 const RIDE_H = 54;
+/** Where its words start, from the left end; and the clear space between them and the tennis ball. */
+const RIDE_TEXT_X = 56;
+const RIDE_BALL_GAP = 10;
 /** The tennis ball beside the score while one is held, and on the ride's countdown while it is in use. */
 const BALL = { held: 34, riding: 28 };
 
@@ -130,7 +133,7 @@ export class HudScene extends Phaser.Scene {
   private heldBall: Phaser.GameObjects.Image | null = null;
 
   /** Maya mode's countdown: her face in a ring that empties, and the seconds left. */
-  private ridePill: { box: Phaser.GameObjects.Container; ring: Phaser.GameObjects.Graphics; count: Phaser.GameObjects.Text } | null = null;
+  private ridePill: { box: Phaser.GameObjects.Container; ring: Phaser.GameObjects.Graphics; count: Phaser.GameObjects.Text; label: Phaser.GameObjects.Text; w: number } | null = null;
 
   constructor() {
     super('Hud');
@@ -642,15 +645,19 @@ export class HudScene extends Phaser.Scene {
   }
 
   private buildRidePill(): NonNullable<HudScene['ridePill']> {
-    const back = bevel(this, -RIDE_W / 2, -RIDE_H / 2, RIDE_W, RIDE_H, RIDE_H / 2, 0xfff1ee, { alpha: 0.96, line: INK });
     const ring = this.add.graphics();
     const words = { fontFamily: FONT, fontStyle: 'bold', color: '#1d2433' };
-    const face = this.add.image(-RIDE_W / 2 + 28, 0, mayaIconTexture(this, 38));
-    const label = this.add.text(-RIDE_W / 2 + 56, -11, 'Maya mode', { ...words, fontSize: '17px', color: '#b3202c' }).setOrigin(0, 0.5);
-    const count = this.add.text(-RIDE_W / 2 + 56, 11, '', { ...words, fontSize: '22px' }).setOrigin(0, 0.5);
+    const ball = session.state.progress.ballRide;
+    const label = this.add.text(0, -11, 'Maya mode', { ...words, fontSize: '17px', color: '#b3202c' }).setOrigin(0, 0.5);
+    // With the tennis ball in use the pill is wider, so the ball has clear space of its own after the words.
+    const w = ball ? Math.max(RIDE_W, Math.ceil(RIDE_TEXT_X + label.width + RIDE_BALL_GAP + BALL.riding + 8)) : RIDE_W;
+    const back = bevel(this, -w / 2, -RIDE_H / 2, w, RIDE_H, RIDE_H / 2, 0xfff1ee, { alpha: 0.96, line: INK });
+    const face = this.add.image(-w / 2 + 28, 0, mayaIconTexture(this, 38));
+    label.setX(-w / 2 + RIDE_TEXT_X);
+    const count = this.add.text(-w / 2 + RIDE_TEXT_X, 11, '', { ...words, fontSize: '22px' }).setOrigin(0, 0.5);
     const box = this.add.container(0, 0, [back, face, ring, label, count]).setDepth(6);
-    if (session.state.progress.ballRide) box.add(this.add.image(RIDE_W / 2 - 24, 9, tennisBallTexture(this, BALL.riding)).setName('ride-ball'));
-    return { box, ring, count };
+    if (ball) box.add(this.add.image(w / 2 - 8 - BALL.riding / 2, 0, tennisBallTexture(this, BALL.riding)).setName('ride-ball'));
+    return { box, ring, count, label, w };
   }
 
   private updateRide(): void {
@@ -661,8 +668,8 @@ export class HudScene extends Phaser.Scene {
       return;
     }
     const pill = (this.ridePill ??= this.buildRidePill());
-    const { ring, box, count } = pill;
-    const cx = -RIDE_W / 2 + 28;
+    const { ring, box, count, w } = pill;
+    const cx = -w / 2 + 28;
     const left = Math.max(0, Math.min(1, ride.msLeft / ride.totalMs));
     const colour = ride.msLeft <= CONFIG.companion.warnMs ? 0xf2a900 : 0xd62f3a;
     ring.clear();
@@ -674,10 +681,10 @@ export class HudScene extends Phaser.Scene {
     // Top right, left of the pause button if it is there; a row lower if the power-up badges reach that far.
     const pause = this.controls.button('pause');
     const right = this.pauseOnPanel ? this.cameras.main.width - 14 : pause.x - this.pictureLeft - pause.r - 12;
-    const x = right - RIDE_W / 2;
+    const x = right - w / 2;
     const ball = this.heldBall ? this.heldBall.x + BALL.held / 2 : 0;
     const badges = Math.max(this.heldRight, ball, ...(this.badgeList.length ? this.badges.map((b) => b.x + b.w) : [SCORE_PILL.right]));
-    const y = x - RIDE_W / 2 < badges + 8 ? 58 + 10 + RIDE_H / 2 : 12 + RIDE_H / 2;
+    const y = x - w / 2 < badges + 8 ? 58 + 10 + RIDE_H / 2 : 12 + RIDE_H / 2;
     box.setPosition(x, y).setAlpha(this.rideBlink(ride.msLeft));
   }
 
@@ -695,10 +702,13 @@ export class HudScene extends Phaser.Scene {
   }
 
   /** The tennis ball on screen, for the development test hooks: held, or in use on the countdown. */
-  get ballView(): { held: boolean; riding: boolean; x: number; y: number } {
+  get ballView(): { held: boolean; riding: boolean; x: number; y: number; clear: number | null } {
     const box = this.ridePill?.box;
-    const riding = Boolean(box?.getByName('ride-ball'));
-    return { held: this.heldBall !== null, riding, x: this.heldBall?.x ?? box?.x ?? 0, y: this.heldBall?.y ?? box?.y ?? 0 };
+    const inUse = box?.getByName('ride-ball') as Phaser.GameObjects.Image | null | undefined;
+    const label = this.ridePill?.label;
+    // The space between the countdown's words and its tennis ball.
+    const clear = inUse && label ? inUse.x - inUse.displayWidth / 2 - (label.x + label.width) : null;
+    return { held: this.heldBall !== null, riding: Boolean(inUse), x: this.heldBall?.x ?? box?.x ?? 0, y: this.heldBall?.y ?? box?.y ?? 0, clear };
   }
 
   /** Where the countdown is and what it says, for the development test hooks. */
@@ -706,7 +716,7 @@ export class HudScene extends Phaser.Scene {
     const p = this.ridePill;
     if (!p) return null;
     const { x, y, alpha } = p.box;
-    return { text: `Maya mode ${p.count.text}`, x: x - RIDE_W / 2, y: y - RIDE_H / 2, w: RIDE_W, h: RIDE_H, alpha };
+    return { text: `Maya mode ${p.count.text}`, x: x - p.w / 2, y: y - RIDE_H / 2, w: p.w, h: RIDE_H, alpha };
   }
 
   private pill(text: string, y: number, colour: number, fontSize = '21px'): Phaser.GameObjects.Container {

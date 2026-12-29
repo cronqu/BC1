@@ -22,7 +22,7 @@ import { HeroView } from '../player/HeroView';
 import { session } from '../session';
 import { MenuScene } from '../ui/MenuScene';
 import { ground, hills, sky } from '../ui/scenery';
-import { BUTTON, panel, text } from '../ui/widgets';
+import { BUTTON, CAPTION, panel, setCaption, text } from '../ui/widgets';
 import { GROUND, STAGE_WIDTH, getStory } from './data';
 import { PIECES } from './props';
 
@@ -100,7 +100,7 @@ export class FlightScene extends MenuScene {
   }
 
   protected debugInfo(): Record<string, unknown> {
-    return { from: this.from, to: this.to, elapsed: this.elapsed, length: LENGTH, phase: this.phase, caption: this.caption, wings: this.wings.visible,
+    return { from: this.from, to: this.to, elapsed: this.elapsed, length: LENGTH, phase: this.phase, caption: this.caption, captionWidth: this.words.displayWidth, captionSize: parseInt(String(this.words.style.fontSize), 10), wings: this.wings.visible,
       // What is drawn of the things that move, for the development test hooks.
       drawn: {
         riders: { x: this.riders.x, y: this.riders.y, alpha: this.riders.alpha },
@@ -166,7 +166,7 @@ export class FlightScene extends MenuScene {
     this.riders = this.add.container(0, 0, this.children.list.slice(before) as Phaser.GameObjects.GameObject[]).setScale(SIZE);
 
     const back = panel(this, width / 2, 72, 480, 60);
-    this.words = text(this, width / 2, 72, '', 27);
+    this.words = text(this, width / 2, 72, '', CAPTION.size);
     back.setName('flight-caption');
     this.add.rectangle(0, 0, width, 20, 0x0c1524).setOrigin(0);
     this.add.rectangle(0, height - 20, width, 20, 0x0c1524).setOrigin(0);
@@ -229,7 +229,7 @@ export class FlightScene extends MenuScene {
     this.riders.setAlpha(still ? part(t, still.since, CONFIG.calm.fadeMs) : 1);
     this.views.cruise.setAlpha(part(t, F.takeoffMs - FADE_MS / 2, FADE_MS));
     this.views.landing.setAlpha(part(t, F.takeoffMs + F.cruiseMs - FADE_MS / 2, FADE_MS));
-    if (this.words.text !== this.caption) this.words.setText(this.caption);
+    if (this.words.text !== this.caption) setCaption(this.words, this.caption);
   }
 
   protected tick(delta: number): void {

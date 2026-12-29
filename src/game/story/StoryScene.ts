@@ -8,7 +8,7 @@ import { SCENE, withoutPeek, type Stop } from '../flow';
 import { drawHeroPreview, type HeroPreview } from '../player/HeroView';
 import { session } from '../session';
 import { MenuScene } from '../ui/MenuScene';
-import { BUTTON, panel, text } from '../ui/widgets';
+import { BUTTON, CAPTION, panel, setCaption, text } from '../ui/widgets';
 import { STAGE_WIDTH, captionAt, getStory, musicAt, stateAt, type Story } from './data';
 import { drawSet, house, prints, snow, speedLines } from './props';
 import { calm } from '../motion';
@@ -71,6 +71,8 @@ export class StoryScene extends MenuScene {
       elapsed: this.elapsed,
       length: this.story.ms,
       caption: captionAt(this.story, this.elapsed),
+      captionWidth: this.words.displayWidth,
+      captionSize: parseInt(String(this.words.style.fontSize), 10),
     };
   }
 
@@ -100,7 +102,7 @@ export class StoryScene extends MenuScene {
     this.effects = this.add.graphics();
     this.flakes = this.story.set === 'snow' ? this.add.graphics() : null;
     const back = panel(this, 0, 0, 480, 60);
-    this.words = text(this, 0, 0, '', 27);
+    this.words = text(this, 0, 0, '', CAPTION.size);
     this.captionBox = this.add.container(STAGE_WIDTH / 2, 118, [back, this.words]);
     const stage = this.add.container(0, 0, this.children.list.slice(before) as Phaser.GameObjects.GameObject[]);
     stage.x = (width - STAGE_WIDTH) / 2;
@@ -136,7 +138,11 @@ export class StoryScene extends MenuScene {
     }
     if (this.flakes) snow(this.flakes, calm(this.elapsed), this.scale.width); // held still with reduced motion
     const caption = captionAt(this.story, this.elapsed);
-    if (this.words.text !== caption) this.words.setText(caption);
+    // A world's arrival captions make room on the panel; the captions of the other stories are as they were.
+    if (this.words.text !== caption) {
+      if (/^world:\w+:start$/.test(this.storyId)) setCaption(this.words, caption);
+      else this.words.setText(caption);
+    }
     this.captionBox.setVisible(caption !== '');
   }
 

@@ -27,6 +27,15 @@ export function text(
     .setOrigin(0.5);
 }
 
+/** A story caption: its size, and the widest it may be on its 480 px panel so that both ends stay clear. */
+export const CAPTION = { size: 27, maxWidth: 420 } as const;
+
+/** Sets a caption's words at the usual size, or a little smaller when they would all but fill the panel. */
+export function setCaption(words: Phaser.GameObjects.Text, value: string): void {
+  words.setFontSize(CAPTION.size).setText(value);
+  if (words.width > CAPTION.maxWidth) words.setFontSize(Math.floor((CAPTION.size * CAPTION.maxWidth) / words.width));
+}
+
 const DEEP = 0x0e1038;
 /** Room around a face for its shadow. */
 const SHADOW = 10;
